@@ -35,11 +35,9 @@ Keyboard: Enter guess/next · H hint · S show answer · R recenter · L layers 
 Imagery and labels: Esri World Imagery, World Dark Gray Base and World Boundaries and Places. Borders and places: Natural Earth (public domain). Globe: MapLibre GL JS.
 
 ## iPhone app (TestFlight)
-The `ios/` folder is a Capacitor wrapper around the same site. `npm run build` copies the site into `www/` with MapLibre and d3 bundled locally (no CDN); tiles still stream from Esri, so the app needs a connection. Progress in the app is separate from Safari's.
+The `ios/` folder is a Capacitor shell that opens the live site (`server.url` in `capacitor.config.json`), so every merge to `main` reaches the app as soon as GitHub Pages deploys, with no new TestFlight build. Opening the app on an out-of-date copy reloads it at once, and coming back to it picks up new versions too. With no connection it shows a friendly offline screen (`tools/app/offline.html`) that reconnects on its own. Progress in the app is separate from Safari's.
 
-On a Mac with Xcode and Node 24+:
+A new TestFlight build is only needed when something native changes (`ios/`, `capacitor.config.json`, the icon, or `tools/app/`). On a Mac with Xcode and Node 24+:
 1. `npm install`
 2. `npm run ios` (builds `www/`, syncs it into the Xcode project, opens Xcode)
-3. In Xcode: App target → Signing & Capabilities → pick your team. Then Product → Archive → Distribute App → TestFlight & App Store.
-
-After changing `index.html` or `app.js`, run `npm run sync` and archive again with a higher build number (App target → General → Build).
+3. In Xcode: raise the build number (App target → General → Build), then Product → Archive → Distribute App → TestFlight & App Store.

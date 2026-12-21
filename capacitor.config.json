@@ -3,6 +3,10 @@
   "appName": "Wayfinder",
   "webDir": "www",
   "backgroundColor": "#071a24",
+  "server": {
+    "url": "https://jbaur0219.github.io/wayfinder/",
+    "errorPath": "offline.html"
+  },
   "ios": {
     "contentInset": "never",
     "backgroundColor": "#071a24",

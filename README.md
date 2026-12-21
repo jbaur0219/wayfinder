@@ -28,6 +28,9 @@ Menu (top left): modes, what to quiz (cities, states, countries, city depth, con
 Layers (top right): satellite or plain map, country borders and state lines (off / after guess / always; Learn and the Study map show them), place names (after guess / always / off), study map dots and progress coloring.
 Keyboard: Enter guess/next · H hint · S show answer · R recenter · L layers · M menu · 1-4 modes · / search.
 
+## Design
+The Earth is the only colorful thing on screen; the interface is neutral graphite glass with white type (Mona Sans). Coral is only the pin and the brand. Green, yellow and red only mean a score, teal is a landmark, gold is a name clue, blue is a selection. The question sits on the sky with no box around it. Menus open one level deep: a short list first, details on a page behind it.
+
 ## Files
 - `index.html`, `app.js`: the app (no build step). `learn-data.js`: hand-written Learn courses. `spot-data.js`: landmark "Spot it" tips (rivers, lakes, coasts, straight lines) for finding places on the satellite map. `names-data.js`: name meanings and word-part decoders. `sw.js`: offline cache.
 - `data/geo.json`: borders, regions and 2,600 cities, built by `tools/build_data.js` from `tools/src` (Natural Earth derived).

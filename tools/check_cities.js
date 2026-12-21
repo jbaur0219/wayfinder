@@ -1,6 +1,6 @@
 // Compares every city and drawn region in data/geo.json with GeoNames and lists the ones worth a look. Changes nothing.
 // Usage: npm i --prefix <dir> cities.json all-the-cities d3-geo topojson-client && NODE_PATH=<dir>/node_modules node tools/check_cities.js
-// Expected leftovers: old provinces still drawn on the map (Vietnam, Morocco, DR Congo...), local spellings, and second-level names (UK, Taiwan).
+// Expected leftovers: local spellings, second-level names (UK, Taiwan), and capitals of new provinces that all-the-cities (older data) doesn't know yet.
 const path = require("path"), d3 = require("d3-geo"), topo = require("topojson-client");
 const { cities, borders } = require(path.join(__dirname, "..", "data", "geo.json"));
 const gn = require("cities.json"), a1 = new Map(require("cities.json/admin1.json").map(x => [x.code, x.name]));

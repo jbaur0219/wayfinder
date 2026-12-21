@@ -1,0 +1,25 @@
+{
+  "name": "wayfinder",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Wayfinder geography trainer, wrapped as an iOS app with Capacitor.",
+  "scripts": {
+    "build": "node tools/build_www.js",
+    "ios": "node tools/build_www.js && npx cap sync ios && npx cap open ios",
+    "sync": "node tools/build_www.js && npx cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/ios": "^9.2.0",
+    "d3-array": "3.2.4",
+    "d3-geo": "3.1.1",
+    "maplibre-gl": "5.19.0",
+    "topojson-client": "3.1.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

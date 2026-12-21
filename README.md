@@ -23,3 +23,13 @@ Keyboard: Enter guess/next · H hint · S show answer · R recenter · L layers 
 - `data/geo.json`: borders, regions and 2,600 cities, built by `tools/build_data.js` from `tools/src` (Natural Earth derived).
 
 Imagery and labels: Esri World Imagery, World Dark Gray Base and World Boundaries and Places. Borders and places: Natural Earth (public domain). Globe: MapLibre GL JS.
+
+## iPhone app (TestFlight)
+The `ios/` folder is a Capacitor wrapper around the same site. `npm run build` copies the site into `www/` with MapLibre and d3 bundled locally (no CDN); tiles still stream from Esri, so the app needs a connection. Progress in the app is separate from Safari's.
+
+On a Mac with Xcode and Node 24+:
+1. `npm install`
+2. `npm run ios` (builds `www/`, syncs it into the Xcode project, opens Xcode)
+3. In Xcode: App target → Signing & Capabilities → pick your team. Then Product → Archive → Distribute App → TestFlight & App Store.
+
+After changing `index.html` or `app.js`, run `npm run sync` and archive again with a higher build number (App target → General → Build).

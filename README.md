@@ -25,7 +25,7 @@ Missed places come back within a few questions; places you get right come back a
 
 ## Controls
 Menu (top left): modes, what to quiz (cities, states, countries, city depth, continents or individual countries), progress and settings.
-Layers (top right): satellite or plain map, country borders, state lines (off / current country / all), place names (after guess / always / off), study map dots and progress coloring.
+Layers (top right): satellite or plain map, country borders and state lines (off / after guess / always; Learn and the Study map show them), place names (after guess / always / off), study map dots and progress coloring.
 Keyboard: Enter guess/next · H hint · S show answer · R recenter · L layers · M menu · 1-4 modes · / search.
 
 ## Files

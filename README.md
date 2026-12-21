@@ -18,7 +18,7 @@ Guided courses for every country's states/provinces and their main cities. Each 
 - **Map test**: every state of a country in random order; the map fills in as you go. 90% on the first try is the target.
 - **Mix-ups**: places you confuse (in lessons or Endless) are tracked and drilled side by side.
 - City lessons place each city inside its state and relative to a bigger city nearby.
-Hand-written memory hooks for 14 countries live in `learn-data.js`; other countries get generated groups and directions. Lesson results feed the same spaced review as Endless, and a miss in Endless shows the hook with a link to the right lesson.
+Hand-written memory hooks for 14 countries live in `learn-data.js`; other countries get generated groups and directions. Lesson results feed the same spaced review as Endless, and a miss in Endless shows the hook with a link to the right lesson. Landmark tips (`spot-data.js`) show in Meet, after a miss and in landmark tours, with teal markers on the map.
 
 ## Learning
 Missed places come back within a few questions; places you get right come back after 1, 3, 7, 21 and 60 days. Four correct reviews in a row marks a place mastered. Hints (state outline, largest city or neighboring countries) cap the score at 60. Progress is stored in your browser and can be exported/imported from Settings.
@@ -29,7 +29,7 @@ Layers (top right): satellite or plain map, country borders, state lines (off / 
 Keyboard: Enter guess/next · H hint · S show answer · R recenter · L layers · M menu · 1-4 modes · / search.
 
 ## Files
-- `index.html`, `app.js`: the app (no build step). `learn-data.js`: hand-written Learn courses. `sw.js`: offline cache.
+- `index.html`, `app.js`: the app (no build step). `learn-data.js`: hand-written Learn courses. `spot-data.js`: landmark "Spot it" tips (rivers, lakes, coasts, straight lines) for finding places on the satellite map. `sw.js`: offline cache.
 - `data/geo.json`: borders, regions and 2,600 cities, built by `tools/build_data.js` from `tools/src` (Natural Earth derived).
 - `tools/src/borders.json`: countries and states in one shared 1:10m topology, built by `tools/build_borders.js` from Natural Earth 10m files and the curated names in `tools/src/orig/` (run with `PCT=16`).
 

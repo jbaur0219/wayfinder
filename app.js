@@ -20,7 +20,7 @@ const LS = "wayfinder_sat_v1";
 const DEF = () => ({
   v: 3, q: 0, items: {}, days: {}, daily: {}, best: 0, intro: false, mode: "endless",
   set: { kinds: ["city", "region"], countries: [], depth: "all", nat: [] },
-  opt: { base: "sat", borders: true, states: "quiz", labels: "auto", line: true, auto: false, colorStudy: true, dots: true, motion: true },
+  opt: { base: "sat", borders: "quiz", states: "quiz", labels: "auto", line: true, auto: false, colorStudy: true, dots: true, motion: true },
   learn: { les: {}, test: {}, conf: {}, cur: null }
 });
 let S = DEF();
@@ -43,6 +43,13 @@ function loadState(raw) {
     if (Array.isArray(raw.set.nat)) s.set.nat = raw.set.nat.filter(g => NAT_GROUPS.some(([k]) => k === g));
   }
   if (raw.opt) Object.assign(s.opt, raw.opt);
+  // Borders used to be a plain on/off switch that also showed while guessing. Move those saves over once so
+  // nothing with borders in it (country lines, state lines, Esri's names layer) shows before a guess.
+  if (typeof s.opt.borders === "boolean") {
+    s.opt.borders = s.opt.borders ? "quiz" : "off";
+    if (s.opt.states === "all") s.opt.states = "quiz";
+    if (s.opt.labels === "always") s.opt.labels = "auto";
+  }
   if (raw.learn && typeof raw.learn === "object") for (const k of ["les", "test", "conf"]) if (raw.learn[k] && typeof raw.learn[k] === "object") s.learn[k] = raw.learn[k];
   if (raw.learn && raw.learn.cur) s.learn.cur = raw.learn.cur;
   return s;
@@ -72,6 +79,7 @@ const map = new maplibregl.Map({
       sat: { type: "raster", tiles: [ESRI + "World_Imagery/MapServer/tile/{z}/{y}/{x}"], tileSize: 256, maxzoom: 19, attribution: "Imagery © Esri, Maxar, Earthstar Geographics" },
       dark: { type: "raster", tiles: [ESRI + "Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"], tileSize: 256, maxzoom: 16, attribution: "Basemap © Esri" },
       ref: { type: "raster", tiles: [ESRI + "Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"], tileSize: 256, maxzoom: 19, attribution: "Labels © Esri" },
+      land: { type: "geojson", data: EMPTY, tolerance: 0.3 },
       countries: { type: "geojson", data: EMPTY, promoteId: "id" },
       regions: { type: "geojson", data: EMPTY, promoteId: "id" },
       bline: { type: "geojson", data: EMPTY, tolerance: 0.3 },
@@ -84,7 +92,11 @@ const map = new maplibregl.Map({
     },
     layers: [
       { id: "sat", type: "raster", source: "sat", layout: { visibility: S.opt.base === "sat" ? "visible" : "none" } },
-      { id: "dark", type: "raster", source: "dark", layout: { visibility: S.opt.base === "dark" ? "visible" : "none" } },
+      { id: "dark", type: "raster", source: "dark", layout: { visibility: "none" } },
+      // Esri's plain tiles have borders and country names baked in, so while guessing (and in lessons) the
+      // plain map is drawn from our own coastlines in the same colors.
+      { id: "plain-sea", type: "background", layout: { visibility: S.opt.base === "dark" ? "visible" : "none" }, paint: { "background-color": "#222327" } },
+      { id: "plain-land", type: "fill", source: "land", layout: { visibility: "none" }, paint: { "fill-color": "#3f3f41" } },
       { id: "prog-region", type: "fill", source: "regions", layout: { visibility: "none" }, paint: { "fill-color": STATUS_COLOR, "fill-opacity": 0.26 } },
       { id: "prog-country", type: "fill", source: "countries", layout: { visibility: "none" }, paint: { "fill-color": STATUS_COLOR, "fill-opacity": 0.22 } },
       // Borders are drawn as shared-edge meshes: each line once, no coastlines (the imagery shows those),
@@ -264,16 +276,23 @@ const G = {
 };
 function vis(id, on) { for (const l of [id, id + "-case"]) if (map.getLayer(l)) map.setLayoutProperty(l, "visibility", on ? "visible" : "none"); }
 function filt(id, f) { for (const l of [id, id + "-case"]) if (map.getLayer(l)) map.setFilter(l, f); }
+// names: whether place names may show now, which decides between Esri's plain tiles and our blank ones.
+let landT = null, landDrawn = false;
+function applyBase(names) {
+  const plain = S.opt.base === "dark", blank = plain && !names;
+  if (blank && !landDrawn && landT) { landDrawn = true; G.src("land", { type: "Feature", properties: {}, geometry: topojson.merge(landT, landT.objects.countries.geometries) }); }
+  vis("sat", !plain); vis("dark", plain && !blank); vis("plain-sea", blank); vis("plain-land", blank);
+}
 function applyLayers() {
   if (!map.getLayer("states")) return;
   if (mode === "learn") return lLayers();
-  vis("sat", S.opt.base === "sat"); vis("dark", S.opt.base === "dark");
-  vis("countries", S.opt.borders);
+  const open = mode === "study" || !Q || Q.done; // nothing left to give away: borders may show
+  vis("countries", S.opt.borders === "all" || (S.opt.borders === "quiz" && open));
   const st = S.opt.states, co = mode === "study" ? null : Q && Q.done && Q.item.kind !== "country" && Q.item.kind !== "nature" ? Q.item.co : null;
   if (st === "off" || (st === "quiz" && mode !== "study" && !co)) vis("states", false);
   else { vis("states", true); filt("states", st === "quiz" && mode !== "study" ? ["==", ["get", "co"], co] : null); }
   const showNames = S.opt.labels === "always" || (S.opt.labels === "auto" && (mode === "study" || (Q && Q.done)));
-  vis("ref", showNames);
+  vis("ref", showNames); applyBase(showNames);
   const study = mode === "study";
   vis("dots", study && S.opt.dots);
   vis("prog-region", study && S.opt.colorStudy); vis("prog-country", study && S.opt.colorStudy && S.set.kinds.includes("country"));
@@ -821,8 +840,8 @@ function renderLayers() {
     "<h4>Map style</h4><div class='basemaps'>" +
     "<button class='bm" + (S.opt.base === "sat" ? " on" : "") + "' data-b='sat'><i style='background-image:url(" + ESRI + "World_Imagery/MapServer/tile/3/3/4)'></i><span>Satellite</span></button>" +
     "<button class='bm" + (S.opt.base === "dark" ? " on" : "") + "' data-b='dark'><i style='background-image:url(" + ESRI + "Canvas/World_Dark_Gray_Base/MapServer/tile/3/3/4)'></i><span>Plain</span></button></div>" +
-    sw("borders", "Country borders") +
-    "<h4>State & province lines</h4>" + seg("states", [["off", "Off"], ["quiz", "After guess"], ["all", "All"]]) +
+    "<h4>Country borders</h4>" + seg("borders", [["off", "Off"], ["quiz", "After guess"], ["all", "Always"]]) +
+    "<h4>State & province lines</h4>" + seg("states", [["off", "Off"], ["quiz", "After guess"], ["all", "Always"]]) +
     "<h4>Place names</h4>" + seg("labels", [["auto", "After guess"], ["always", "Always"], ["off", "Off"]]) +
     "<h4>Study map</h4>" + sw("dots", "City dots") + sw("colorStudy", "Color by my progress");
 }
@@ -1338,7 +1357,7 @@ function lFitBounds() {
 function lFit(ms) { if (!L) return; G.fitLL(lFitBounds(), ms, L.isCity ? 10 : 8); }
 function lLayers() {
   ["ref", "dots", "prog-region", "prog-country"].forEach(id => vis(id, false));
-  vis("sat", S.opt.base === "sat"); vis("dark", S.opt.base === "dark"); vis("countries", S.opt.borders);
+  applyBase(false); vis("countries", S.opt.borders !== "off");
   const cityClose = L && L.isCity && L.step === "meet" && L.screens && L.screens[L.mi] && L.screens[L.mi].it; // zoomed into one city: the simplified state lines would cut through it
   const showLines = L && !L.isCountry && !cityClose && (L.step === "meet" || L.step === "find" || L.step === "test" || (L.isCity && L.step === "recall"));
   vis("lrn-fill", !cityClose); vis("lrn-line", !cityClose);
@@ -1743,6 +1762,7 @@ Promise.all([dataP, mapReady, natP]).then(([D, , N]) => {
   const T = D.borders || D.regions, cObj = (D.borders || D.countries).objects.countries, rObj = T.objects.regions;
   G.src("bline", { type: "Feature", properties: {}, geometry: topojson.mesh(D.borders || D.countries, cObj, (a, b) => a !== b) });
   G.src("sline", { type: "FeatureCollection", features: [...REGIONS_BY_CO.keys()].map(co => ({ type: "Feature", properties: { co }, geometry: topojson.mesh(T, rObj, (a, b) => a !== b && a.properties.co === co && b.properties.co === co) })) });
+  landT = D.borders || D.countries;
   DATA_OK = true;
   S.set.countries = S.set.countries.filter(co => COUNTRY.has(co));
   if (S.mode === "weak") S.mode = "review";

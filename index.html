@@ -167,6 +167,8 @@ svg{display:block}
 /* ---------- toast, coach, modal ---------- */
 #toast{position:fixed;z-index:50;left:50%;top:calc(80px + var(--st));transform:translate(-50%,-8px);opacity:0;pointer-events:none;border-radius:12px;padding:9px 14px;font-size:14px;font-weight:600;transition:opacity .2s,transform .2s}
 #toast.on{opacity:1;transform:translate(-50%,0)}
+#updBtn{position:fixed;z-index:70;left:50%;top:calc(116px + var(--st));transform:translateX(-50%);border:0;border-radius:999px;padding:10px 16px;font:600 14px/1 inherit;color:inherit;cursor:pointer;white-space:nowrap}
+#updBtn[hidden]{display:none}
 .modal{position:fixed;z-index:60;inset:0;display:grid;place-items:center;padding:20px;background:rgba(2,10,15,.55)}
 .modal .box{width:min(420px,100%);border-radius:22px;padding:22px;background:rgba(9,30,41,.97);max-height:calc(100dvh - 40px);overflow:auto}
 .modal h2{margin:0 0 4px;font:700 24px/1.15 Outfit,sans-serif}
@@ -222,6 +224,7 @@ svg{display:block}
   .maplibregl-ctrl-top-right{display:none}
   .maplibregl-ctrl-bottom-right{bottom:calc(84px + var(--sb))}
   #toast{top:calc(150px + var(--st))}
+  #updBtn{top:calc(156px + var(--st))}
 }
 @media (hover:none){.iconbtn:hover,.mode:hover,.citem:hover,.ghost:hover{background:none}.go:hover{background:var(--hot)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -274,6 +277,7 @@ svg{display:block}
 
 <div id="layers" class="glass closed" aria-label="Map layers"></div>
 <div id="toast" class="glass"></div>
+<button id="updBtn" class="glass" hidden>New version · Tap to update</button>
 <div id="modal" class="modal" hidden><div class="box" id="modalBox"></div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.19.0/dist/maplibre-gl.js"></script>

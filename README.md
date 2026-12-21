@@ -31,10 +31,13 @@ Review timing is adaptive: each place has its own FSRS-7 memory model ([ts-fsrs]
 ## Nature
 299 seas, straits, rivers, lakes, deserts, mountains, islands, capes and plains, as a fourth quiz type ("Nature" under Quiz me on, with a filter by kind) and 29 Meet, Find, Recall lessons in Learn. Taps on a river are scored by distance to the river itself, and taps on areas by distance to the edge. `data/nature.json` is built by `tools/build_nature.js` from Natural Earth 10m; names, lessons and memory lines are in `tools/src/nature.js`.
 
+## 3D mountains
+The mountain button (T) tilts the map and raises the terrain. It only exists when nothing is left to guess: after a guess, in Meet and on the Study map. Opening a question flattens the globe first, and no elevation loads while guessing, so relief can't hint and guess taps are plain flat-map taps. Elevation tiles: [Mapterhorn](https://mapterhorn.com/attribution) (open data, credit required, no key), zoom 0 to 12, drawn 1.6 times taller than real. If they can't load, the map just tilts.
+
 ## Controls
 Menu (top left): modes, what to quiz (cities, states, countries, city depth, continents or individual countries), progress and settings.
 Layers (top right): satellite or plain map, country borders and state lines (off / after guess / always; Learn and the Study map show them), place names (after guess / always / off), study map dots and progress coloring.
-Keyboard: Enter guess/next · H hint · S show answer · R recenter · L layers · M menu · 1-4 modes · / search.
+Keyboard: Enter guess/next · H hint · S show answer · R recenter · L layers · T 3D mountains · M menu · 1-4 modes · / search.
 
 ## Design
 The Earth is the only colorful thing on screen; the interface is neutral graphite glass with white type (Mona Sans). Coral is only the pin and the brand. Green, yellow and red only mean a score, teal is a landmark, gold is a name clue, blue is a selection. The question sits on the sky with no box around it. Menus open one level deep: a short list first, details on a page behind it.
@@ -46,7 +49,7 @@ The Earth is the only colorful thing on screen; the interface is neutral graphit
 - `tools/src/city_fixes.js`: corrections to Natural Earth's city list (wrong provinces, false capitals, misplaced cities). `tools/check_cities.js` compares every city with GeoNames.
 - `tools/src/borders.json`: countries and states in one shared 1:10m topology, built by `tools/build_borders.js` from Natural Earth 10m files and the curated names in `tools/src/orig/` (run with `PCT=16`).
 
-Imagery and labels: Esri World Imagery, World Dark Gray Base and World Boundaries and Places. Borders and places: Natural Earth (public domain). Globe: MapLibre GL JS.
+Imagery and labels: Esri World Imagery, World Dark Gray Base and World Boundaries and Places. Borders and places: Natural Earth (public domain). Terrain: Mapterhorn. Globe: MapLibre GL JS.
 
 ## iPhone app (TestFlight)
 The `ios/` folder is a Capacitor shell that opens the live site (`server.url` in `capacitor.config.json`), so every merge to `main` reaches the app as soon as GitHub Pages deploys, with no new TestFlight build. Opening the app on an out-of-date copy reloads it at once, and coming back to it picks up new versions too. With no connection it shows a friendly offline screen (`tools/app/offline.html`) that reconnects on its own. Progress in the app is separate from Safari's.

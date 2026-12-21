@@ -137,6 +137,7 @@ const map = new maplibregl.Map({
       sat: { type: "raster", tiles: [ESRI + "World_Imagery/MapServer/tile/{z}/{y}/{x}"], tileSize: 256, maxzoom: 19, attribution: "Imagery © Esri, Maxar, Earthstar Geographics" },
       dark: { type: "raster", tiles: [ESRI + "Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"], tileSize: 256, maxzoom: 16, attribution: "Basemap © Esri" },
       ref: { type: "raster", tiles: [ESRI + "Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"], tileSize: 256, maxzoom: 19, attribution: "Labels © Esri" },
+      dem: { type: "raster-dem", tiles: ["https://tiles.mapterhorn.com/{z}/{x}/{y}.webp"], encoding: "terrarium", tileSize: 512, maxzoom: 12, attribution: "<a href='https://mapterhorn.com/attribution' target='_blank' rel='noopener'>Terrain © Mapterhorn</a>" },
       land: { type: "geojson", data: EMPTY, tolerance: 0.3 },
       countries: { type: "geojson", data: EMPTY, promoteId: "id" },
       regions: { type: "geojson", data: EMPTY, promoteId: "id" },
@@ -354,6 +355,7 @@ function applyBase(names) {
 }
 function applyLayers() {
   if (!map.getLayer("states")) return;
+  relief.sync();
   if (mode === "learn") return lLayers();
   const open = mode === "study" || !Q || Q.done; // nothing left to give away: borders may show
   vis("countries", S.opt.borders === "all" || (S.opt.borders === "quiz" && open));
@@ -361,11 +363,68 @@ function applyLayers() {
   if (st === "off" || (st === "quiz" && mode !== "study" && !co)) vis("states", false);
   else { vis("states", true); filt("states", st === "quiz" && mode !== "study" ? ["==", ["get", "co"], co] : null); }
   const showNames = S.opt.labels === "always" || (S.opt.labels === "auto" && (mode === "study" || (Q && Q.done)));
-  vis("ref", showNames); applyBase(showNames);
+  vis("ref", showNames && !relief.on); applyBase(showNames); // in 3D the names stand upright instead (relief.names)
   const study = mode === "study";
   vis("dots", study && S.opt.dots);
   vis("prog-region", study && S.opt.colorStudy); vis("prog-country", study && S.opt.colorStudy && S.set.kinds.includes("country"));
 }
+
+/* ================= 3D mountains ================= */
+// The map is only ever tilted when there is nothing left to guess: after a guess, on the Study map and while
+// meeting places in a lesson. While a question is open the globe is flat with no elevation loaded, so relief
+// can't hint at the answer and every guess tap is exactly the flat-map tap it always was.
+const relief = {
+  on: false, marks: [],
+  allowed() { return mode === "study" || (mode === "learn" ? !!L && L.step === "meet" : !!Q && Q.done); },
+  sync() {
+    const ok = this.allowed();
+    if (!ok && (this.on || map.getTerrain() || map.getPitch())) this.flat();
+    $("reliefBtn").hidden = !ok;
+  },
+  gestures(on) { for (const h of [map.dragRotate, map.touchPitch]) on ? h.enable() : h.disable(); on ? map.touchZoomRotate.enableRotation() : map.touchZoomRotate.disableRotation(); },
+  enter() {
+    if (this.on || !this.allowed()) return;
+    map.stop(); // ends a flight still under way (and its moveend) before 3D counts as on
+    this.on = true; this.paint(); this.gestures(true);
+    // Mountains are too small to see from far out, so come in close enough for them to stand up.
+    const near = map.getZoom() >= 8, stay = near && mode === "study", it = mode === "study" ? studySel : mode === "learn" ? L.screens[L.mi] && L.screens[L.mi].it : Q.item;
+    map.setTerrain({ source: "dem", exaggeration: 1.6 });
+    map.flyTo({ center: it && !stay ? (it.kind === "nature" ? labelPt(it) : ptOf(it)) : map.getCenter(), zoom: near ? map.getZoom() : 8.5, pitch: isPhone() ? 42 : 50, duration: dur(1600), essential: true });
+    applyLayers();
+  },
+  // Esri's names are part of a flat picture and would bend over the slopes, so in 3D the biggest cities in view get upright labels.
+  names() {
+    this.marks.forEach(m => m.remove()); this.marks = [];
+    if (!this.on || mode === "learn" || S.opt.labels === "off" || map.getZoom() < 5) return;
+    const w = innerWidth, h = innerHeight, top = G.pad().top + 20, used = [], cur = mode === "study" ? studySel : Q && Q.item, bnd = map.getBounds();
+    const near = ITEMS.filter(i => i.kind === "city" && i !== cur && bnd.contains([i.lon, i.lat])).sort((a, b) => b.pop - a.pop);
+    if (cur && cur.kind === "city") used.push(map.project([cur.lon, cur.lat]));
+    for (const it of near) {
+      if (this.marks.length >= (isPhone() ? 7 : 14)) break;
+      const q = map.project([it.lon, it.lat]);
+      if (q.x < 50 || q.x > w - 90 || q.y < top || q.y > h - 130 || used.some(u => Math.abs(u.x - q.x) < 130 && Math.abs(u.y - q.y) < 30)) continue;
+      used.push(q);
+      this.marks.push(new maplibregl.Marker({ element: mkEl("lbl", esc(it.n)), anchor: "bottom", offset: [0, -7] }).setLngLat([it.lon, it.lat]).addTo(map));
+    }
+  },
+  leave() { // tilt back to flat, then drop the elevation
+    if (!this.on) return;
+    this.on = false; this.paint(); this.gestures(false); this.names(); applyLayers();
+    map.easeTo({ pitch: 0, bearing: 0, duration: dur(900), essential: true });
+    if (map.isMoving()) map.once("moveend", () => { if (!this.on) this.flat(); }); else this.flat();
+  },
+  flat() { // at once, before a question opens
+    this.on = false; this.paint(); this.gestures(false); this.names();
+    map.stop(); map.setTerrain(null);
+    if (map.getPitch() || map.getBearing()) map.jumpTo({ pitch: 0, bearing: 0 });
+  },
+  paint() { const b = $("reliefBtn"); b.classList.toggle("on", this.on); b.setAttribute("aria-pressed", this.on); }
+};
+map.on("moveend", () => { if (relief.on && map.getZoom() < 5) relief.leave(); else if (relief.on) relief.names(); }); // zoomed out: back to the globe
+// MapLibre looks taps up in a hidden picture of the terrain that it doesn't redraw when elevation arrives, which put
+// taps up to 20 km off near high peaks until the map next moved. Mark it out of date at every press.
+map.getContainer().addEventListener("pointerdown", () => { const t = relief.on && map.painter && map.painter.terrainFacilitator; if (t) t.dirty = true; }, true);
+$("reliefBtn").addEventListener("click", () => relief.on ? relief.leave() : relief.enter());
 function paintProgress() {
   for (const it of ITEMS) {
     if (it.kind === "nature") continue;
@@ -952,11 +1011,11 @@ function renderSettings() {
     sw("line", "Distance line", "Draw a line from your pin to the answer") +
     sw("motion", "Animations", "Fly between places instead of jumping") + "</div>" +
     emptyHtml("Borders, place names and imagery are in the layers button at the top right of the map.") +
-    (matchMedia("(pointer:fine)").matches ? "<h4>Keyboard</h4><div class='kbd'><kbd>Enter</kbd><span>Guess, then next</span><kbd>H</kbd><span>Hint</span><kbd>S</kbd><span>Show me the answer</span><kbd>R</kbd><span>Recenter</span><kbd>L</kbd><span>Map layers</span><kbd>M</kbd><span>Menu</span><kbd>1-4</kbd><span>Endless, Review, Daily 5, Study</span><kbd>/</kbd><span>Search (Study map)</span></div>" : "") +
+    (matchMedia("(pointer:fine)").matches ? "<h4>Keyboard</h4><div class='kbd'><kbd>Enter</kbd><span>Guess, then next</span><kbd>H</kbd><span>Hint</span><kbd>S</kbd><span>Show me the answer</span><kbd>R</kbd><span>Recenter</span><kbd>L</kbd><span>Map layers</span><kbd>T</kbd><span>3D mountains (after a guess, in Meet and on the Study map)</span><kbd>M</kbd><span>Menu</span><kbd>1-4</kbd><span>Endless, Review, Daily 5, Study</span><kbd>/</kbd><span>Search (Study map)</span></div>" : "") +
     "<h4>Your data</h4><p class='muted' style='margin-top:0'>Progress is saved in this browser. Export it to move to another device.</p>" +
     "<div class='btnrow'><button class='ghost' id='expBtn'>Export</button><button class='ghost' id='impBtn'>Import</button><button class='ghost danger' id='resetBtn'>" + (Date.now() - resetArm < 4000 ? "Tap to erase" : "Reset") + "</button></div><input type='file' id='impFile' accept='application/json,.json' hidden>" +
     "<h4>About</h4><p class='muted'>Every place has its own review schedule, set by how close and how quick your answers are and how long you remembered it. It comes back when you have about a 90% chance of still knowing it: easy places wait weeks or months, tricky ones return the next day, misses return within a few questions. A place is mastered once it can wait 3 weeks or more. Timing by FSRS.</p>" +
-    "<p class='muted'>Imagery and names © Esri, Maxar, Earthstar Geographics. Borders and places from Natural Earth. Globe by MapLibre.</p>" +
+    "<p class='muted'>Imagery and names © Esri, Maxar, Earthstar Geographics. Borders and places from Natural Earth. 3D mountains from <a href='https://mapterhorn.com/attribution' target='_blank' rel='noopener'>Mapterhorn</a>. Globe by MapLibre.</p>" +
     "<div class='btnrow'><button class='ghost' id='introBtn'>Show the welcome tips</button></div>";
 }
 $("pane-settings").addEventListener("click", e => {
@@ -1059,6 +1118,7 @@ document.addEventListener("keydown", e => {
   else if (k === "s") { if (mode === "learn") lSkip(); else if (Q && !Q.done) guess(true); }
   else if ((e.key === "ArrowLeft" || e.key === "Backspace") && mode === "learn") lBack();
   else if (k === "r") recenter();
+  else if (k === "t" && !$("reliefBtn").hidden) $("reliefBtn").click();
   else if (k === "l") $("layers").classList.contains("closed") ? openLayers() : closeLayers();
   else if (k === "m") $("sheet").classList.contains("open") ? closeSheet() : openSheet();
   else if ("1234".includes(k) && k) { closeSheet(); setMode(["endless", "review", "daily", "study"][+k - 1]); }
@@ -1479,6 +1539,7 @@ function lNextStep() {
   L.si++;
   if (L.si >= L.steps.length) return lFinish();
   L.step = L.steps[L.si];
+  relief.sync(); // practice is always on the flat globe
   if (L.step === "meet") {
     L.screens = L.screens && L.screens[0] && L.screens[0].pair ? L.screens : [{ overview: true }].concat(L.items.map(it => ({ it })));
     if (L.spec.kind === "miss") L.screens = L.items.map(it => ({ it }));

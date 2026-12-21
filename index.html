@@ -70,6 +70,8 @@ input[type=search]{-webkit-user-select:text;user-select:text;-webkit-appearance:
 #cardX{padding:0 18px 0 13px;font-weight:600;font-size:14.5px}
 body:has(#cardX:not([hidden])) #menuBtn{display:none}
 .rightbtns{margin-left:auto;display:flex;flex-direction:column;gap:10px}
+.rightbtns .iconbtn[hidden]{display:none}
+#reliefBtn.on{background:#fff;color:#16171a}
 .zoom{display:flex;flex-direction:column;border-radius:23px;overflow:hidden}
 .zoom .iconbtn{border-radius:0;height:42px}
 .zoom .iconbtn:active{transform:none;background:var(--raise)}
@@ -410,6 +412,7 @@ body:has(#cardX:not([hidden])) #menuBtn{display:none}
   </div>
   <div class="rightbtns">
     <button class="iconbtn glass" id="layersBtn" aria-label="Map layers" title="Map layers (L)"><svg class="ic" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></svg></button>
+    <button class="iconbtn glass" id="reliefBtn" aria-label="3D mountains" aria-pressed="false" title="3D mountains (T)" hidden><svg class="ic" viewBox="0 0 24 24"><path d="m2.5 19 6.5-12 4 7 2.5-4 6 9Z"/></svg></button>
     <button class="iconbtn glass" id="recenterBtn" aria-label="Recenter" title="Recenter (R)"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="1.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
     <div class="zoom glass"><button class="iconbtn" id="zoomIn" aria-label="Zoom in" title="Zoom in"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button class="iconbtn" id="zoomOut" aria-label="Zoom out" title="Zoom out"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button></div>
   </div>

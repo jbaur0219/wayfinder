@@ -31,6 +31,7 @@ Keyboard: Enter guess/next · H hint · S show answer · R recenter · L layers 
 ## Files
 - `index.html`, `app.js`: the app (no build step). `learn-data.js`: hand-written Learn courses. `sw.js`: offline cache.
 - `data/geo.json`: borders, regions and 2,600 cities, built by `tools/build_data.js` from `tools/src` (Natural Earth derived).
+- `tools/src/borders.json`: countries and states in one shared 1:10m topology, built by `tools/build_borders.js` from Natural Earth 10m files and the curated names in `tools/src/orig/` (run with `PCT=16`).
 
 Imagery and labels: Esri World Imagery, World Dark Gray Base and World Boundaries and Places. Borders and places: Natural Earth (public domain). Globe: MapLibre GL JS.
 

@@ -199,8 +199,17 @@ const G = {
     this.src("line", { type: "Feature", geometry: { type: "LineString", coordinates: pts } });
   },
   pad() { const p = isPhone(); const top = $("top").getBoundingClientRect().bottom + 16, bot = innerHeight - $("bar").getBoundingClientRect().top + 16; return { top: Math.max(top, 60), bottom: Math.max(bot, 60), left: p ? 20 : 40, right: p ? 20 : 70 }; },
-  fitLL(b, ms = 1300, maxZoom = 16) {
-    try { map.fitBounds(b, { padding: this.pad(), duration: dur(ms), maxZoom, essential: true }); }
+  fitLL(b, ms = 1300, maxZoom = 16, padOver = null) {
+    // On the globe, fitBounds ignores maxZoom, so clamp it here and center the bounds in the open area.
+    try {
+      const p = Object.assign(this.pad(), padOver), cam = map.cameraForBounds(b, { padding: p });
+      if (cam && isFinite(cam.zoom) && cam.zoom > maxZoom) {
+        const lb = b instanceof maplibregl.LngLatBounds ? b : new maplibregl.LngLatBounds(b[0], b[1]);
+        map.flyTo({ center: lb.getCenter(), zoom: maxZoom, offset: [(p.left - p.right) / 2, (p.top - p.bottom) / 2], duration: dur(ms), essential: true });
+        return;
+      }
+      map.fitBounds(b, { padding: p, duration: dur(ms), maxZoom, essential: true });
+    }
     catch (e) { map.fitBounds(b, { duration: dur(ms), maxZoom }); }
   },
   ensure(pts) {
@@ -567,6 +576,8 @@ function openSheet(t) {
 function closeSheet() {
   if (!$("sheet").classList.contains("open")) return;
   $("sheet").classList.remove("open"); $("scrim").classList.remove("on");
+  if (courseCam && mode !== "learn") map.flyTo({ ...courseCam, duration: dur(900), essential: true });
+  courseFlown = null; courseCam = null;
   if (dirtyScope) { dirtyScope = false; if (mode === "endless" || mode === "weak") nextQuestion(); else if (mode === "study") { paintProgress(); applyLayers(); } }
 }
 function renderTabs() {
@@ -966,7 +977,7 @@ function clearConfusion(target) { // a correct first-try answer weakens its mix-
 }
 
 /* ================= learn: the Learn tab ================= */
-let learnCo = null, learnFilter = "";
+let learnCo = null, learnFilter = "", courseFlown = null, courseCam = null; // the course the globe last flew to, and the view it left
 const METHOD = [
   ["Small groups, not lists.", "You hold about 4 to 7 new things at once, so every country is split into named groups of neighbors."],
   ["Anchor, then neighbors.", "Each group starts with its biggest or best-known place. Every next one is learned by what it touches: \"Vermont is just west of New Hampshire.\""],
@@ -1010,6 +1021,10 @@ function renderLearn() {
   P._nx = nx; P._cur = cur;
 }
 function renderCourse(P, co) {
+  if (courseFlown !== co && mode !== "learn") {
+    // remember the game's view so closing the sheet without a lesson puts it back (no free hint for the live question)
+    if (!courseCam) courseCam = { center: map.getCenter(), zoom: map.getZoom() };
+    courseFlown = co; const c = COUNTRY.get(co); if (c) G.fitLL(boundsLL(c.main), 1400, 6, isPhone() ? null : { left: $("sheet").offsetLeft + $("sheet").offsetWidth + 30 }); }
   const C = course(co), nx = nextLesson(co), t = S.learn.test[co];
   const rs = regionsOf(co), m = rs.filter(r => status(rec(r.id)) === "mastered").length;
   const done = C.groups.filter(g => lessonRec(co, g, "r")).length;
@@ -1125,7 +1140,9 @@ function lFit(ms) { if (!L) return; G.fitLL(lFitBounds(), ms, L.isCity ? 10 : 8)
 function lLayers() {
   ["ref", "dots", "prog-region", "prog-country"].forEach(id => vis(id, false));
   vis("sat", S.opt.base === "sat"); vis("dark", S.opt.base === "dark"); vis("countries", S.opt.borders);
-  const showLines = L && (L.step === "meet" || L.step === "find" || L.step === "test" || (L.isCity && L.step === "recall"));
+  const cityClose = L && L.isCity && L.step === "meet" && L.screens && L.screens[L.mi] && L.screens[L.mi].it; // zoomed into one city: the simplified state lines would cut through it
+  const showLines = L && !cityClose && (L.step === "meet" || L.step === "find" || L.step === "test" || (L.isCity && L.step === "recall"));
+  vis("lrn-fill", !cityClose); vis("lrn-line", !cityClose);
   if (showLines && L.co) { vis("states", true); filt("states", ["==", ["get", "co"], L.co]); }
   else if (showLines) { vis("states", true); filt("states", null); }
   else vis("states", false);
@@ -1218,8 +1235,29 @@ function lMeet() {
     lCard(it.n.replace(/\s+/g, " "), "Meet " + L.mi + " of " + (n - 1));
     lBar({ msg: infoHtml(it), go: L.mi < n - 1 ? "Next" : "Start practice", back: L.mi > 0, skip: "Skip to practice" });
   }
-  if (L.mi <= 1) G.fitLL(lFitBounds(), 1000, L.isCity ? 9 : 8);
-  else if (sc.it) G.ensure(L.isCity ? [[sc.it.lon, sc.it.lat]] : (() => { const [[w, s], [e, n2]] = boundsLL(sc.it.box); return [[w, s], [e, n2]]; })());
+  if (sc.it) lFlyToPlace(sc.it);
+  else G.fitLL(lFitBounds(), 1000, L.isCity ? 9 : 8);
+}
+// Meet takes you to the place it is talking about: a state is framed with a ring of its
+// neighbors around it, a city is flown in close enough to see it on the satellite, with
+// its state outline around it when the state is small enough to fit.
+function lFlyToPlace(it) {
+  if (it.kind === "city") {
+    const st = regionByName(it.co, it.a1), lb = new maplibregl.LngLatBounds([it.lon, it.lat], [it.lon, it.lat]);
+    if (st) { const [[w, s], [e, n]] = boundsLL(st.box); lb.extend([w, s]).extend([e, n]); }
+    let z = 8;
+    try { const cam = map.cameraForBounds(lb, { padding: G.pad() }); if (cam && isFinite(cam.zoom)) z = cam.zoom; } catch (e) {}
+    z = Math.min(9, Math.max(isPhone() ? 7.5 : 8, z));
+    return lFlyTo([it.lon, it.lat], z, 1400);
+  }
+  const [[w, s], [e, n]] = boundsLL(it.box), mx = Math.max((e - w) * 0.45, 0.4), my = Math.max((n - s) * 0.45, 0.3);
+  const lb = new maplibregl.LngLatBounds([w - mx, Math.max(-85, s - my)], [e + mx, Math.min(85, n + my)]);
+  G.fitLL(lb, 1300, 8);
+}
+// flyTo that keeps the target centered in the open area between the card and the bar.
+function lFlyTo(center, zoom, ms) {
+  const p = G.pad();
+  map.flyTo({ center, zoom, offset: [(p.left - p.right) / 2, (p.top - p.bottom) / 2], duration: dur(ms), essential: true });
 }
 /* --- Find / Recall / Test --- */
 function lAsk() {

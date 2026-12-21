@@ -1350,7 +1350,29 @@ $("msg").addEventListener("click", e => {
 
 /* ================= boot ================= */
 if (/[?&]debug\b/.test(location.search)) window.__wf = { map, BYID, labelPt, startLesson, course, get L() { return L; }, get S() { return S; } };
-if ("serviceWorker" in navigator && location.protocol === "https:") addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+if ("serviceWorker" in navigator && location.protocol === "https:") addEventListener("load", () => navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {}));
+/* Live updates: GitHub Pages lets browsers cache files for 10 minutes, so ask the server directly whether
+   index.html or app.js changed. Coming back to the app reloads at once; mid-game a small button offers it. */
+if (location.protocol === "https:") (() => {
+  const files = ["./", "app.js", "learn-data.js"], seen = {};
+  let stale = false;
+  const check = async () => {
+    for (const f of files) {
+      try {
+        const r = await fetch(f, { method: "HEAD", cache: "no-store" });
+        const tag = r.ok && (r.headers.get("etag") || r.headers.get("last-modified"));
+        if (!tag) continue;
+        if (!(f in seen)) seen[f] = tag; else if (seen[f] !== tag) stale = true;
+      } catch (e) {}
+    }
+    return stale;
+  };
+  const reload = () => { save(); location.reload(); };
+  $("updBtn").onclick = reload;
+  check();
+  document.addEventListener("visibilitychange", async () => { if (!document.hidden && await check()) reload(); });
+  setInterval(async () => { if (!document.hidden && await check()) $("updBtn").hidden = false; }, 60000);
+})();
 const dataP = fetch("data/geo.json?v=3").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
 Promise.all([dataP, mapReady]).then(([D]) => {
   const { cityFeats } = buildData(D);

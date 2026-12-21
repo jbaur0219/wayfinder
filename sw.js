@@ -1,5 +1,5 @@
-// Wayfinder offline cache: versioned files are cache-first, the app shell is network-first.
-const CACHE = "wayfinder-v4";
+// Wayfinder offline cache: versioned files are cache-first, the app shell is network-first and skips the browser cache so new deploys show up at once.
+const CACHE = "wayfinder-v5";
 const PINNED = /cdn\.jsdelivr\.net\/npm\/.+@\d|data\/geo\.json\?v=|fonts\.(googleapis|gstatic)\.com/;
 const SHELL = /\/(index\.html|app\.js(\?.*)?|learn-data\.js(\?.*)?|manifest\.webmanifest|icon[^/]*)?$/;
 self.addEventListener("install", e => self.skipWaiting());
@@ -10,6 +10,6 @@ self.addEventListener("fetch", e => {
   if (PINNED.test(url)) {
     e.respondWith(caches.open(CACHE).then(c => c.match(req).then(hit => hit || fetch(req).then(res => { if (res.ok || res.type === "opaque") c.put(req, res.clone()); return res; }))));
   } else if (new URL(url).origin === location.origin && SHELL.test(new URL(url).pathname)) {
-    e.respondWith(fetch(req).then(res => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); } return res; }).catch(() => caches.match(req)));
+    e.respondWith(fetch(url, { cache: "no-cache", credentials: "same-origin" }).then(res => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); } return res; }).catch(() => caches.match(req)));
   }
 });

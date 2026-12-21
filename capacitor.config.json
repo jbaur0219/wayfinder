@@ -1,0 +1,11 @@
+{
+  "appId": "com.jbaur.wayfinder",
+  "appName": "Wayfinder",
+  "webDir": "www",
+  "backgroundColor": "#071a24",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#071a24",
+    "scrollEnabled": false
+  }
+}

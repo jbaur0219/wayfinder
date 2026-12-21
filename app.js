@@ -1618,14 +1618,14 @@ if (location.protocol === "https:") (() => {
   const files = ["./", src("app.js"), src("learn-data.js"), src("spot-data.js"), src("names-data.js")], seen = {};
   const tagOf = r => r.ok && (r.headers.get("etag") || r.headers.get("last-modified"));
   let stale = false;
-  const check = async () => {
-    for (const f of files) {
+  const check = async (list = files) => {
+    await Promise.all(list.map(async f => {
       try {
         const tag = tagOf(await fetch(f, { method: "HEAD", cache: "no-store" }));
-        if (!tag) continue;
+        if (!tag) return;
         if (!(f in seen)) seen[f] = tag; else if (seen[f] !== tag) stale = true;
       } catch (e) {}
-    }
+    }));
     return stale;
   };
   // Refill the browser cache with the new files first, so the reload can't pick up the old copies again.
@@ -1638,12 +1638,13 @@ if (location.protocol === "https:") (() => {
   $("updBtn").onclick = reload;
   (async () => {
     // Tags of the copies this page was actually built from (what the cache holds), then compare with the server.
-    for (const f of files) { try { const t = tagOf(await fetch(f, { cache: "force-cache" })); if (t) seen[f] = t; } catch (e) {} }
+    await Promise.all(files.map(async f => { try { const t = tagOf(await fetch(f, { cache: "force-cache" })); if (t) seen[f] = t; } catch (e) {} }));
     const key = "wayfinder_fresh_reload", last = +sessionStorage.getItem(key) || 0;
     if (await check() && Date.now() - last > 30000) { sessionStorage.setItem(key, Date.now()); reload(); }
   })();
   document.addEventListener("visibilitychange", async () => { if (!document.hidden && await check()) reload(); });
-  setInterval(async () => { if (!document.hidden && await check()) $("updBtn").hidden = false; }, 60000);
+  // GitHub Pages gives every file a new tag on each deploy, so one tiny request for the page itself is enough here.
+  setInterval(async () => { if (!document.hidden && (stale || await check(["./"]))) $("updBtn").hidden = false; }, 10000);
 })();
 const dataP = fetch("data/geo.json?v=4").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
 Promise.all([dataP, mapReady]).then(([D]) => {

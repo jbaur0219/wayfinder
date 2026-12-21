@@ -16,12 +16,25 @@ for (const g of countries.objects.countries.geometries) { const n = g.properties
 const regF = topo.feature(regions, regions.objects.regions).features;
 const byCo = new Map(); for (const f of regF) { if (!byCo.has(f.properties.co)) byCo.set(f.properties.co, []); byCo.get(f.properties.co).push(f); }
 const garbled = s => /\?|[ÐÙ]|[a-z][A-Z]{1}[a-z]/.test(s) && !/^(Mc|Kw|Ha|De|La|Le)/.test(s.replace(/^\W+/, "")) || /^[A-Z][A-Z][a-z]/.test(s);
-// Cities whose point the 1:10m shapes put in the wrong region (tiny city-regions, harbour points).
-const FIX_A1 = { "Philippines|Tacloban": "Eastern Visayas", "New Zealand|Wellington": "Wellington", "Peru|Callao": "Callao" };
+// Hand-checked corrections (wrong provinces, false capitals, ghost cities): see tools/src/city_fixes.js.
+const FIX = require("./src/city_fixes.js"), keyOf = c => c[1] + "|" + c[0], used = new Set();
+const fixFor = (table, k) => k in table ? (used.add(k), table[k]) : undefined;
+for (const g of regions.objects.regions.geometries) { const p = g.properties, k = p.co + "|" + p.n, n = fixFor(FIX.REGION_NAME, k); if (n) p.n = n; }
+for (let i = cities.length - 1; i >= 0; i--) { const row = fixFor(FIX.ROW, keyOf(cities[i])); if (row === null) cities.splice(i, 1); else if (row) cities[i] = row; }
+cities.push(...FIX.ADD);
+const rowKeys = new Set([...Object.values(FIX.ROW), ...FIX.ADD].filter(Boolean).map(keyOf));
+const notCap = new Set(FIX.NOT_CAPITAL), isCap = new Set(FIX.CAPITAL);
+for (const c of cities) {
+  const k = keyOf(c), at = fixFor(FIX.MOVE, k);
+  if (at) [c[3], c[4]] = at;
+  if (notCap.has(k)) { c[7] = 0; used.add(k); }
+  if (isCap.has(k)) { c[7] = 2; used.add(k); }
+}
 let fixed = 0, dropped = 0;
 for (const c of cities) {
-  const list = byCo.get(c[1]);
-  if (FIX_A1[c[1] + "|" + c[0]]) { c[2] = FIX_A1[c[1] + "|" + c[0]]; continue; }
+  const list = byCo.get(c[1]), a1 = fixFor(FIX.REGION, keyOf(c));
+  if (a1 !== undefined) { c[2] = a1; continue; }
+  if (rowKeys.has(keyOf(c))) continue;
   if (list) {
     let f = list.find(f => d3.geoContains(f, [c[4], c[3]]));
     if (!f && c[2] && !garbled(c[2])) continue; // off a simplified shore: keep the source's own name
@@ -33,5 +46,6 @@ for (const c of cities) {
   }
   if (c[2] && garbled(c[2])) { c[2] = ""; dropped++; }
 }
+for (const k of [...Object.keys(FIX.REGION), ...FIX.NOT_CAPITAL, ...FIX.CAPITAL, ...Object.keys(FIX.ROW), ...Object.keys(FIX.MOVE), ...Object.keys(FIX.REGION_NAME)]) if (!used.has(k)) throw new Error("city_fixes.js: no such place: " + k);
 console.error("a1 fixed", fixed, "dropped", dropped);
 fs.writeFileSync(path.join(__dirname, "..", "data", "geo.json"), JSON.stringify({ borders, cities, cont }));

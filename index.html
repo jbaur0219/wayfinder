@@ -207,11 +207,24 @@ svg{display:block}
 #card.lrn{padding-left:40px;padding-right:40px}
 .tag.lrn{background:rgba(180,156,255,.2);color:#c9b8ff}
 #bar.lrn{max-width:min(640px,calc(100vw - 20px))}
+#bar.long{max-width:min(760px,calc(100vw - 20px))}
 #bar .msg .hook{display:block;color:var(--ink);font-size:14.5px;line-height:1.45;margin-top:2px}
 #bar .msg .facts{display:block;font-size:12.5px;color:var(--dim);margin-top:4px;line-height:1.5}
 #bar .msg .tipq{display:block;margin-top:5px;font-size:13px;color:var(--ink)}
 #bar .msg .tipq b{color:#c9b8ff}
 #bar .msg .link{font-size:13px}
+#bar .msg .spot{display:block;margin-top:6px;font-size:13.5px;line-height:1.45;color:var(--ink)}
+#bar .msg .spot b,#bar .msg .spotq b,.spotbtn em{color:#4de0d0}
+.lm{display:flex;align-items:center;gap:5px;pointer-events:none}
+.lm i{width:10px;height:10px;flex:none;background:#4de0d0;border:2px solid rgba(0,30,30,.8);transform:rotate(45deg);border-radius:2px;box-shadow:0 0 0 3px rgba(77,224,208,.25)}
+.lm span{color:#b5fff6;font:600 12.5px/1.1 Inter,sans-serif;text-shadow:0 0 3px #000,0 0 6px rgba(0,0,0,.95),0 1px 2px #000;white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{height:34px;padding:0 11px;border-radius:99px;border:1px solid var(--line);font-size:13px;font-weight:600;color:var(--ink);display:inline-flex;align-items:center;gap:6px}
+.chip em{font-style:normal;color:#4de0d0;font-size:12px}
+.chip:hover,.spotbtn:hover{background:var(--raise)}
+.spotbtn{display:flex;align-items:center;gap:8px;width:100%;margin-top:10px;height:44px;padding:0 14px;border-radius:12px;border:1px solid rgba(77,224,208,.4);font-weight:600;font-size:14px;color:var(--ink)}
+.spotbtn i{width:9px;height:9px;background:#4de0d0;transform:rotate(45deg);border-radius:2px}
+.spotbtn em{font-style:normal;font-size:12.5px;margin-left:auto}
 .lbl{pointer-events:none;color:#fff;font:600 12.5px/1.1 Inter,sans-serif;text-shadow:0 0 3px #000,0 0 6px rgba(0,0,0,.9),0 1px 2px #000;white-space:nowrap;text-align:center}
 .lbl.lg{font-size:15px;font-weight:700}
 .lbl.chip{background:rgba(5,15,20,.82);padding:3px 8px;border-radius:7px;text-shadow:none;border:1px solid rgba(255,255,255,.2)}
@@ -267,6 +280,11 @@ details.method ol b{color:var(--ink)}
   #card.lrn{padding-left:36px;padding-right:36px}
   #bar .msg .hook{font-size:13.5px}
   #bar .msg .facts{font-size:12px}
+  #bar .msg .spot{font-size:13px;margin-top:4px}
+  #bar .msg .spot~.facts{display:none}
+  #bar.long{flex-wrap:wrap;row-gap:8px}
+  #bar.long .msg{flex:1 1 100%;order:-1;padding:2px 4px 0}
+  #bar.long .go{margin-left:auto}
 }
 
 /* ---------- phones ---------- */
@@ -358,6 +376,7 @@ details.method ol b{color:var(--ink)}
 <script src="https://cdn.jsdelivr.net/npm/d3-geo@3.1.1/dist/d3-geo.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
 <script src="learn-data.js?v=4"></script>
-<script src="app.js?v=6"></script>
+<script src="spot-data.js?v=1"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

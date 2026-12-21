@@ -12,10 +12,56 @@ const reduceMotion = () => S.opt.motion === false || matchMedia("(prefers-reduce
 const dur = ms => reduceMotion() ? 0 : ms;
 const isPhone = () => innerWidth <= 700;
 
+/* ================= review timing (FSRS) ================= */
+// Each place carries its own memory model (fsrs.js, FSRS-7): st + sf = how long the memory lasts, d = how hard it is for you.
+// From those, iv = days until you'd have a 90% chance of still knowing it, and dt = when it comes due.
+const KEEP = 0.9, MASTERED_DAYS = 21, MAX_DAYS = 180;
+const AGAIN = 1, HARD = 2, GOOD = 3, EASY = 4;
+const memory = r => ({ stability: r.st, stabilityFast: r.sf, difficulty: r.d });
+const round6 = x => +x.toPrecision(6);
+const setMemory = (r, m) => { r.st = round6(m.stability); r.sf = round6(m.stabilityFast); r.d = round6(m.difficulty); };
+const daysSince = (t, now) => t ? Math.max(0, (now - t) / DAY) : 0;
+// Chance you'd still place it right now, 0 to 1.
+const recall = (r, now) => FSRS.forgettingCurve(memory(r), daysSince(r.lt, now));
+// Days turn over at 4 am, so "tomorrow" means tomorrow morning and not 24 hours from now.
+function dayStart(t, plus) { const d = new Date(t - 4 * 36e5); d.setHours(4, 0, 0, 0); d.setDate(d.getDate() + plus); return d.getTime(); }
+// Spread places learned together over nearby days. Fixed per place, so the date shown never wobbles.
+function spread(id) { let h = 0; for (let i = 0; i < id.length; i++) h = Math.imul(h, 31) + id.charCodeAt(i) | 0; return 0.93 + (h >>> 0) % 1000 / 1000 * 0.14; }
+function gradeFor(it, score, ms = Infinity) {
+  if (score < 70) return AGAIN;
+  if (it.kind !== "city") return ms < 6000 ? EASY : GOOD; // in or out of the shape: only speed shows how well you know it
+  return score >= 95 ? EASY : score >= 80 ? GOOD : HARD;
+}
+function schedule(r, id, grade, now) {
+  const gap = daysSince(r.lt, now), before = r.iv || 0;
+  setMemory(r, FSRS.step({ memoryState: r.st ? memory(r) : null, elapsedDays: gap, rating: grade }));
+  if (grade === AGAIN) { r.iv = 0; r.dt = now + 6e5; return; } // back within the session, or next time you open Review
+  // One lucky tap or a cram session can't send a place months away: past 10 days, the wait only grows with time really spent away.
+  const cap = Math.min(MAX_DAYS, Math.max(10, before, gap * 6));
+  r.iv = Math.max(1, Math.round(Math.min(FSRS.nextInterval(memory(r), KEEP) * spread(id), cap)));
+  r.dt = dayStart(now, r.iv);
+}
+// Progress from the old fixed 1/3/7/21/60-day steps (r.b = step reached): rebuild the memory by replaying that history.
+// Counts, scores and dates already set are kept; places right once so far get a real date instead of "a few questions from now".
+const OLD_DAYS = [0, 0, 1, 3, 7, 21, 60];
+function upgradeRecord(r, id) {
+  if (!r || !r.s || r.st) return;
+  const b = r.b || 0, now = r.lt || Date.now(); let m = null;
+  const step = (rating, days) => { m = FSRS.step({ memoryState: m, elapsedDays: m ? days : 0, rating }); };
+  for (let i = 0; i < Math.min(3, r.s - (r.c || 0)); i++) step(AGAIN, 0.005);
+  for (let i = 1; i <= b; i++) step(GOOD, OLD_DAYS[i - 1] || 0.005);
+  if (!m) step(AGAIN, 0);
+  setMemory(r, m);
+  r.lt = now; r.iv = b >= 4 ? Math.max(MASTERED_DAYS, OLD_DAYS[b]) : OLD_DAYS[b];
+  if (r.ls < 70) { r.dt = now + 6e5; return; }
+  if (b < 2 || !r.dt) { r.iv = Math.max(1, Math.round(Math.min(FSRS.nextInterval(m, KEEP) * spread(id), Math.max(10, r.iv)))); r.dt = dayStart(now, r.iv); delete r.dq; }
+}
+const inDays = n => n <= 1 ? "tomorrow" : n < 14 ? "in " + n + " days" : n < 60 ? "in " + Math.round(n / 7) + " weeks" : "in " + Math.round(n / 30) + " months";
+
 /* ================= saved state (this browser) ================= */
 const LS = "wayfinder_sat_v1";
 const DEF = () => ({
-  v: 3, q: 0, items: {}, days: {}, daily: {}, best: 0, intro: false, mode: "endless",
+  v: 4, q: 0, items: {}, days: {}, daily: {}, best: 0, intro: false, mode: "endless",
   set: { kinds: ["city", "region"], countries: [], depth: "all" },
   opt: { base: "sat", borders: true, states: "quiz", labels: "auto", line: true, auto: false, colorStudy: true, dots: true, motion: true },
   learn: { les: {}, test: {}, conf: {}, cur: null }
@@ -24,7 +70,7 @@ let S = DEF();
 function loadState(raw) {
   const s = DEF();
   if (!raw || typeof raw !== "object") return s;
-  if (raw.items) s.items = raw.items;
+  if (raw.items) { s.items = raw.items; for (const id in s.items) upgradeRecord(s.items[id], id); }
   if (raw.days) s.days = raw.days;
   if (raw.q) s.q = raw.q;
   if (raw.daily) s.daily = raw.daily;
@@ -43,7 +89,12 @@ function loadState(raw) {
   if (raw.learn && raw.learn.cur) s.learn.cur = raw.learn.cur;
   return s;
 }
-try { S = loadState(JSON.parse(localStorage.getItem(LS))); } catch (e) {}
+try {
+  const raw = localStorage.getItem(LS), old = JSON.parse(raw);
+  // Keep one untouched copy of the progress from before adaptive review timing.
+  if (old && old.items && Object.values(old.items).some(r => r.s && !r.st)) try { localStorage.setItem(LS + "_before_fsrs", raw); } catch (e) {}
+  S = loadState(old);
+} catch (e) { console.error(e); }
 let saveT = 0;
 function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {} }, 150); }
 addEventListener("pagehide", () => { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {} });
@@ -246,10 +297,9 @@ function paintProgress() {
 }
 
 /* ================= learning engine ================= */
-const DAYS_FOR_BOX = [0, 0, 1, 3, 7, 21, 60];
 const rec = id => S.items[id];
 const isDue = (r, now) => r && ((r.dq != null && S.q >= r.dq) || (r.dt && now >= r.dt));
-function status(r) { if (!r || !r.s) return "new"; if (r.b >= 4) return "mastered"; if (r.ls < 40 && r.b === 0) return "struggling"; return "learning"; }
+function status(r) { if (!r || !r.s) return "new"; if (r.iv >= MASTERED_DAYS) return "mastered"; if (r.ls < 40) return "struggling"; return "learning"; }
 const DEPTH = { major: 2, large: 3, all: 9 };
 function inScope(it) {
   if (!S.set.kinds.includes(it.kind)) return false;
@@ -258,8 +308,10 @@ function inScope(it) {
   return true;
 }
 const recent = [], rnd = a => a[Math.floor(Math.random() * a.length)];
-function weakness(it) { const r = rec(it.id); return (r.m || 0) * 2 - (r.c || 0) + (100 - (r.ls ?? 0)) / 25 - r.b; }
-const isWeak = it => { const r = rec(it.id); return r && r.s && (r.m > 0 && r.b < 4 || r.ls < 70); };
+function weakness(it) { const r = rec(it.id); return (100 - (r.ls ?? 0)) / 20 + r.d - Math.log2(1 + r.iv); }
+const isWeak = it => { const r = rec(it.id); return r && r.s && (r.ls < 70 || r.m > 0 && r.iv < 7); };
+// Asking again hours after a right answer teaches almost nothing, so weak spots rest for half a day first.
+const weakReady = (it, now) => isWeak(it) && (rec(it.id).ls < 70 || now - rec(it.id).lt > DAY / 2);
 // Endless only ever asks places you haven't been asked yet, easiest first.
 // Spaced review lives in its own Review mode, never mixed in here.
 function pickEndless() {
@@ -276,22 +328,29 @@ function pickEndless() {
   return rnd(fresh.length ? fresh : pool);
 }
 const dueList = now => ITEMS.filter(it => inScope(it) && isDue(rec(it.id), now));
-// Review: places due on their spaced schedule first (shakiest first), then weak spots.
+// Review: fresh misses first, then whatever you are closest to forgetting, then weak spots.
 function pickReview() {
   const now = Date.now(), notRecent = it => !recent.includes(it.id);
-  const due = dueList(now).filter(notRecent).sort((a, b) => rec(a.id).b - rec(b.id).b || (rec(a.id).dq ?? rec(a.id).dt ?? 1e15) - (rec(b.id).dq ?? rec(b.id).dt ?? 1e15));
-  if (due.length) return { it: due[0], why: "due" };
-  const weak = ITEMS.filter(it => inScope(it) && isWeak(it) && notRecent(it)).sort((a, b) => weakness(b) - weakness(a));
+  const urgency = r => r.ls < 70 ? -1 : recall(r, now);
+  const due = dueList(now).filter(notRecent).map(it => ({ it, u: urgency(rec(it.id)) })).sort((a, b) => a.u - b.u);
+  if (due.length) return { it: due[0].it, why: "due" };
+  const weak = ITEMS.filter(it => inScope(it) && weakReady(it, now) && notRecent(it)).sort((a, b) => weakness(b) - weakness(a));
   if (weak.length) return { it: rnd(weak.slice(0, 5)), why: "weak" };
-  const any = ITEMS.filter(it => inScope(it) && (isDue(rec(it.id), now) || isWeak(it)));
+  const any = ITEMS.filter(it => inScope(it) && (isDue(rec(it.id), now) || weakReady(it, now)));
   return any.length ? { it: rnd(any), why: "due" } : null;
 }
-function learn(it, score) {
-  const now = Date.now(), r = S.items[it.id] || (S.items[it.id] = { s: 0, c: 0, m: 0, b: 0 });
-  S.q++; r.s++; r.ls = score; r.lt = now; delete r.dq; delete r.dt;
-  if (score >= 70) { r.c++; r.b = Math.min(r.b + 1, 6); if (r.b === 1) r.dq = S.q + 7; else r.dt = now + DAYS_FOR_BOX[r.b] * DAY - 3600e3; }
-  else if (score >= 40) { r.b = Math.max(r.b - 1, 0); r.dq = S.q + 4; }
-  else { r.m++; r.b = 0; r.dq = S.q + 3; }
+// How many places come due on each of the next n days (index 0 is today, overdue included).
+function forecast(pool, n) {
+  const out = Array(n).fill(0), t0 = dayStart(Date.now(), 0);
+  for (const it of pool) { const r = rec(it.id); if (!r || !r.dt) continue; const d = Math.max(0, Math.round((dayStart(r.dt, 0) - t0) / DAY)); if (d < n) out[d]++; }
+  return out;
+}
+function learn(it, score, grade = gradeFor(it, score)) {
+  const now = Date.now(), r = S.items[it.id] || (S.items[it.id] = { s: 0, c: 0, m: 0 });
+  schedule(r, it.id, grade, now);
+  S.q++; r.s++; r.ls = score; r.lt = now; delete r.dq;
+  if (score >= 70) r.c++;
+  else { if (score < 40) r.m++; r.dq = S.q + (score < 40 ? 3 : 4); }
   const day = S.days[localDate(now)] || (S.days[localDate(now)] = { n: 0, sum: 0, ok: 0 });
   day.n++; day.sum += score; if (score >= 70) day.ok++;
   recent.push(it.id); if (recent.length > 6) recent.shift();
@@ -395,6 +454,7 @@ function showCard(it, tagText, tagCls) {
   if (mode === "daily") { const ds = dailyState(); dd.hidden = false; dd.innerHTML = [0, 1, 2, 3, 4].map(i => "<i" + (i < ds.sc.length ? " style='background:" + scoreCol(ds.sc[i]) + "'" : i === ds.sc.length ? " class='cur'" : "") + "></i>").join(""); }
   else dd.hidden = true;
 }
+const pct = p => Math.round(100 * p) + "%";
 const scoreCol = s => s >= 70 ? "var(--good)" : s >= 40 ? "var(--mid)" : "var(--bad)";
 function nextQuestion() {
   clearTimeout(autoT);
@@ -409,19 +469,23 @@ function nextQuestion() {
   if (!it) {
     Q = null; $("card").hidden = true; applyLayers();
     setBar(mode === "review"
-      ? { msg: "<strong>All caught up.</strong> Nothing is due for review here. Places you play come back on schedule.", go: "Play Endless" }
+      ? { msg: "<strong>All caught up.</strong> Nothing is due for review here." + nextUp(), go: "Play Endless" }
       : { msg: "<strong>Nothing to quiz with these settings.</strong> Open the menu to pick what to play.", go: "Open menu" });
     hud(); return;
   }
-  Q = { item: it, guess: null, done: false, hint: false };
+  Q = { item: it, guess: null, done: false, hint: false, t0: Date.now() };
   const r = rec(it.id);
   if (mode === "daily") showCard(it, "Round " + (dailyState().sc.length + 1) + " of 5", "daily");
-  else if (mode === "review") showCard(it, r.m && r.b === 0 ? "Missed before" : reviewWhy === "weak" ? "Weak spot" : "Review", r.m && r.b === 0 ? "miss" : "rev");
+  else if (mode === "review") showCard(it, r.ls < 70 ? "Missed last time" : reviewWhy === "weak" ? "Weak spot" : "Review", r.ls < 70 ? "miss" : "rev");
   else showCard(it, !r ? "New" : "", "new");
   setBar({ msg: isPhone() ? "Tap the globe to drop your pin" : "Click the globe to drop your pin. Zoom in for precision.", go: "Guess", goOn: false, hint: true, skip: true });
   applyLayers();
   neutralView(1100);
   hud();
+}
+function nextUp() {
+  const f = forecast(ITEMS.filter(inScope), 60), d = f.findIndex((n, i) => i && n);
+  return d > 0 ? " Next up: " + plural(f[d], "place") + " " + inDays(d) + "." : " Places you play come back just before you'd forget them.";
 }
 function placePin(ll) {
   if (!Q || Q.done) return;
@@ -444,7 +508,7 @@ function guess(giveUp) {
   let res = giveUp || !g ? { score: 0, dist: null } : scoreFor(it, g);
   if (Q.hint && res.score > 60) res.score = 60;
   Q.done = true; Q.score = res.score;
-  learn(it, res.score);
+  learn(it, res.score, gradeFor(it, res.score, Date.now() - Q.t0));
   session.n++; session.sum += res.score; session.streak = res.score >= 70 ? session.streak + 1 : 0;
   if (session.streak > S.best) S.best = session.streak;
   if (mode === "daily") { dailyState().sc.push(res.score); save(); }
@@ -473,7 +537,7 @@ function reveal(it, g, res) {
   }
   const r = rec(it.id);
   const inRev = mode === "review";
-  const next = res.score >= 70 ? (r.b >= 2 ? "Next review in " + plural(DAYS_FOR_BOX[r.b], "day") + "." : inRev ? "Comes back once more soon." : "Added to Review.") : inRev ? "Comes back in a few questions." : "Added to Review.";
+  const next = res.score >= 70 ? "Next review " + inDays(r.iv) + "." : inRev ? "Comes back in a few questions." : "Added to Review.";
   const capped = Q.hint ? " Hint used, max 60." : "";
   const last = mode === "daily" && dailyState().sc.length >= 5;
   if (res.score < 70) pts.push(...spotShow(it));
@@ -566,7 +630,7 @@ function studySelect(it, fly) {
     G.shapes([[it.f, "#5cc8ff"]]);
     if (fly) G.fitLL(boundsLL(it.box), 1400, 9);
   }
-  t += "<span class='sm'>" + (r && r.s ? "You: " + r.c + " of " + r.s + " right · " + st : "Not quizzed yet") + "</span>";
+  t += "<span class='sm'>" + (r && r.s ? "You: " + r.c + " of " + r.s + " right · " + st + " · " + pct(recall(r, Date.now())) + " likely to know it now · " + (isDue(r, Date.now()) ? "due for review" : r.ls < 70 ? "review soon" : "review " + inDays(Math.round((dayStart(r.dt, 0) - dayStart(Date.now(), 0)) / DAY))) : "Not quizzed yet") + "</span>";
   setBar({ msg: t, go: "Quiz " + (it.co.length > 14 ? "this country" : it.co) });
 }
 function searchItems(q, n = 7) {
@@ -656,7 +720,7 @@ function countsByCountry() {
 }
 let cfilter = "";
 function renderPlay() {
-  const now = Date.now(), dueN = dueList(now).length, weakN = ITEMS.filter(it => inScope(it) && isWeak(it) && !isDue(rec(it.id), now)).length;
+  const now = Date.now(), dueN = dueList(now).length, weakN = ITEMS.filter(it => inScope(it) && weakReady(it, now) && !isDue(rec(it.id), now)).length;
   const dd = dailyDone(), ds = S.daily[today()];
   const kindCount = k => ITEMS.filter(it => it.kind === k && (k !== "city" || it.tier <= DEPTH[S.set.depth || "all"]) && (!S.set.countries.length || S.set.countries.includes(it.co))).length;
   const counts = countsByCountry();
@@ -667,7 +731,7 @@ function renderPlay() {
   $("pane-play").innerHTML =
     "<h4>Mode</h4><div class='modes'>" +
     mbtn("endless", "Endless", "Only places you haven't been asked yet. No reviews. Never ends.") +
-    mbtn("review", "Review", dueN ? "<em>" + dueN + "</em> due now" + (weakN ? ", plus " + weakN + " more weak " + (weakN === 1 ? "spot" : "spots") : "") + "." : weakN ? "Nothing due. Drill your <em>" + weakN + "</em> weak " + (weakN === 1 ? "spot" : "spots") + "." : "Places you've played come back here on schedule.") +
+    mbtn("review", "Review", dueN ? "<em>" + dueN + "</em> due now" + (weakN ? ", plus " + weakN + " more weak " + (weakN === 1 ? "spot" : "spots") : "") + "." : weakN ? "Nothing due. Drill your <em>" + weakN + "</em> weak " + (weakN === 1 ? "spot" : "spots") + "." : "Places come back here just before you'd forget them.") +
     mbtn("daily", "Daily 5", dd ? "Done today: <em>" + ds.sc.reduce((a, b) => a + b, 0) + "</em>/500. See results." : "Same 5 places for everyone today. Score out of 500.") +
     mbtn("study", "Study map", "Explore with names on. Your progress is colored in.") +
     "<button class='mode learnmode' data-m='learn'><b>" + ICON.learn + "Learn</b><span>Guided lessons: memory tricks, neighbors and a fill-the-map test for every country.</span></button>" +
@@ -703,6 +767,9 @@ function renderProgress() {
   const td = S.days[today()] || { n: 0, sum: 0 };
   const total = Object.values(S.days).reduce((a, d) => a + d.n, 0);
   const bars = []; for (let i = 13; i >= 0; i--) { const d = S.days[localDate(Date.now() - i * DAY)]; bars.push(d || { n: 0, sum: 0 }); }
+  const now = Date.now(), seen = pool.map(it => rec(it.id)).filter(r => r && r.s);
+  const known = seen.reduce((a, r) => a + recall(r, now), 0), coming = forecast(pool, 14), maxC = Math.max(10, ...coming);
+  const week = coming.slice(0, 7).reduce((a, b) => a + b, 0);
   const maxN = Math.max(10, ...bars.map(b => b.n));
   const byCo = new Map();
   for (const it of pool) { const o = byCo.get(it.co) || { co: it.co, n: 0, s: 0, m: 0 }; o.n++; const r = rec(it.id); if (r && r.s) { o.s++; if (status(r) === "mastered") o.m++; } byCo.set(it.co, o); }
@@ -712,7 +779,10 @@ function renderProgress() {
   $("pane-progress").innerHTML =
     "<h4>Your " + esc(kinds) + "</h4><div class='tiles'>" +
     tile(cnt.mastered, "Mastered", "var(--good)") + tile(cnt.learning, "Learning", "var(--mid)") + tile(cnt.struggling, "Struggling", "var(--bad)") + tile(cnt.new, "Not seen", "var(--dim)") + "</div>" +
-    "<div class='tiles tiles2'>" + tile(playStreak(), "Day streak") + tile(td.n, "Today") + tile(td.n ? Math.round(td.sum / td.n) : "–", "Today's avg") + "</div>" +
+    (seen.length ? "<h4>Your memory right now</h4><div class='tiles tiles2'>" + tile(pct(known / seen.length), "Still remembered") + tile(seen.filter(r => isDue(r, now)).length, "Due now") + tile(week, "Due this week") + "</div>" +
+      "<h4>Reviews coming up</h4><div class='chart'>" + coming.map((n, i) => "<i title='" + plural(n, "review") + " " + (i ? inDays(i) : "today") + "' style='height:" + Math.max(3, 100 * n / maxC) + "%;background:" + (n ? "var(--blue)" : "var(--raise)") + "'></i>").join("") + "</div><div class='chartx'><span>Today</span><span>In 2 weeks</span></div>" : "") +
+    "<h4>Activity</h4>" +
+    "<div class='tiles tiles2' style='margin-top:0'>" + tile(playStreak(), "Day streak") + tile(td.n, "Today") + tile(td.n ? Math.round(td.sum / td.n) : "–", "Today's avg") + "</div>" +
     "<div class='tiles tiles2'>" + tile(total, "All answers") + tile(S.best, "Best run") + tile(dailyStreak(), "Daily streak") + "</div>" +
     "<h4>Last 14 days</h4><div class='chart'>" + bars.map(b => "<i title='" + b.n + " answers" + (b.n ? ", avg " + Math.round(b.sum / b.n) : "") + "' style='height:" + Math.max(3, 100 * b.n / maxN) + "%;background:" + (b.n ? scoreCol(b.sum / b.n) : "var(--raise)") + "'></i>").join("") + "</div><div class='chartx'><span>2 weeks ago</span><span>Today</span></div>" +
     "<h4>Weakest places</h4>" + (weak.length ? weak.map(it => { const r = rec(it.id); return "<button class='prow' data-study='" + esc(it.id) + "'><span class='nm'>" + esc(it.n) + " <small>" + (it.kind === "country" ? "country" : esc(it.co)) + "</small></span><em>" + r.c + " of " + r.s + " right</em></button>"; }).join("") + "<button class='ghost big' id='drillWeak'>Review now</button>" : "<p class='muted'>Nothing missed yet.</p>") +
@@ -737,7 +807,7 @@ function renderSettings() {
     "<h4>Keyboard</h4><div class='kbd'><kbd>Enter</kbd><span>Guess, then next</span><kbd>H</kbd><span>Hint</span><kbd>S</kbd><span>Show me the answer</span><kbd>R</kbd><span>Recenter</span><kbd>L</kbd><span>Map layers</span><kbd>M</kbd><span>Menu</span><kbd>1-4</kbd><span>Endless, Review, Daily 5, Study</span><kbd>/</kbd><span>Search (Study map)</span></div>" +
     "<h4>Your data</h4><p class='muted' style='margin:0 0 8px'>Progress is saved in this browser. Export it to move to another device.</p>" +
     "<div class='btnrow' style='margin-top:0'><button class='ghost' id='expBtn'>Export</button><button class='ghost' id='impBtn'>Import</button><button class='ghost danger' id='resetBtn'>" + (Date.now() - resetArm < 4000 ? "Tap again to erase" : "Reset") + "</button></div><input type='file' id='impFile' accept='application/json,.json' hidden>" +
-    "<h4>About</h4><p class='muted'>Missed places return within a few questions. Places you get right come back after 1, 3, 7, 21 and 60 days. Four correct reviews in a row marks a place mastered.</p>" +
+    "<h4>About</h4><p class='muted'>Every place has its own review schedule, set by how close and how quick your answers are and how long you remembered it. It comes back when you have about a 90% chance of still knowing it: easy places wait weeks or months, tricky ones return the next day, misses return within a few questions. A place is mastered once it can wait 3 weeks or more. Timing by FSRS.</p>" +
     "<p class='muted'>Imagery and names © Esri, Maxar, Earthstar Geographics. Borders and places from Natural Earth. Globe by MapLibre.</p>" +
     "<button class='ghost big' id='introBtn'>Show the welcome tips</button>";
 }
@@ -788,7 +858,7 @@ $("modal").addEventListener("click", e => { if (e.target === $("modal") || e.tar
 function intro() {
   modal("<h2>Welcome to Wayfinder</h2><p>Learn where the world's cities, states and countries are, on a real satellite globe.</p>" +
     "<div class='steps'><div><b class='n'>1</b><span>A place name appears at the top. <strong>Tap the globe</strong> where you think it is, then press <strong>Guess</strong>. Pinch or scroll to zoom in for precision.</span></div>" +
-    "<div><b class='n'>2</b><span>You score up to 100. Misses come back within a few questions; places you know come back days later, until they're <strong>mastered</strong>.</span></div>" +
+    "<div><b class='n'>2</b><span>You score up to 100. Misses come back within a few questions; places you know come back just before you'd forget them, until they're <strong>mastered</strong>.</span></div>" +
     "<div><b class='n'>3</b><span>Open the <strong>menu</strong> (top left) to switch modes or pick countries. The <strong>layers</strong> button (top right) toggles borders and names.</span></div></div>" +
     "<div class='btnrow'><button class='go' data-close>Let's go</button></div>");
   S.intro = true; save();
@@ -1502,7 +1572,7 @@ function lAnswer(ok, tapped, guessPt) {
   if (first) {
     L.first.set(it.id, ok);
     if (!ok) L.misses.push(it);
-    if (L.step === "recall" || L.step === "test") learn(it, ok ? 100 : 15);
+    if (L.step === "recall" || L.step === "test") learn(it, ok ? 100 : 15, ok ? GOOD : AGAIN);
     if (ok && L.step !== "find") clearConfusion(it);
   }
   if (!ok && tapped) noteConfusion(it, tapped);
@@ -1615,7 +1685,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") addEventList
 if (location.protocol === "https:") (() => {
   // The script URLs exactly as index.html loads them (with any ?v=), so the cache checks below match them.
   const src = n => { const el = document.querySelector('script[src*="' + n + '"]'); return el ? el.getAttribute("src") : n; };
-  const files = ["./", src("app.js"), src("learn-data.js"), src("spot-data.js"), src("names-data.js")], seen = {};
+  const files = ["./", src("app.js"), src("fsrs.js"), src("learn-data.js"), src("spot-data.js"), src("names-data.js")], seen = {};
   const tagOf = r => r.ok && (r.headers.get("etag") || r.headers.get("last-modified"));
   let stale = false;
   const check = async (list = files) => {

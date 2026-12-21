@@ -321,8 +321,32 @@ function answerPts(it) {
   if (it.kind === "city") return [[it.lon, it.lat]];
   const [[w, s], [e, n]] = boundsLL(it.box); return [[w, s], [e, n]];
 }
+// Long, multi-part messages (lesson hooks, facts, memory tips) get a stacked layout on phones:
+// text across the full width, buttons in a row underneath, and the text capped at a few lines with
+// a "More" toggle so the map stays visible. The open/closed choice sticks across screens.
+let msgOpen = false;
+function setMsg(html) {
+  const m = $("msg"), bar = $("bar");
+  m.innerHTML = html;
+  bar.classList.toggle("rich", /class='(hook|facts|tipq)'/.test(html) || m.textContent.length > 90);
+  fitMsg();
+}
+function fitMsg() {
+  const m = $("msg"), bar = $("bar");
+  m.querySelector(".more")?.remove(); m.removeAttribute("aria-expanded");
+  bar.classList.remove("clip", "fold");
+  if (!isPhone() || !bar.classList.contains("rich")) return;
+  // Folded: the memory hook stays whole, each line of facts shrinks to one line.
+  bar.classList.add("fold");
+  const over = el => el.scrollHeight > el.clientHeight + 2;
+  if (!over(m) && ![...m.querySelectorAll(".facts")].some(over)) { bar.classList.remove("fold"); return; }
+  bar.classList.add("clip");
+  if (msgOpen) bar.classList.remove("fold");
+  m.insertAdjacentHTML("beforeend", "<span class='more'>" + (msgOpen ? "Less" : "More") + "</span>");
+  m.setAttribute("aria-expanded", msgOpen);
+}
 function setBar({ msg, go, goOn = true, hint = false, skip = false, score = null }) {
-  $("msg").innerHTML = msg;
+  setMsg(msg);
   $("goBtn").textContent = go; $("goBtn").disabled = !goOn; $("goBtn").hidden = !go;
   $("hintBtn").hidden = !hint; $("hintBtn").disabled = Q && Q.hint;
   $("skipBtn").hidden = !skip;
@@ -375,7 +399,7 @@ function placePin(ll) {
   Q.guess = [ll.lng, ll.lat];
   G.setPin([ll.lng, ll.lat]);
   $("goBtn").disabled = false;
-  $("msg").innerHTML = "Drag the pin or tap again to move it, then <strong>Guess</strong>.";
+  setMsg("Drag the pin or tap again to move it, then <strong>Guess</strong>.");
 }
 function scoreFor(it, g) {
   if (it.kind === "city") { const dist = d3.geoDistance(g, [it.lon, it.lat]) * R_EARTH, K = (COUNTRY.get(it.co) || { K: 200 }).K; return { dist, score: Math.round(100 * Math.exp(-Math.max(0, dist - 15) / K)) }; }
@@ -446,7 +470,7 @@ function useHint() {
     const nb = COUNTRY.get(it.n).nb.filter(n => n !== it.n);
     txt = nb.length ? "It borders <strong>" + nb.slice(0, 4).map(esc).join(", ") + "</strong>" + (nb.length > 4 ? " and " + (nb.length - 4) + " more" : "") + "." : "It's an <strong>island nation</strong> with no land borders.";
   }
-  $("msg").innerHTML = "Hint: " + txt + "<span class='sm'>Max score is now 60.</span>";
+  setMsg("Hint: " + txt + "<span class='sm'>Max score is now 60.</span>");
 }
 function compass(p, c) {
   if (!c) return "middle";
@@ -787,7 +811,7 @@ document.addEventListener("keydown", e => {
   else if ("1234".includes(k) && k) { closeSheet(); setMode(["endless", "weak", "daily", "study"][+k - 1]); }
   else if (k === "/" && mode === "study") { e.preventDefault(); $("search").focus(); }
 });
-addEventListener("resize", () => { if (!isPhone()) $("scrim").classList.remove("on"); });
+addEventListener("resize", () => { if (!isPhone()) $("scrim").classList.remove("on"); fitMsg(); });
 
 /* ================= learn: courses ================= */
 // Learning method: small groups of neighbors (chunking), anchor first then each new place by what it
@@ -1393,7 +1417,8 @@ function quizTip(it) {
   } catch (e) { return ""; }
 }
 $("msg").addEventListener("click", e => {
-  const b = e.target.closest("[data-learn]"); if (!b) return;
+  const b = e.target.closest("[data-learn]");
+  if (!b) { if ($("bar").classList.contains("clip")) { msgOpen = !msgOpen; fitMsg(); } return; }
   const it = BYID.get(b.dataset.learn); if (!it) return;
   const { gi } = groupOf(it);
   if (gi >= 0) startLesson({ co: it.co, gi, kind: it.kind === "city" ? "c" : "r" });

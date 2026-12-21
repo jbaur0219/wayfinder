@@ -206,7 +206,8 @@ svg{display:block}
 .cardx .ic{width:17px;height:17px}
 #card.lrn{padding-left:40px;padding-right:40px}
 .tag.lrn{background:rgba(180,156,255,.2);color:#c9b8ff}
-#bar.lrn{max-width:min(640px,calc(100vw - 20px))}
+#bar.lrn{max-width:min(760px,calc(100vw - 20px))}
+#bar.lrn.rich{width:min(760px,calc(100vw - 20px))}
 #bar .msg .hook{display:block;color:var(--ink);font-size:14.5px;line-height:1.45;margin-top:2px}
 #bar .msg .facts{display:block;font-size:12.5px;color:var(--dim);margin-top:4px;line-height:1.5}
 #bar .msg .tipq{display:block;margin-top:5px;font-size:13px;color:var(--ink)}
@@ -297,6 +298,21 @@ details.method ol b{color:var(--ink)}
   #updBtn{top:calc(156px + var(--st))}
 }
 @media (hover:none){.iconbtn:hover,.mode:hover,.citem:hover,.ghost:hover{background:none}.go:hover{background:var(--hot)}}
+/* phones: long messages stack above the buttons; facts fold to one line each (tap for More) */
+@media (max-width:700px){
+  #bar.rich{flex-wrap:wrap;row-gap:8px;padding:10px 8px 8px}
+  #bar.rich .msg{flex:1 1 100%;order:-1;padding:0 4px;position:relative}
+  #bar.rich .msg .hook{margin-top:0}
+  #bar.rich .go{flex:1}
+  #bar.fold .msg{max-height:124px;overflow:hidden}
+  #bar.fold .msg .facts{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+  #bar.fold.clip .msg > :nth-last-child(2){padding-right:44px}
+  #bar.clip .msg{cursor:pointer}
+  #bar.clip:not(.fold) .msg{max-height:min(46dvh,340px);overflow-y:auto;overscroll-behavior:contain}
+  #bar.clip .msg .more{font-size:12.5px;font-weight:700;color:#c9b8ff;white-space:nowrap}
+  #bar.fold .msg .more{position:absolute;right:4px;bottom:0;line-height:18px}
+  #bar.clip:not(.fold) .msg .more{display:block;text-align:right;margin-top:2px}
+}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -358,6 +374,6 @@ details.method ol b{color:var(--ink)}
 <script src="https://cdn.jsdelivr.net/npm/d3-geo@3.1.1/dist/d3-geo.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
 <script src="learn-data.js?v=4"></script>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

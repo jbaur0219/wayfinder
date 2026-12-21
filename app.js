@@ -69,11 +69,17 @@ const DEF = () => ({
   opt: { base: "sat", borders: "quiz", states: "quiz", labels: "auto", line: true, auto: false, colorStudy: true, dots: true, motion: true },
   learn: { les: {}, test: {}, conf: {}, cur: null }
 });
+// States whose names were corrected in the data (tools/src/city_fixes.js), and a city moved to its real country: old id to new id.
+const RENAMED = {
+  "r-Vietnam-ong-Nam-Bo": "r-Vietnam-ong-Nai", "r-Vietnam-Northeast-Vietnam": "r-Vietnam-Bac-Kan", "r-Vietnam-Red-River-Delta": "r-Vietnam-Hung-Yen",
+  "r-Peru-Cusco-Departament": "r-Peru-Cusco", "r-Philippines-Dinagat-Islands": "r-Philippines-Caraga", "r-Morocco-Fes-meknas-boulmane": "r-Morocco-Fes-Boulemane", "c-Mauritania-Saint-Louis": "c-Senegal-Saint-Louis"
+};
+function renameKeys(o) { for (const a in RENAMED) if (o[a]) { if (!o[RENAMED[a]]) o[RENAMED[a]] = o[a]; delete o[a]; } }
 let S = DEF();
 function loadState(raw) {
   const s = DEF();
   if (!raw || typeof raw !== "object") return s;
-  if (raw.items) { s.items = raw.items; for (const id in s.items) upgradeRecord(s.items[id], id); }
+  if (raw.items) { s.items = raw.items; renameKeys(s.items); for (const id in s.items) upgradeRecord(s.items[id], id); }
   if (raw.days) s.days = raw.days;
   if (raw.q) s.q = raw.q;
   if (raw.daily) s.daily = raw.daily;
@@ -97,6 +103,7 @@ function loadState(raw) {
     if (s.opt.labels === "always") s.opt.labels = "auto";
   }
   if (raw.learn && typeof raw.learn === "object") for (const k of ["les", "test", "conf"]) if (raw.learn[k] && typeof raw.learn[k] === "object") s.learn[k] = raw.learn[k];
+  renameKeys(s.learn.conf); for (const id in s.learn.conf) renameKeys(s.learn.conf[id]);
   if (raw.learn && raw.learn.cur) s.learn.cur = raw.learn.cur;
   return s;
 }
@@ -652,7 +659,7 @@ function useHint() {
   let txt;
   if (it.kind === "nature") txt = esc(it.hook);
   else if (it.kind === "city") {
-    const f = regionAt([it.lon, it.lat], it.co);
+    const st = it.a1 && regionByName(it.co, it.a1), f = st ? st.f : it.a1 ? null : regionAt([it.lon, it.lat], it.co); // the city's own state, even when its dot sits just over a simplified border
     if (f) { G.shapes([[f, "#ffc23d"]]); txt = "It's somewhere in <strong>" + esc(f.properties.n) + "</strong>."; G.fitLL(boundsLL(f.box), 900, 9); }
     else txt = "It's in the <strong>" + compass([it.lon, it.lat], c) + "</strong> of " + esc(it.co) + ".";
   } else if (it.kind === "region") {
@@ -1900,7 +1907,7 @@ setTimeout(bootDone, 12000);
 // Phone controls and toasts float just above the dock, however tall its message makes it.
 if (window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty("--dock", $("bar").offsetHeight + "px")).observe($("bar"));
 const natP = fetch("data/nature.json?v=1").then(r => r.ok ? r.json() : null).catch(() => null); // the app works without it
-const dataP = fetch("data/geo.json?v=4").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+const dataP = fetch("data/geo.json?v=5").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
 Promise.all([dataP, mapReady, natP]).then(([D, , N]) => {
   const { cityFeats } = buildData(D);
   if (N) buildNature(N);

@@ -43,6 +43,7 @@ The Earth is the only colorful thing on screen; the interface is neutral graphit
 - `index.html`, `app.js`: the app (no build step). `learn-data.js`: hand-written Learn courses. `spot-data.js`: landmark "Spot it" tips (rivers, lakes, coasts, straight lines) for finding places on the satellite map. `names-data.js`: name meanings and word-part decoders. `sw.js`: offline cache.
 - `fsrs.js`: the FSRS-7 model, bundled from ts-fsrs by `tools/build_fsrs.js` (only rerun to upgrade it).
 - `data/geo.json`: borders, regions and 2,600 cities, built by `tools/build_data.js` from `tools/src` (Natural Earth derived).
+- `tools/src/city_fixes.js`: corrections to Natural Earth's city list (wrong provinces, false capitals, misplaced cities). `tools/check_cities.js` compares every city with GeoNames.
 - `tools/src/borders.json`: countries and states in one shared 1:10m topology, built by `tools/build_borders.js` from Natural Earth 10m files and the curated names in `tools/src/orig/` (run with `PCT=16`).
 
 Imagery and labels: Esri World Imagery, World Dark Gray Base and World Boundaries and Places. Borders and places: Natural Earth (public domain). Globe: MapLibre GL JS.

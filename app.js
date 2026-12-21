@@ -380,9 +380,9 @@ const relief = {
     map.stop(); // ends a flight still under way (and its moveend) before 3D counts as on
     this.on = true; this.paint(); this.gestures(true);
     // Mountains are too small to see from far out, so come in close enough for them to stand up.
-    const near = map.getZoom() >= 8, it = mode === "study" ? studySel : mode === "learn" ? L.screens[L.mi] && L.screens[L.mi].it : Q.item;
+    const near = map.getZoom() >= 8, stay = near && mode === "study", it = mode === "study" ? studySel : mode === "learn" ? L.screens[L.mi] && L.screens[L.mi].it : Q.item;
     map.setTerrain({ source: "dem", exaggeration: 1.6 });
-    map.flyTo({ center: it && !near ? (it.kind === "nature" ? labelPt(it) : ptOf(it)) : map.getCenter(), zoom: near ? map.getZoom() : 8.5, pitch: 50, duration: dur(1600), essential: true });
+    map.flyTo({ center: it && !stay ? (it.kind === "nature" ? labelPt(it) : ptOf(it)) : map.getCenter(), zoom: near ? map.getZoom() : 8.5, pitch: isPhone() ? 42 : 50, duration: dur(1600), essential: true });
     applyLayers();
   },
   // Esri's names are part of a flat picture and would bend over the slopes, so in 3D the biggest cities in view get upright labels.

@@ -216,6 +216,12 @@ svg{display:block}
 #bar .msg .link{font-size:13px}
 #bar .msg .spot{display:block;margin-top:6px;font-size:13.5px;line-height:1.45;color:var(--ink)}
 #bar .msg .spot b,#bar .msg .spotq b,.spotbtn em{color:#4de0d0}
+#bar .msg .nmq{display:block;margin-top:5px;font-size:13px;line-height:1.45;color:var(--ink)}
+#bar .msg .nmq b,.spotbtn.nmbtn em,.chip.nmchip em{color:#ffc23d}
+.spotbtn.nmbtn{border-color:rgba(255,194,61,.4)}
+.spotbtn.nmbtn i{background:#ffc23d}
+#bar .msg .gloss b{color:#ffc23d}
+#bar .msg .gloss i{font-style:normal;color:var(--dim);margin:0 6px}
 .lm{display:flex;align-items:center;gap:5px;pointer-events:none}
 .lm i{width:10px;height:10px;flex:none;background:#4de0d0;border:2px solid rgba(0,30,30,.8);transform:rotate(45deg);border-radius:2px;box-shadow:0 0 0 3px rgba(77,224,208,.25)}
 .lm span{color:#b5fff6;font:600 12.5px/1.1 Inter,sans-serif;text-shadow:0 0 3px #000,0 0 6px rgba(0,0,0,.95),0 1px 2px #000;white-space:nowrap}
@@ -322,7 +328,7 @@ details.method ol b{color:var(--ink)}
   #bar.rich .msg .hook{margin-top:0}
   #bar.rich .go{flex:1}
   #bar.fold .msg{max-height:150px;overflow:hidden}
-  #bar.fold .msg .spot~.facts{display:none}
+  #bar.fold .msg .spot~.facts,#bar.fold .msg .nmq~.facts{display:none}
   #bar.fold .msg .facts{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
   #bar.clip .msg{cursor:pointer}
   #bar.clip:not(.fold) .msg{max-height:min(46dvh,340px);overflow-y:auto;overscroll-behavior:contain}
@@ -392,6 +398,7 @@ details.method ol b{color:var(--ink)}
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
 <script src="learn-data.js?v=4"></script>
 <script src="spot-data.js?v=1"></script>
-<script src="app.js?v=9"></script>
+<script src="names-data.js?v=1"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

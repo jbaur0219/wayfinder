@@ -105,7 +105,6 @@ let countryFeatures = [], regionFeatures = [];
 const REGION_TIER1 = new Set(["United States", "Canada", "Australia", "Mexico", "Brazil", "India", "China", "Germany", "Japan", "Italy", "Spain", "France"]);
 const REGION_TIER2 = new Set(["Argentina", "Russia", "South Africa", "Turkey", "Indonesia", "Poland", "Ukraine", "Austria", "Switzerland", "Netherlands", "Belgium", "Sweden", "Norway", "Portugal", "New Zealand", "Colombia", "Chile", "Peru", "South Korea", "Nigeria", "Egypt", "Pakistan", "Iran", "Philippines", "Czechia"]);
 const CONTINENTS = [["Africa", "Africa"], ["Asia", "Asia"], ["Europe", "Europe"], ["North America", "N. America"], ["South America", "S. America"], ["Oceania", "Oceania"]];
-const CONT_VIEW = { "Africa": [[-22, -37], [55, 38]], "Asia": [[25, -11], [150, 56]], "Europe": [[-25, 34], [45, 71]], "North America": [[-168, 6], [-52, 72]], "South America": [[-84, -56], [-33, 13]], "Oceania": [[110, -48], [180, 2]] };
 const TFIX = { intendancy: "department", commissiary: "department", "captial district": "capital district" };
 const slug = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const norm = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -206,7 +205,7 @@ function applyLayers() {
   if (mode === "learn") return lLayers();
   vis("sat", S.opt.base === "sat"); vis("dark", S.opt.base === "dark");
   vis("countries", S.opt.borders);
-  const st = S.opt.states, co = mode === "study" ? null : Q && Q.item.kind !== "country" ? Q.item.co : null;
+  const st = S.opt.states, co = mode === "study" ? null : Q && Q.done && Q.item.kind !== "country" ? Q.item.co : null;
   if (st === "off" || (st === "quiz" && mode !== "study" && !co)) vis("states", false);
   else { vis("states", true); map.setFilter("states", st === "quiz" && mode !== "study" ? ["==", ["get", "co"], co] : null); }
   const showNames = S.opt.labels === "always" || (S.opt.labels === "auto" && (mode === "study" || (Q && Q.done)));
@@ -292,16 +291,26 @@ function playStreak() { let n = 0, t = Date.now(); if (!S.days[localDate(t)]) t 
 let mode = "endless", Q = null, session = { n: 0, sum: 0, streak: 0 }, autoT = 0, DATA_OK = false, dirtyScope = false;
 const MODE_NAME = { endless: "Endless", weak: "Weak spots", daily: "Daily 5", study: "Study map", learn: "Learn" };
 const KIND_WORD = { city: "City", region: "State / province", country: "Country" };
-function framing(it) {
-  if (it.kind === "country") { const c = COUNTRY.get(it.n); return CONT_VIEW[c.cont] || boundsLL(c.main); }
-  const c = COUNTRY.get(it.co);
-  let [[w, s], [e, n]] = c ? boundsLL(c.main) : [[it.lon - 5, it.lat - 5], [it.lon + 5, it.lat + 5]];
-  if (it.kind === "region") { const [[w2, s2], [e2, n2]] = boundsLL(it.box); w = Math.min(w, w2); s = Math.min(s, s2); e = Math.max(e, e2); n = Math.max(n, n2); }
-  else { w = Math.min(w, it.lon); e = Math.max(e, it.lon); s = Math.min(s, it.lat); n = Math.max(n, it.lat); }
-  const MIN = 8;
-  if (e - w < MIN) { const m = (w + e) / 2; w = m - MIN / 2; e = m + MIN / 2; }
-  if (n - s < MIN * 0.6) { const m = (s + n) / 2; s = m - MIN * 0.3; n = m + MIN * 0.3; }
-  return [[w, s], [e, n]];
+// The camera must never hint at the answer while a question is open: each new
+// question returns to the same fixed whole-globe view. It never depends on the
+// answer, or on the last answer (which is often in the same country).
+const HOME = [15, 20], WORLD_ZOOM = () => isPhone() ? 0.9 : 1.6;
+function neutralView(ms) {
+  const z = WORLD_ZOOM(), c = map.getCenter();
+  if (Math.abs(map.getZoom() - z) < 0.05 && Math.abs(c.lat - HOME[1]) < 0.5 && Math.abs(((c.lng - HOME[0] + 540) % 360) - 180) < 0.5) return;
+  map.flyTo({ center: HOME, zoom: z, bearing: 0, pitch: 0, duration: dur(ms), essential: true });
+}
+// After a guess, bring the answer (and your pin) into a useful close view. If you
+// were already zoomed in with both on screen, leave the camera alone.
+function revealView(pts, it) {
+  const bnd = map.getBounds();
+  if (map.getZoom() >= 3 && pts.every(p => bnd.contains(p))) return;
+  const lb = new maplibregl.LngLatBounds(pts[0], pts[0]); pts.forEach(p => lb.extend(p));
+  G.fitLL(lb, 1200, it.kind === "city" ? 8 : 6);
+}
+function answerPts(it) {
+  if (it.kind === "city") return [[it.lon, it.lat]];
+  const [[w, s], [e, n]] = boundsLL(it.box); return [[w, s], [e, n]];
 }
 function setBar({ msg, go, goOn = true, hint = false, skip = false, score = null }) {
   $("msg").innerHTML = msg;
@@ -349,7 +358,7 @@ function nextQuestion() {
   else showCard(it, !r ? "New" : r.m && r.b === 0 ? "Missed before" : "Review", !r ? "new" : r.m && r.b === 0 ? "miss" : "rev");
   setBar({ msg: isPhone() ? "Tap the globe to drop your pin" : "Click the globe to drop your pin. Zoom in for precision.", go: "Guess", goOn: false, hint: true, skip: true });
   applyLayers();
-  G.fitLL(framing(it), 1300, it.kind === "country" ? 4 : 9);
+  neutralView(1100);
   hud();
 }
 function placePin(ll) {
@@ -406,7 +415,7 @@ function reveal(it, g, res) {
   const last = mode === "daily" && dailyState().sc.length >= 5;
   setBar({ msg: head + ".<span class='sm'>" + WORD(res.score) + ". " + (mode === "daily" ? "" : next) + capped + "</span>" + (res.score < 70 ? quizTip(it) : ""), go: last ? "See results" : "Next", score: res.score });
   applyLayers();
-  G.ensure(pts);
+  revealView(pts, it);
   hud();
   $("goBtn").focus({ preventScroll: true });
   if (S.opt.auto && res.score >= 70 && mode !== "daily") autoT = setTimeout(() => { if (Q && Q.done) nextQuestion(); }, 1800);
@@ -687,7 +696,7 @@ function renderLayers() {
     "<button class='bm" + (S.opt.base === "sat" ? " on" : "") + "' data-b='sat'><i style='background-image:url(" + ESRI + "World_Imagery/MapServer/tile/3/3/4)'></i><span>Satellite</span></button>" +
     "<button class='bm" + (S.opt.base === "dark" ? " on" : "") + "' data-b='dark'><i style='background-image:url(" + ESRI + "Canvas/World_Dark_Gray_Base/MapServer/tile/3/3/4)'></i><span>Plain</span></button></div>" +
     sw("borders", "Country borders") +
-    "<h4>State & province lines</h4>" + seg("states", [["off", "Off"], ["quiz", "Current country"], ["all", "All"]]) +
+    "<h4>State & province lines</h4>" + seg("states", [["off", "Off"], ["quiz", "After guess"], ["all", "All"]]) +
     "<h4>Place names</h4>" + seg("labels", [["auto", "After guess"], ["always", "Always"], ["off", "Off"]]) +
     "<h4>Study map</h4>" + sw("dots", "City dots") + sw("colorStudy", "Color by my progress");
 }
@@ -737,7 +746,11 @@ $("recenterBtn").addEventListener("click", recenter);
 function recenter() {
   if (mode === "learn") return lFit(900);
   if (mode === "study") { if (studySel) studySelect(studySel, true); else map.flyTo({ center: [15, 25], zoom: isPhone() ? 0.9 : 1.6, duration: dur(1200) }); return; }
-  if (Q) G.fitLL(framing(Q.item), 900, Q.item.kind === "country" ? 4 : 9);
+  if (!Q) return;
+  if (!Q.done) return neutralView(900);
+  const pts = answerPts(Q.item).concat(Q.guess ? [Q.guess] : []);
+  const lb = new maplibregl.LngLatBounds(pts[0], pts[0]); pts.forEach(p => lb.extend(p));
+  G.fitLL(lb, 900, Q.item.kind === "city" ? 9 : 6);
 }
 map.on("click", e => {
   closeLayers();

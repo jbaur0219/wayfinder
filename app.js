@@ -260,25 +260,31 @@ function inScope(it) {
 const recent = [], rnd = a => a[Math.floor(Math.random() * a.length)];
 function weakness(it) { const r = rec(it.id); return (r.m || 0) * 2 - (r.c || 0) + (100 - (r.ls ?? 0)) / 25 - r.b; }
 const isWeak = it => { const r = rec(it.id); return r && r.s && (r.m > 0 && r.b < 4 || r.ls < 70); };
+// Endless only ever asks places you haven't been asked yet, easiest first.
+// Spaced review lives in its own Review mode, never mixed in here.
 function pickEndless() {
-  const now = Date.now(), pool = ITEMS.filter(inScope); if (!pool.length) return null;
+  const pool = ITEMS.filter(inScope); if (!pool.length) return null;
   const notRecent = it => !recent.includes(it.id);
-  const due = pool.filter(it => isDue(rec(it.id), now) && notRecent(it)).sort((a, b) => rec(a.id).b - rec(b.id).b || (rec(a.id).dq ?? 1e12) - (rec(b.id).dq ?? 1e12));
-  const learning = pool.filter(it => { const r = rec(it.id); return r && r.b < 2; }).length;
   const unseen = pool.filter(it => !rec(it.id));
-  if (due.length && (Math.random() < 0.7 || !unseen.length || learning >= 10)) return due[0];
-  if (unseen.length && learning < 10) {
+  if (unseen.length) {
     const kind = rnd([...new Set(unseen.map(i => i.kind))]), ofKind = unseen.filter(i => i.kind === kind);
     const minTier = Math.min(...ofKind.map(i => i.tier));
     return rnd(ofKind.filter(i => i.tier <= minTier + (Math.random() < 0.25 ? 1 : 0)));
   }
-  const seen = pool.filter(it => rec(it.id) && notRecent(it)).sort((a, b) => weakness(b) - weakness(a));
-  return seen.length ? rnd(seen.slice(0, 8)) : rnd(pool.filter(notRecent).length ? pool.filter(notRecent) : pool);
+  // Every place here has been asked once: keep going with a random one.
+  const fresh = pool.filter(notRecent);
+  return rnd(fresh.length ? fresh : pool);
 }
-function pickWeak() {
-  const pool = ITEMS.filter(it => inScope(it) && isWeak(it) && !recent.includes(it.id));
-  if (!pool.length) return ITEMS.some(it => inScope(it) && isWeak(it)) ? pickEndless() : null;
-  pool.sort((a, b) => weakness(b) - weakness(a)); return rnd(pool.slice(0, 5));
+const dueList = now => ITEMS.filter(it => inScope(it) && isDue(rec(it.id), now));
+// Review: places due on their spaced schedule first (shakiest first), then weak spots.
+function pickReview() {
+  const now = Date.now(), notRecent = it => !recent.includes(it.id);
+  const due = dueList(now).filter(notRecent).sort((a, b) => rec(a.id).b - rec(b.id).b || (rec(a.id).dq ?? rec(a.id).dt ?? 1e15) - (rec(b.id).dq ?? rec(b.id).dt ?? 1e15));
+  if (due.length) return { it: due[0], why: "due" };
+  const weak = ITEMS.filter(it => inScope(it) && isWeak(it) && notRecent(it)).sort((a, b) => weakness(b) - weakness(a));
+  if (weak.length) return { it: rnd(weak.slice(0, 5)), why: "weak" };
+  const any = ITEMS.filter(it => inScope(it) && (isDue(rec(it.id), now) || isWeak(it)));
+  return any.length ? { it: rnd(any), why: "due" } : null;
 }
 function learn(it, score) {
   const now = Date.now(), r = S.items[it.id] || (S.items[it.id] = { s: 0, c: 0, m: 0, b: 0 });
@@ -311,8 +317,8 @@ function dailyStreak() { let n = 0, t = Date.now(); if (!dailyDone(localDate(t))
 function playStreak() { let n = 0, t = Date.now(); if (!S.days[localDate(t)]) t -= DAY; while (S.days[localDate(t)]) { n++; t -= DAY; } return n; }
 
 /* ================= game ================= */
-let mode = "endless", Q = null, session = { n: 0, sum: 0, streak: 0 }, autoT = 0, DATA_OK = false, dirtyScope = false;
-const MODE_NAME = { endless: "Endless", weak: "Weak spots", daily: "Daily 5", study: "Study map", learn: "Learn" };
+let mode = "endless", reviewWhy = "due", Q = null, session = { n: 0, sum: 0, streak: 0 }, autoT = 0, DATA_OK = false, dirtyScope = false;
+const MODE_NAME = { endless: "Endless", review: "Review", daily: "Daily 5", study: "Study map", learn: "Learn" };
 const KIND_WORD = { city: "City", region: "State / province", country: "Country" };
 // The camera must never hint at the answer while a question is open: each new
 // question returns to the same fixed whole-globe view. It never depends on the
@@ -381,7 +387,7 @@ function setBar({ msg, go, goOn = true, hint = false, skip = false, score = null
 }
 function showCard(it, tagText, tagCls) {
   $("card").hidden = false; $("searchWrap").hidden = true;
-  $("qtag").textContent = tagText; $("qtag").className = "tag " + tagCls;
+  $("qtag").textContent = tagText; $("qtag").className = "tag " + tagCls; $("qtag").hidden = !tagText;
   $("qkind").textContent = it.kind === "city" ? (it.cap === 1 ? "Capital city" : "City") : it.kind === "region" ? it.t : "Country";
   $("qname").textContent = it.n;
   $("qsub").textContent = it.kind === "country" ? "Somewhere in " + (COUNTRY.get(it.n).cont) : it.co;
@@ -398,18 +404,20 @@ function nextQuestion() {
     const ds = dailyState();
     if (ds.sc.length >= 5) { Q = null; applyLayers(); $("card").hidden = true; setBar({ msg: "<strong>Today's Daily 5 is done.</strong> " + ds.sc.reduce((a, b) => a + b, 0) + " / 500. A new set unlocks at midnight.", go: "See results" }); hud(); return; }
     it = dailyItems(today())[ds.sc.length];
-  } else it = mode === "weak" ? pickWeak() : pickEndless();
+  } else if (mode === "review") { const p = pickReview(); it = p && p.it; if (p) reviewWhy = p.why; }
+  else it = pickEndless();
   if (!it) {
     Q = null; $("card").hidden = true; applyLayers();
-    setBar(mode === "weak"
-      ? { msg: "<strong>No weak spots here.</strong> Places you miss in Endless collect here for extra practice.", go: "Play Endless" }
+    setBar(mode === "review"
+      ? { msg: "<strong>All caught up.</strong> Nothing is due for review here. Places you play come back on schedule.", go: "Play Endless" }
       : { msg: "<strong>Nothing to quiz with these settings.</strong> Open the menu to pick what to play.", go: "Open menu" });
     hud(); return;
   }
   Q = { item: it, guess: null, done: false, hint: false };
   const r = rec(it.id);
   if (mode === "daily") showCard(it, "Round " + (dailyState().sc.length + 1) + " of 5", "daily");
-  else showCard(it, !r ? "New" : r.m && r.b === 0 ? "Missed before" : "Review", !r ? "new" : r.m && r.b === 0 ? "miss" : "rev");
+  else if (mode === "review") showCard(it, r.m && r.b === 0 ? "Missed before" : reviewWhy === "weak" ? "Weak spot" : "Review", r.m && r.b === 0 ? "miss" : "rev");
+  else showCard(it, !r ? "New" : "", "new");
   setBar({ msg: isPhone() ? "Tap the globe to drop your pin" : "Click the globe to drop your pin. Zoom in for precision.", go: "Guess", goOn: false, hint: true, skip: true });
   applyLayers();
   neutralView(1100);
@@ -464,7 +472,8 @@ function reveal(it, g, res) {
     if (it.kind === "country" && !g) { /* nothing */ }
   }
   const r = rec(it.id);
-  const next = res.score >= 70 ? (r.b >= 2 ? "Next review in " + plural(DAYS_FOR_BOX[r.b], "day") + "." : "Comes back once more soon.") : "Comes back in a few questions.";
+  const inRev = mode === "review";
+  const next = res.score >= 70 ? (r.b >= 2 ? "Next review in " + plural(DAYS_FOR_BOX[r.b], "day") + "." : inRev ? "Comes back once more soon." : "Added to Review.") : inRev ? "Comes back in a few questions." : "Added to Review.";
   const capped = Q.hint ? " Hint used, max 60." : "";
   const last = mode === "daily" && dailyState().sc.length >= 5;
   if (res.score < 70) pts.push(...spotShow(it));
@@ -506,7 +515,7 @@ function onGo() {
   if (mode === "study") { if (studySel) practiceCountry(studySel.co); return; }
   if (!Q) {
     if (mode === "daily") return dailySummary();
-    if (mode === "weak") return setMode("endless");
+    if (mode === "review") return setMode("endless");
     return openSheet("play");
   }
   if (!Q.done) { if (Q.guess) guess(false); return; }
@@ -613,7 +622,7 @@ function closeSheet() {
   $("sheet").classList.remove("open"); $("scrim").classList.remove("on");
   if (courseCam && mode !== "learn") map.flyTo({ ...courseCam, duration: dur(900), essential: true });
   courseFlown = null; courseCam = null;
-  if (dirtyScope) { dirtyScope = false; if (mode === "endless" || mode === "weak") nextQuestion(); else if (mode === "study") { paintProgress(); applyLayers(); } }
+  if (dirtyScope) { dirtyScope = false; if (mode === "endless" || mode === "review") nextQuestion(); else if (mode === "study") { paintProgress(); applyLayers(); } }
 }
 function renderTabs() {
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
@@ -632,7 +641,7 @@ $("scrim").addEventListener("click", closeSheet);
 })();
 const ICON = {
   endless: '<svg class="ic" viewBox="0 0 24 24"><path d="M18.2 8.2a5 5 0 1 1 0 7.6L12 12 5.8 8.2a5 5 0 1 0 0 7.6L12 12"/></svg>',
-  weak: '<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>',
+  review: '<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>',
   daily: '<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/></svg>',
   study: '<svg class="ic" viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2ZM9 4v14M15 6v14"/></svg>',
   learn: '<svg class="ic" viewBox="0 0 24 24"><path d="M2 8l10-5 10 5-10 5L2 8Z"/><path d="M6 10.5V16c0 1.7 2.7 3 6 3s6-1.3 6-3v-5.5M22 8v6"/></svg>'
@@ -647,7 +656,7 @@ function countsByCountry() {
 }
 let cfilter = "";
 function renderPlay() {
-  const weakN = ITEMS.filter(it => inScope(it) && isWeak(it)).length;
+  const now = Date.now(), dueN = dueList(now).length, weakN = ITEMS.filter(it => inScope(it) && isWeak(it) && !isDue(rec(it.id), now)).length;
   const dd = dailyDone(), ds = S.daily[today()];
   const kindCount = k => ITEMS.filter(it => it.kind === k && (k !== "city" || it.tier <= DEPTH[S.set.depth || "all"]) && (!S.set.countries.length || S.set.countries.includes(it.co))).length;
   const counts = countsByCountry();
@@ -657,8 +666,8 @@ function renderPlay() {
   const scopeN = ITEMS.filter(inScope).length;
   $("pane-play").innerHTML =
     "<h4>Mode</h4><div class='modes'>" +
-    mbtn("endless", "Endless", "New places mixed with ones due for review. Never ends.") +
-    mbtn("weak", "Weak spots", weakN ? "<em>" + weakN + "</em> " + (weakN === 1 ? "place" : "places") + " you've missed or scored low on." : "Places you miss collect here.") +
+    mbtn("endless", "Endless", "Only places you haven't been asked yet. No reviews. Never ends.") +
+    mbtn("review", "Review", dueN ? "<em>" + dueN + "</em> due now" + (weakN ? ", plus " + weakN + " more weak " + (weakN === 1 ? "spot" : "spots") : "") + "." : weakN ? "Nothing due. Drill your <em>" + weakN + "</em> weak " + (weakN === 1 ? "spot" : "spots") + "." : "Places you've played come back here on schedule.") +
     mbtn("daily", "Daily 5", dd ? "Done today: <em>" + ds.sc.reduce((a, b) => a + b, 0) + "</em>/500. See results." : "Same 5 places for everyone today. Score out of 500.") +
     mbtn("study", "Study map", "Explore with names on. Your progress is colored in.") +
     "<button class='mode learnmode' data-m='learn'><b>" + ICON.learn + "Learn</b><span>Guided lessons: memory tricks, neighbors and a fill-the-map test for every country.</span></button>" +
@@ -706,14 +715,14 @@ function renderProgress() {
     "<div class='tiles tiles2'>" + tile(playStreak(), "Day streak") + tile(td.n, "Today") + tile(td.n ? Math.round(td.sum / td.n) : "–", "Today's avg") + "</div>" +
     "<div class='tiles tiles2'>" + tile(total, "All answers") + tile(S.best, "Best run") + tile(dailyStreak(), "Daily streak") + "</div>" +
     "<h4>Last 14 days</h4><div class='chart'>" + bars.map(b => "<i title='" + b.n + " answers" + (b.n ? ", avg " + Math.round(b.sum / b.n) : "") + "' style='height:" + Math.max(3, 100 * b.n / maxN) + "%;background:" + (b.n ? scoreCol(b.sum / b.n) : "var(--raise)") + "'></i>").join("") + "</div><div class='chartx'><span>2 weeks ago</span><span>Today</span></div>" +
-    "<h4>Weakest places</h4>" + (weak.length ? weak.map(it => { const r = rec(it.id); return "<button class='prow' data-study='" + esc(it.id) + "'><span class='nm'>" + esc(it.n) + " <small>" + (it.kind === "country" ? "country" : esc(it.co)) + "</small></span><em>" + r.c + " of " + r.s + " right</em></button>"; }).join("") + "<button class='ghost big' id='drillWeak'>Drill weak spots</button>" : "<p class='muted'>Nothing missed yet.</p>") +
+    "<h4>Weakest places</h4>" + (weak.length ? weak.map(it => { const r = rec(it.id); return "<button class='prow' data-study='" + esc(it.id) + "'><span class='nm'>" + esc(it.n) + " <small>" + (it.kind === "country" ? "country" : esc(it.co)) + "</small></span><em>" + r.c + " of " + r.s + " right</em></button>"; }).join("") + "<button class='ghost big' id='drillWeak'>Review now</button>" : "<p class='muted'>Nothing missed yet.</p>") +
     "<h4>By country</h4>" + (coRows.length ? coRows.map(o => "<button class='prow' data-co='" + esc(o.co) + "'><span class='nm'>" + esc(o.co) + "<span class='minibar'><i style='width:" + Math.round(100 * o.m / o.n) + "%'></i></span></span><em>" + o.m + " / " + o.n + " mastered</em></button>").join("") + "<p class='muted'>Tap a country to practice just that country.</p>" : "<p class='muted'>Play a few rounds and your countries show up here.</p>");
 }
 const tile = (v, l, c) => "<div class='tile'><b" + (c ? " style='color:" + c + "'" : "") + ">" + (typeof v === "number" ? v.toLocaleString() : v) + "</b><span>" + l + "</span></div>";
 $("pane-progress").addEventListener("click", e => {
   const s = e.target.closest("[data-study]"); if (s) { closeSheet(); setMode("study"); studySelect(BYID.get(s.dataset.study), true); return; }
   const c = e.target.closest("[data-co]"); if (c) { closeSheet(); practiceCountry(c.dataset.co); return; }
-  if (e.target.closest("#drillWeak")) { closeSheet(); setMode("weak"); }
+  if (e.target.closest("#drillWeak")) { closeSheet(); setMode("review"); }
 });
 
 let resetArm = 0;
@@ -725,7 +734,7 @@ function renderSettings() {
     sw("line", "Distance line", "Draw a line from your pin to the answer") +
     sw("motion", "Map animations", "Fly between places instead of jumping") +
     "<h4>Map</h4><p class='muted' style='margin:0'>Borders, place names and imagery are in the layers button at the top right.</p>" +
-    "<h4>Keyboard</h4><div class='kbd'><kbd>Enter</kbd><span>Guess, then next</span><kbd>H</kbd><span>Hint</span><kbd>S</kbd><span>Show me the answer</span><kbd>R</kbd><span>Recenter</span><kbd>L</kbd><span>Map layers</span><kbd>M</kbd><span>Menu</span><kbd>1-4</kbd><span>Endless, Weak spots, Daily 5, Study</span><kbd>/</kbd><span>Search (Study map)</span></div>" +
+    "<h4>Keyboard</h4><div class='kbd'><kbd>Enter</kbd><span>Guess, then next</span><kbd>H</kbd><span>Hint</span><kbd>S</kbd><span>Show me the answer</span><kbd>R</kbd><span>Recenter</span><kbd>L</kbd><span>Map layers</span><kbd>M</kbd><span>Menu</span><kbd>1-4</kbd><span>Endless, Review, Daily 5, Study</span><kbd>/</kbd><span>Search (Study map)</span></div>" +
     "<h4>Your data</h4><p class='muted' style='margin:0 0 8px'>Progress is saved in this browser. Export it to move to another device.</p>" +
     "<div class='btnrow' style='margin-top:0'><button class='ghost' id='expBtn'>Export</button><button class='ghost' id='impBtn'>Import</button><button class='ghost danger' id='resetBtn'>" + (Date.now() - resetArm < 4000 ? "Tap again to erase" : "Reset") + "</button></div><input type='file' id='impFile' accept='application/json,.json' hidden>" +
     "<h4>About</h4><p class='muted'>Missed places return within a few questions. Places you get right come back after 1, 3, 7, 21 and 60 days. Four correct reviews in a row marks a place mastered.</p>" +
@@ -789,7 +798,7 @@ function dailySummary() {
   const items = dailyItems(today()), total = ds.sc.reduce((a, b) => a + b, 0);
   const emo = ds.sc.map(s => s >= 90 ? "🟩" : s >= 70 ? "🟢" : s >= 40 ? "🟨" : "🟥").join("");
   const share = "Wayfinder Daily 5 · " + new Date().toLocaleDateString(undefined, { month: "short", day: "numeric" }) + "\n" + emo + " " + total + "/500\n" + location.href.split(/[?#]/)[0];
-  modal("<h2>Daily 5 · " + total + " / 500</h2><p>" + (total >= 450 ? "Outstanding." : total >= 350 ? "Strong round." : total >= 250 ? "Solid. The misses are queued for review." : "The misses are queued for review in Endless.") + " Daily streak: <strong>" + dailyStreak() + "</strong>.</p>" +
+  modal("<h2>Daily 5 · " + total + " / 500</h2><p>" + (total >= 450 ? "Outstanding." : total >= 350 ? "Strong round." : total >= 250 ? "Solid. The misses are queued for review." : "The misses are queued in Review.") + " Daily streak: <strong>" + dailyStreak() + "</strong>.</p>" +
     "<div class='emo'>" + emo + "</div><table class='dsum'>" + items.map((it, i) => "<tr><td>" + esc(it.n) + " <span class='muted'>" + esc(it.co) + "</span></td><td style='color:" + scoreCol(ds.sc[i]) + "'>" + ds.sc[i] + "</td></tr>").join("") + "</table>" +
     "<p class='muted'>New places at midnight.</p><div class='btnrow'><button class='ghost' id='shareBtn'>Share</button><button class='go' data-close id='keepBtn'>Keep playing</button></div>");
   $("shareBtn").onclick = async () => { try { if (navigator.share) await navigator.share({ text: share }); else { await navigator.clipboard.writeText(share); toast("Copied to clipboard"); } } catch (e) {} };
@@ -831,7 +840,7 @@ document.addEventListener("keydown", e => {
   else if (k === "r") recenter();
   else if (k === "l") $("layers").classList.contains("closed") ? openLayers() : closeLayers();
   else if (k === "m") $("sheet").classList.contains("open") ? closeSheet() : openSheet();
-  else if ("1234".includes(k) && k) { closeSheet(); setMode(["endless", "weak", "daily", "study"][+k - 1]); }
+  else if ("1234".includes(k) && k) { closeSheet(); setMode(["endless", "review", "daily", "study"][+k - 1]); }
   else if (k === "/" && mode === "study") { e.preventDefault(); $("search").focus(); }
 });
 addEventListener("resize", () => { if (!isPhone()) $("scrim").classList.remove("on"); fitMsg(); });
@@ -839,7 +848,7 @@ addEventListener("resize", () => { if (!isPhone()) $("scrim").classList.remove("
 /* ================= learn: courses ================= */
 // Learning method: small groups of neighbors (chunking), anchor first then each new place by what it
 // touches (relational encoding), a memory hook per place, then Meet -> Find (recognition) -> Recall
-// (free recall, interleaved with earlier groups) -> spaced review in Endless. Mix-ups are tracked and drilled.
+// (free recall, interleaved with earlier groups) -> spaced review in Review mode. Mix-ups are tracked and drilled.
 const LEARN = window.WF_LEARN || {};
 const TYPE_WORD = { France: "region", Italy: "region", Spain: "region", Philippines: "region", "New Zealand": "region", Poland: "province", Japan: "prefecture", Canada: "province", Vietnam: "province", Norway: "county", Ukraine: "oblast", Russia: "region", India: "state", China: "province", Colombia: "department", Peru: "region", Chile: "region", Indonesia: "province", Kazakhstan: "region", Mongolia: "province", Belgium: "province", Pakistan: "province", Venezuela: "state", "South Korea": "province", Portugal: "district", Ethiopia: "region", "DR Congo": "province", Mexico: "state", Brazil: "state", Australia: "state" };
 const COURSES = new Map(), LCOL = ["#5cc8ff", "#ffc23d", "#ff7ab6", "#8be36b", "#b49cff", "#ff9a4d", "#4de0d0", "#f0e86a", "#7fa8ff"];
@@ -1061,7 +1070,7 @@ const METHOD = [
   ["Fix mix-ups directly.", "Wayfinder notices which places you confuse and drills them side by side."],
   ["Use landmarks.", "Borders often follow things you can see from above: rivers, lakes, coasts, ruler-straight survey lines. Spot it tips point them out with teal markers, so you find the place by looking, not guessing."],
   ["Hang cities on states.", "Learn the states first, then place each city inside its state and relative to a bigger city nearby."],
-  ["Review right before you forget.", "Learned places come back in Endless after 1, 3, 7, 21 and 60 days."]
+  ["Review right before you forget.", "Learned places come back in Review after 1, 3, 7, 21 and 60 days."]
 ];
 function lessonLabel(spec) {
   if (spec.kind === "test") return "Map test";
@@ -1083,7 +1092,7 @@ function renderLearn() {
   const list = cos.filter(co => norm(co).includes(norm(learnFilter))).sort((a, b) => (!!started(b) - !!started(a)) || (!!LEARN[b] - !!LEARN[a]) || (REGION_TIER1.has(b) - REGION_TIER1.has(a)) || regionsOf(b).length - regionsOf(a).length);
   P.innerHTML =
     "<div class='lnext'><small>" + (nx ? "Up next · " + esc(cur) : esc(cur) + " complete") + "</small><b>" + (nx ? esc(lessonLabel(nx)) : "Every lesson done") + "</b><span>" +
-    (nx ? (nx.kind === "test" ? "Fill in all " + course(cur).n + " " + pl(course(cur).tw) + " from memory." : nx.kind === "c" ? course(cur).groups[nx.gi].cities.length + " cities, placed inside the " + pl(course(cur).tw) + " you know" : course(cur).groups[nx.gi].items.length + " " + pl(course(cur).tw) + " · Meet, Find, Recall · about 3 min") : "Pick another country below, or keep reviewing in Endless.") + "</span>" +
+    (nx ? (nx.kind === "test" ? "Fill in all " + course(cur).n + " " + pl(course(cur).tw) + " from memory." : nx.kind === "c" ? course(cur).groups[nx.gi].cities.length + " cities, placed inside the " + pl(course(cur).tw) + " you know" : course(cur).groups[nx.gi].items.length + " " + pl(course(cur).tw) + " · Meet, Find, Recall · about 3 min") : "Pick another country below, or catch up in Review.") + "</span>" +
     (nx ? "<button class='go' id='lStartNext'>Start lesson</button>" : "") + "</div>" +
     "<div class='btnrow' style='margin-top:8px'><button class='ghost' data-open='" + esc(cur) + "'>Open " + esc(cur.length > 16 ? "course" : cur) + "</button><button class='ghost' id='lTestCur'>Map test</button></div>" +
     (pairs.length ? "<h4>Your mix-ups</h4>" + pairs.map(p => "<div class='mix'><span>" + esc(short(p.a.n)) + " ↔ " + esc(short(p.b.n)) + " <small class='muted'>" + esc(p.a.co) + "</small></span><em>" + p.n + "×</em></div>").join("") + "<button class='go big' id='lMix' style='margin-top:10px'>Drill my mix-ups</button>" : "") +
@@ -1517,11 +1526,11 @@ function lFinish() {
     const t = S.learn.test[sp.co] || { best: 0 }; const isBest = acc > (t.best || 0);
     S.learn.test[sp.co] = { best: Math.max(acc, t.best || 0), last: acc, t: Date.now(), secs };
     title = "Map test · " + acc + "%";
-    body = "<p>" + right + " of " + assessed.length + " on the first try in " + Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0") + "." + (isBest && t.best ? " New best." : "") + (acc >= 90 ? " That's mastery. Keep it with reviews in Endless." : " Aim for 90%.") + "</p>";
+    body = "<p>" + right + " of " + assessed.length + " on the first try in " + Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0") + "." + (isBest && t.best ? " New best." : "") + (acc >= 90 ? " That's mastery. Keep it with Review." : " Aim for 90%.") + "</p>";
   } else {
     if (L.g) S.learn.les[lessonKey(sp.co, L.g, sp.kind)] = { t: Date.now(), acc };
     title = (sp.kind === "mix" ? "Mix-ups drilled" : esc(L.title) + " learned") + " · " + acc + "%";
-    body = "<p>" + (final === "recall" ? "Recall: " + right + " of " + assessed.length + " on the first try." : "") + " These come back for review in Endless, so they stick.</p>";
+    body = "<p>" + (final === "recall" ? "Recall: " + right + " of " + assessed.length + " on the first try." : "") + " These come back in Review, so they stick.</p>";
   }
   save();
   if (sp.co) { next = nextLesson(sp.co); }
@@ -1611,7 +1620,8 @@ Promise.all([dataP, mapReady]).then(([D]) => {
   G.src("sline", { type: "FeatureCollection", features: [...REGIONS_BY_CO.keys()].map(co => ({ type: "Feature", properties: { co }, geometry: topojson.mesh(T, rObj, (a, b) => a !== b && a.properties.co === co && b.properties.co === co) })) });
   DATA_OK = true;
   S.set.countries = S.set.countries.filter(co => COUNTRY.has(co));
-  const params = new URLSearchParams(location.search), pm = params.get("mode");
+  if (S.mode === "weak") S.mode = "review";
+  const params = new URLSearchParams(location.search), pm = params.get("mode") === "weak" ? "review" : params.get("mode");
   setMode(MODE_NAME[pm] ? pm : MODE_NAME[S.mode] && S.mode !== "daily" ? S.mode : "endless");
   if (!S.intro) intro();
 }).catch(err => {

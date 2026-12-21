@@ -11,7 +11,7 @@ const nm = path.join(root, "node_modules");
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(path.join(out, "vendor"), { recursive: true });
 
-for (const f of ["app.js", "manifest.webmanifest", "icon.svg", "icon-180.png", "icon-512.png"]) {
+for (const f of ["app.js", "learn-data.js", "manifest.webmanifest", "icon.svg", "icon-180.png", "icon-512.png"]) {
   fs.copyFileSync(path.join(root, f), path.join(out, f));
 }
 fs.cpSync(path.join(root, "data"), path.join(out, "data"), { recursive: true });

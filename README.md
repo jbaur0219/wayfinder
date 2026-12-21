@@ -5,8 +5,8 @@ A satellite-globe geography trainer for learning where the world's cities, state
 Live: https://jbaur0219.github.io/wayfinder/
 
 ## Modes
-- **Endless**: tap the globe to place each named place and get a 0-100 score. New places are mixed with ones due for review.
-- **Weak spots**: drills only the places you have missed or scored low on.
+- **Endless**: tap the globe to place each named place and get a 0-100 score. Only places you have not been asked yet.
+- **Review**: places that are due, the ones you are closest to forgetting first, then weak spots.
 - **Daily 5**: the same five places for everyone each day, scored out of 500, with a shareable result.
 - **Study map**: satellite imagery with names, city dots and your progress colored in. Search anything and fly to it.
 
@@ -21,7 +21,12 @@ Guided courses for every country's states/provinces and their main cities. Each 
 Hand-written memory hooks for 14 countries live in `learn-data.js`; other countries get generated groups and directions. Lesson results feed the same spaced review as Endless, and a miss in Endless shows the hook with a link to the right lesson. Landmark tips (`spot-data.js`) show in Meet, after a miss and in landmark tours, with teal markers on the map. Name clues (`names-data.js`) explain what a state or city name means when the meaning gives its position away (Uttar Pradesh = Northern Province, Hebei = North of the River); they show in Meet, after every guess on that place, in a per-country "What the names mean" tour and in Name decoder tours that teach recurring word parts.
 
 ## Learning
-Missed places come back within a few questions; places you get right come back after 1, 3, 7, 21 and 60 days. Four correct reviews in a row marks a place mastered. Hints (state outline, largest city or neighboring countries) cap the score at 60. Progress is stored in your browser and can be exported/imported from Settings.
+Review timing is adaptive: each place has its own FSRS-7 memory model ([ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs), MIT) and comes back when you have about a 90% chance of still knowing it.
+- Grades: a score under 70 (or any answer with a hint) is a miss. Cities: 70-79 hard, 80-94 good, 95+ easy. States and countries: right is good, right within 6 seconds is easy. Lesson recall and map tests: right is good.
+- Misses come back within a few questions. After a right answer the wait is at least 1 day, at most 180, and past 10 days it can't exceed 6 times the time since you last saw the place, so a lucky tap or a cram session doesn't send it months away.
+- Mastered means the place can wait 21 days or more.
+- Progress saved under the old fixed steps is converted on first load (`upgradeRecord`), with an untouched copy kept in localStorage as `wayfinder_sat_v1_before_fsrs`.
+ Hints (state outline, largest city or neighboring countries) cap the score at 60. Progress is stored in your browser and can be exported/imported from Settings.
 
 ## Controls
 Menu (top left): modes, what to quiz (cities, states, countries, city depth, continents or individual countries), progress and settings.
@@ -30,6 +35,7 @@ Keyboard: Enter guess/next · H hint · S show answer · R recenter · L layers 
 
 ## Files
 - `index.html`, `app.js`: the app (no build step). `learn-data.js`: hand-written Learn courses. `spot-data.js`: landmark "Spot it" tips (rivers, lakes, coasts, straight lines) for finding places on the satellite map. `names-data.js`: name meanings and word-part decoders. `sw.js`: offline cache.
+- `fsrs.js`: the FSRS-7 model, bundled from ts-fsrs by `tools/build_fsrs.js` (only rerun to upgrade it).
 - `data/geo.json`: borders, regions and 2,600 cities, built by `tools/build_data.js` from `tools/src` (Natural Earth derived).
 - `tools/src/borders.json`: countries and states in one shared 1:10m topology, built by `tools/build_borders.js` from Natural Earth 10m files and the curated names in `tools/src/orig/` (run with `PCT=16`).
 

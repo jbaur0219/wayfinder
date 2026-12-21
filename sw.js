@@ -1,7 +1,7 @@
 // Wayfinder offline cache: versioned files are cache-first, the app shell is network-first.
-const CACHE = "wayfinder-v3";
+const CACHE = "wayfinder-v4";
 const PINNED = /cdn\.jsdelivr\.net\/npm\/.+@\d|data\/geo\.json\?v=|fonts\.(googleapis|gstatic)\.com/;
-const SHELL = /\/(index\.html|app\.js(\?.*)?|manifest\.webmanifest|icon[^/]*)?$/;
+const SHELL = /\/(index\.html|app\.js(\?.*)?|learn-data\.js(\?.*)?|manifest\.webmanifest|icon[^/]*)?$/;
 self.addEventListener("install", e => self.skipWaiting());
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", e => {

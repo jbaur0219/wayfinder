@@ -23,6 +23,9 @@ Hand-written memory hooks for 14 countries live in `learn-data.js`; other countr
 ## Learning
 Missed places come back within a few questions; places you get right come back after 1, 3, 7, 21 and 60 days. Four correct reviews in a row marks a place mastered. Hints (state outline, largest city or neighboring countries) cap the score at 60. Progress is stored in your browser and can be exported/imported from Settings.
 
+## Nature
+299 seas, straits, rivers, lakes, deserts, mountains, islands, capes and plains, as a fourth quiz type ("Nature" under Quiz me on, with a filter by kind) and 29 Meet, Find, Recall lessons in Learn. Taps on a river are scored by distance to the river itself, and taps on areas by distance to the edge. `data/nature.json` is built by `tools/build_nature.js` from Natural Earth 10m; names, lessons and memory lines are in `tools/src/nature.js`.
+
 ## Controls
 Menu (top left): modes, what to quiz (cities, states, countries, city depth, continents or individual countries), progress and settings.
 Layers (top right): satellite or plain map, country borders, state lines (off / current country / all), place names (after guess / always / off), study map dots and progress coloring.

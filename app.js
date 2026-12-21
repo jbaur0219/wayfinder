@@ -52,6 +52,9 @@ addEventListener("pagehide", () => { try { localStorage.setItem(LS, JSON.stringi
 const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/";
 const EMPTY = { type: "FeatureCollection", features: [] };
 const ZW = (a, b, c) => ["interpolate", ["linear"], ["zoom"], 1, a, 4, b, 8, c];
+const ZL = (a, b, c, d) => ["interpolate", ["exponential", 1.4], ["zoom"], 1, a, 4, b, 8, c, 12, d];
+const FADE = (o, far) => ["interpolate", ["linear"], ["zoom"], 9, o, 12.5, far];
+const LINE_LAYOUT = { "line-join": "round", "line-cap": "round" };
 const STATUS_COLOR = ["match", ["feature-state", "st"], "mastered", "#43d39a", "learning", "#ffc23d", "struggling", "#ff6b57", "rgba(0,0,0,0)"];
 const map = new maplibregl.Map({
   container: "map", center: [15, 25], zoom: isPhone() ? 0.9 : 1.6, maxZoom: 18.5,
@@ -67,6 +70,8 @@ const map = new maplibregl.Map({
       ref: { type: "raster", tiles: [ESRI + "Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"], tileSize: 256, maxzoom: 19, attribution: "Labels © Esri" },
       countries: { type: "geojson", data: EMPTY, promoteId: "id" },
       regions: { type: "geojson", data: EMPTY, promoteId: "id" },
+      bline: { type: "geojson", data: EMPTY, tolerance: 0.3 },
+      sline: { type: "geojson", data: EMPTY, tolerance: 0.3 },
       cities: { type: "geojson", data: EMPTY, promoteId: "id" },
       hl: { type: "geojson", data: EMPTY },
       lrn: { type: "geojson", data: EMPTY },
@@ -78,13 +83,18 @@ const map = new maplibregl.Map({
       { id: "dark", type: "raster", source: "dark", layout: { visibility: S.opt.base === "dark" ? "visible" : "none" } },
       { id: "prog-region", type: "fill", source: "regions", layout: { visibility: "none" }, paint: { "fill-color": STATUS_COLOR, "fill-opacity": 0.26 } },
       { id: "prog-country", type: "fill", source: "countries", layout: { visibility: "none" }, paint: { "fill-color": STATUS_COLOR, "fill-opacity": 0.22 } },
-      { id: "states", type: "line", source: "regions", paint: { "line-color": "#fff", "line-opacity": 0.55, "line-width": ZW(0.35, 0.8, 1.5) } },
-      { id: "countries", type: "line", source: "countries", paint: { "line-color": "#fff", "line-opacity": 0.85, "line-width": ZW(0.7, 1.3, 2.2) } },
+      // Borders are drawn as shared-edge meshes: each line once, no coastlines (the imagery shows those),
+      // over a soft dark casing so they read on snow, desert and city alike. They fade when zoomed in close,
+      // where 1:10m data can't follow the imagery street by street.
+      { id: "states-case", type: "line", source: "sline", layout: LINE_LAYOUT, paint: { "line-color": "#000", "line-opacity": FADE(0.22, 0.1), "line-blur": 1, "line-width": ZL(1.4, 2.4, 3.6, 4.4) } },
+      { id: "countries-case", type: "line", source: "bline", layout: LINE_LAYOUT, paint: { "line-color": "#000", "line-opacity": FADE(0.32, 0.14), "line-blur": 1.2, "line-width": ZL(2.2, 3.4, 4.8, 6) } },
+      { id: "states", type: "line", source: "sline", layout: LINE_LAYOUT, paint: { "line-color": "#f4f7fb", "line-opacity": FADE(0.66, 0.32), "line-width": ZL(0.4, 0.8, 1.35, 1.8) } },
+      { id: "countries", type: "line", source: "bline", layout: LINE_LAYOUT, paint: { "line-color": "#fff", "line-opacity": FADE(0.95, 0.45), "line-width": ZL(0.7, 1.45, 2.2, 2.8) } },
       { id: "lrn-fill", type: "fill", source: "lrn", paint: { "fill-color": ["get", "c"], "fill-opacity": ["get", "o"] } },
-      { id: "lrn-line", type: "line", source: "lrn", layout: { "line-join": "round" }, paint: { "line-color": ["get", "lc"], "line-opacity": ["get", "lo"], "line-width": ["interpolate", ["linear"], ["zoom"], 1, ["*", ["get", "w"], 0.6], 5, ["get", "w"], 9, ["*", ["get", "w"], 1.5]] } },
+      { id: "lrn-line", type: "line", source: "lrn", layout: LINE_LAYOUT, paint: { "line-color": ["get", "lc"], "line-opacity": ["get", "lo"], "line-width": ["interpolate", ["linear"], ["zoom"], 1, ["*", ["get", "w"], 0.6], 5, ["get", "w"], 9, ["*", ["get", "w"], 1.5]] } },
       { id: "spot-line", type: "line", source: "spot", layout: { "line-cap": "round" }, paint: { "line-color": "#4de0d0", "line-width": ZW(2, 2.8, 3.6), "line-dasharray": [2, 1.6] } },
       { id: "hl-fill", type: "fill", source: "hl", paint: { "fill-color": ["get", "c"], "fill-opacity": 0.2 } },
-      { id: "hl-line", type: "line", source: "hl", paint: { "line-color": ["get", "c"], "line-width": ZW(2, 2.6, 3.4) } },
+      { id: "hl-line", type: "line", source: "hl", layout: LINE_LAYOUT, paint: { "line-color": ["get", "c"], "line-width": ZW(2, 2.6, 3.4) } },
       { id: "ref", type: "raster", source: "ref", layout: { visibility: "none" } },
       { id: "line", type: "line", source: "line", layout: { "line-cap": "round" }, paint: { "line-color": "#fff", "line-width": 2.2, "line-dasharray": [1.5, 2] } },
       { id: "dots", type: "circle", source: "cities", layout: { visibility: "none" }, paint: {
@@ -117,6 +127,7 @@ function polysOf(g) { return g.type === "Polygon" ? [g.coordinates] : g.type ===
 
 function buildData(D) {
   Object.assign(CONT, D.cont);
+  if (D.borders) D.countries = D.regions = D.borders; // one shared topology since v4 data
   countryFeatures = topojson.feature(D.countries, D.countries.objects.countries).features;
   regionFeatures = topojson.feature(D.regions, D.regions.objects.regions).features;
   const nb = topojson.neighbors(D.countries.objects.countries.geometries);
@@ -190,9 +201,17 @@ const G = {
     this.src("line", { type: "Feature", geometry: { type: "LineString", coordinates: pts } });
   },
   pad() { const p = isPhone(); const top = $("top").getBoundingClientRect().bottom + 16, bot = innerHeight - $("bar").getBoundingClientRect().top + 16; return { top: Math.max(top, 60), bottom: Math.max(bot, 60), left: p ? 20 : 40, right: p ? 20 : 70 }; },
-  fitLL(b, ms = 1300, maxZoom = 16) {
-    // fitBounds on the globe ignores maxZoom (MapLibre 5), so clamp the camera ourselves.
-    try { const cam = map.cameraForBounds(b, { padding: this.pad() }); cam.zoom = Math.min(cam.zoom, maxZoom); map.flyTo({ ...cam, bearing: 0, duration: dur(ms), essential: true }); }
+  fitLL(b, ms = 1300, maxZoom = 16, padOver = null) {
+    // On the globe, fitBounds ignores maxZoom, so clamp it here and center the bounds in the open area.
+    try {
+      const p = Object.assign(this.pad(), padOver), cam = map.cameraForBounds(b, { padding: p });
+      if (cam && isFinite(cam.zoom) && cam.zoom > maxZoom) {
+        const lb = b instanceof maplibregl.LngLatBounds ? b : new maplibregl.LngLatBounds(b[0], b[1]);
+        map.flyTo({ center: lb.getCenter(), zoom: maxZoom, offset: [(p.left - p.right) / 2, (p.top - p.bottom) / 2], duration: dur(ms), essential: true });
+        return;
+      }
+      map.fitBounds(b, { padding: p, duration: dur(ms), maxZoom, essential: true });
+    }
     catch (e) { map.fitBounds(b, { duration: dur(ms), maxZoom }); }
   },
   ensure(pts) {
@@ -202,7 +221,8 @@ const G = {
   },
   pxPerKm(ll) { const a = map.project(ll), b = map.project([ll.lng + 0.01, ll.lat]); return Math.hypot(b.x - a.x, b.y - a.y) / (1.1132 * Math.cos(ll.lat * Math.PI / 180)); }
 };
-function vis(id, on) { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", on ? "visible" : "none"); }
+function vis(id, on) { for (const l of [id, id + "-case"]) if (map.getLayer(l)) map.setLayoutProperty(l, "visibility", on ? "visible" : "none"); }
+function filt(id, f) { for (const l of [id, id + "-case"]) if (map.getLayer(l)) map.setFilter(l, f); }
 function applyLayers() {
   if (!map.getLayer("states")) return;
   if (mode === "learn") return lLayers();
@@ -210,7 +230,7 @@ function applyLayers() {
   vis("countries", S.opt.borders);
   const st = S.opt.states, co = mode === "study" ? null : Q && Q.done && Q.item.kind !== "country" ? Q.item.co : null;
   if (st === "off" || (st === "quiz" && mode !== "study" && !co)) vis("states", false);
-  else { vis("states", true); map.setFilter("states", st === "quiz" && mode !== "study" ? ["==", ["get", "co"], co] : null); }
+  else { vis("states", true); filt("states", st === "quiz" && mode !== "study" ? ["==", ["get", "co"], co] : null); }
   const showNames = S.opt.labels === "always" || (S.opt.labels === "auto" && (mode === "study" || (Q && Q.done)));
   vis("ref", showNames);
   const study = mode === "study";
@@ -561,6 +581,8 @@ function openSheet(t) {
 function closeSheet() {
   if (!$("sheet").classList.contains("open")) return;
   $("sheet").classList.remove("open"); $("scrim").classList.remove("on");
+  if (courseCam && mode !== "learn") map.flyTo({ ...courseCam, duration: dur(900), essential: true });
+  courseFlown = null; courseCam = null;
   if (dirtyScope) { dirtyScope = false; if (mode === "endless" || mode === "weak") nextQuestion(); else if (mode === "study") { paintProgress(); applyLayers(); } }
 }
 function renderTabs() {
@@ -998,7 +1020,7 @@ function spotTourItems(spec) {
 }
 
 /* ================= learn: the Learn tab ================= */
-let learnCo = null, learnFilter = "";
+let learnCo = null, learnFilter = "", courseFlown = null, courseCam = null; // the course the globe last flew to, and the view it left
 const METHOD = [
   ["Small groups, not lists.", "You hold about 4 to 7 new things at once, so every country is split into named groups of neighbors."],
   ["Anchor, then neighbors.", "Each group starts with its biggest or best-known place. Every next one is learned by what it touches: \"Vermont is just west of New Hampshire.\""],
@@ -1051,6 +1073,10 @@ function spotSection() {
     "<div class='chips'>" + SPOT_CONTS.map(c => chip("data-tour-cont='" + esc(c) + "'", "Countries: " + c, spotTourItems({ cont: c }).length)).join("") + chip("data-tour-cities", "Cities", spotTourItems({ cities: true }).length) + "</div>";
 }
 function renderCourse(P, co) {
+  if (courseFlown !== co && mode !== "learn") {
+    // remember the game's view so closing the sheet without a lesson puts it back (no free hint for the live question)
+    if (!courseCam) courseCam = { center: map.getCenter(), zoom: map.getZoom() };
+    courseFlown = co; const c = COUNTRY.get(co); if (c) G.fitLL(boundsLL(c.main), 1400, 6, isPhone() ? null : { left: $("sheet").offsetLeft + $("sheet").offsetWidth + 30 }); }
   const C = course(co), nx = nextLesson(co), t = S.learn.test[co];
   const rs = regionsOf(co), m = rs.filter(r => status(rec(r.id)) === "mastered").length;
   const done = C.groups.filter(g => lessonRec(co, g, "r")).length;
@@ -1172,9 +1198,11 @@ function lFit(ms) { if (!L) return; G.fitLL(lFitBounds(), ms, L.isCity ? 10 : 8)
 function lLayers() {
   ["ref", "dots", "prog-region", "prog-country"].forEach(id => vis(id, false));
   vis("sat", S.opt.base === "sat"); vis("dark", S.opt.base === "dark"); vis("countries", S.opt.borders);
-  const showLines = L && !L.isCountry && (L.step === "meet" || L.step === "find" || L.step === "test" || (L.isCity && L.step === "recall"));
-  if (showLines && L.co) { vis("states", true); map.setFilter("states", ["==", ["get", "co"], L.co]); }
-  else if (showLines) { vis("states", true); map.setFilter("states", null); }
+  const cityClose = L && L.isCity && L.step === "meet" && L.screens && L.screens[L.mi] && L.screens[L.mi].it; // zoomed into one city: the simplified state lines would cut through it
+  const showLines = L && !L.isCountry && !cityClose && (L.step === "meet" || L.step === "find" || L.step === "test" || (L.isCity && L.step === "recall"));
+  vis("lrn-fill", !cityClose); vis("lrn-line", !cityClose);
+  if (showLines && L.co) { vis("states", true); filt("states", ["==", ["get", "co"], L.co]); }
+  else if (showLines) { vis("states", true); filt("states", null); }
   else vis("states", false);
 }
 function lSetMarks(list) {
@@ -1182,9 +1210,29 @@ function lSetMarks(list) {
   for (const m of list) {
     let el;
     if (m.dot) { el = mkEl("cd" + (m.cls ? " " + m.cls : ""), "<i></i>" + (m.text ? "<span>" + esc(m.text) + "</span>" : "")); lMarks.push(new maplibregl.Marker({ element: el, anchor: "left", offset: [-7, 0] }).setLngLat(m.ll).addTo(map)); }
-    else { el = mkEl("lbl" + (m.cls ? " " + m.cls : ""), esc(m.text)); lMarks.push(new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat(m.ll).addTo(map)); }
+    else { el = mkEl("lbl" + (m.cls ? " " + m.cls : ""), esc(m.text)); const mk = new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat(m.ll).addTo(map); mk._lbl = true; lMarks.push(mk); }
+  }
+  declutter();
+}
+// Keep lesson labels from piling on top of each other: city dots stay put; place names slide just above or
+// below their spot, highlighted ones first, and a label with no free room hides until you zoom in.
+function declutter() {
+  const box = el => el.getBoundingClientRect(), placed = [], pad = 3;
+  const hit = r => placed.some(q => r.left < q.right + pad && r.right > q.left - pad && r.top < q.bottom + pad && r.bottom > q.top - pad);
+  for (const m of lMarks) if (!m._lbl) placed.push(box(m.getElement()));
+  const lbls = lMarks.filter(m => m._lbl).sort((a, b) => (/chip|lg/.test(b.getElement().className) ? 1 : 0) - (/chip|lg/.test(a.getElement().className) ? 1 : 0));
+  for (const m of lbls) { m.setOffset([0, 0]); m.getElement().style.visibility = ""; }
+  for (const m of lbls) {
+    const el = m.getElement(), r0 = box(el), h = r0.height + 2;
+    let ok = false;
+    for (const dy of [0, -h, h, -2 * h, 2 * h]) {
+      const r = { left: r0.left, right: r0.right, top: r0.top + dy, bottom: r0.bottom + dy };
+      if (!hit(r)) { m.setOffset([0, dy]); placed.push(r); ok = true; break; }
+    }
+    if (!ok) el.style.visibility = "hidden";
   }
 }
+map.on("moveend", () => { if (lMarks.length) declutter(); });
 function lShapes(list) { // [item, fill color, fill opacity, line color, line width]
   G.src("lrn", { type: "FeatureCollection", features: list.map(([it, c, o, lc, w, lo]) => ({ type: "Feature", geometry: it.f.geometry, properties: { c, o, lc: lc || c, w: w || 2, lo: lo == null ? 0.95 : lo } })) });
 }
@@ -1246,9 +1294,30 @@ function lMeet() {
     lCard(it.n.replace(/\s+/g, " "), "Meet " + L.mi + " of " + (n - 1));
     lBar({ msg: infoHtml(it), go: L.mi < n - 1 ? "Next" : "Start practice", back: L.mi > 0, skip: "Skip to practice" });
   }
-  const sp = sc.it ? spotShow(sc.it) : (spotHide(), []);
-  if (L.mi <= 1 && !sp.length) G.fitLL(lFitBounds(), 1000, L.isCity ? 9 : 8);
-  else if (sc.it) G.ensure(answerPts(sc.it).concat(sp));
+  if (sc.it) spotShow(sc.it); else spotHide();
+  if (sc.it) lFlyToPlace(sc.it);
+  else G.fitLL(lFitBounds(), 1000, L.isCity ? 9 : 8);
+}
+// Meet takes you to the place it is talking about: a state is framed with a ring of its
+// neighbors around it, a city is flown in close enough to see it on the satellite, with
+// its state outline around it when the state is small enough to fit.
+function lFlyToPlace(it) {
+  if (it.kind === "city") {
+    const st = regionByName(it.co, it.a1), lb = new maplibregl.LngLatBounds([it.lon, it.lat], [it.lon, it.lat]);
+    if (st) { const [[w, s], [e, n]] = boundsLL(st.box); lb.extend([w, s]).extend([e, n]); }
+    let z = 8;
+    try { const cam = map.cameraForBounds(lb, { padding: G.pad() }); if (cam && isFinite(cam.zoom)) z = cam.zoom; } catch (e) {}
+    z = Math.min(9, Math.max(isPhone() ? 7.5 : 8, z));
+    return lFlyTo([it.lon, it.lat], z, 1400);
+  }
+  const [[w, s], [e, n]] = boundsLL(it.box), mx = Math.max((e - w) * 0.45, 0.4), my = Math.max((n - s) * 0.45, 0.3);
+  const lb = new maplibregl.LngLatBounds([w - mx, Math.max(-85, s - my)], [e + mx, Math.min(85, n + my)]);
+  G.fitLL(lb, 1300, 8);
+}
+// flyTo that keeps the target centered in the open area between the card and the bar.
+function lFlyTo(center, zoom, ms) {
+  const p = G.pad();
+  map.flyTo({ center, zoom, offset: [(p.left - p.right) / 2, (p.top - p.bottom) / 2], duration: dur(ms), essential: true });
 }
 /* --- Landmark tour: one place per screen, zoomed to it and its landmarks --- */
 function lTour(sc, n) {
@@ -1500,12 +1569,15 @@ if (location.protocol === "https:") (() => {
   document.addEventListener("visibilitychange", async () => { if (!document.hidden && await check()) reload(); });
   setInterval(async () => { if (!document.hidden && await check()) $("updBtn").hidden = false; }, 60000);
 })();
-const dataP = fetch("data/geo.json?v=3").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+const dataP = fetch("data/geo.json?v=4").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
 Promise.all([dataP, mapReady]).then(([D]) => {
   const { cityFeats } = buildData(D);
   G.src("countries", { type: "FeatureCollection", features: countryFeatures.map(f => ({ type: "Feature", geometry: f.geometry, properties: { id: f.properties.id } })) });
   G.src("regions", { type: "FeatureCollection", features: regionFeatures.map(f => ({ type: "Feature", geometry: f.geometry, properties: { id: f.properties.id, co: f.properties.co } })) });
   G.src("cities", { type: "FeatureCollection", features: cityFeats });
+  const T = D.borders || D.regions, cObj = (D.borders || D.countries).objects.countries, rObj = T.objects.regions;
+  G.src("bline", { type: "Feature", properties: {}, geometry: topojson.mesh(D.borders || D.countries, cObj, (a, b) => a !== b) });
+  G.src("sline", { type: "FeatureCollection", features: [...REGIONS_BY_CO.keys()].map(co => ({ type: "Feature", properties: { co }, geometry: topojson.mesh(T, rObj, (a, b) => a !== b && a.properties.co === co && b.properties.co === co) })) });
   DATA_OK = true;
   S.set.countries = S.set.countries.filter(co => COUNTRY.has(co));
   const params = new URLSearchParams(location.search), pm = params.get("mode");

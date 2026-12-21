@@ -747,25 +747,38 @@ addEventListener("resize", () => { if (!isPhone()) $("scrim").classList.remove("
 
 /* ================= boot ================= */
 if ("serviceWorker" in navigator && location.protocol === "https:") addEventListener("load", () => navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {}));
-/* Live updates: GitHub Pages lets browsers cache files for 10 minutes, so ask the server directly whether
-   index.html or app.js changed. Coming back to the app reloads at once; mid-game a small button offers it. */
+/* Live updates: GitHub Pages lets browsers (and the iPhone app's web view) cache files for 10 minutes, so ask
+   the server directly whether index.html or app.js changed. Opening the app on a stale copy reloads at once,
+   coming back to it reloads, and mid-game a small button offers it. */
 if (location.protocol === "https:") (() => {
-  const files = ["./", "app.js"], seen = {};
+  const js = document.querySelector('script[src*="app.js"]');
+  const files = ["./", js ? js.getAttribute("src") : "app.js"], seen = {};
+  const tagOf = r => r.ok && (r.headers.get("etag") || r.headers.get("last-modified"));
   let stale = false;
   const check = async () => {
     for (const f of files) {
       try {
-        const r = await fetch(f, { method: "HEAD", cache: "no-store" });
-        const tag = r.ok && (r.headers.get("etag") || r.headers.get("last-modified"));
+        const tag = tagOf(await fetch(f, { method: "HEAD", cache: "no-store" }));
         if (!tag) continue;
         if (!(f in seen)) seen[f] = tag; else if (seen[f] !== tag) stale = true;
       } catch (e) {}
     }
     return stale;
   };
-  const reload = () => { save(); location.reload(); };
+  // Refill the browser cache with the new files first, so the reload can't pick up the old copies again.
+  const reload = async () => {
+    save();
+    $("updBtn").hidden = true;
+    try { await Promise.all(files.map(f => fetch(f, { cache: "reload" }))); } catch (e) {}
+    location.reload();
+  };
   $("updBtn").onclick = reload;
-  check();
+  (async () => {
+    // Tags of the copies this page was actually built from (what the cache holds), then compare with the server.
+    for (const f of files) { try { const t = tagOf(await fetch(f, { cache: "force-cache" })); if (t) seen[f] = t; } catch (e) {} }
+    const key = "wayfinder_fresh_reload", last = +sessionStorage.getItem(key) || 0;
+    if (await check() && Date.now() - last > 30000) { sessionStorage.setItem(key, Date.now()); reload(); }
+  })();
   document.addEventListener("visibilitychange", async () => { if (!document.hidden && await check()) reload(); });
   setInterval(async () => { if (!document.hidden && await check()) $("updBtn").hidden = false; }, 60000);
 })();

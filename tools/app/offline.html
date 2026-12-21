@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>Wayfinder · offline</title>
+<style>
+:root{--bg:#071a24;--ink:#eaf4f8;--dim:#93b1be;--line:rgba(147,177,190,.18);--hot:#ff5a36;--hot2:#ff7a4f}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden;-webkit-user-select:none;user-select:none}
+body{display:flex;align-items:center;justify-content:center;padding:calc(24px + env(safe-area-inset-top)) 28px calc(24px + env(safe-area-inset-bottom));background:radial-gradient(120% 70% at 50% 100%,#0f3547 0%,var(--bg) 60%)}
+main{max-width:340px;text-align:center}
+img{width:84px;height:84px;border-radius:20px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+h1{font-size:24px;font-weight:700;margin:22px 0 8px;letter-spacing:.2px}
+p{color:var(--dim);margin:0 0 26px}
+button{font:600 17px/1 system-ui,-apple-system,sans-serif;color:#fff;background:linear-gradient(180deg,var(--hot2),var(--hot));border:0;border-radius:14px;padding:15px 34px;min-width:200px;cursor:pointer;box-shadow:0 6px 20px rgba(255,90,54,.35)}
+button:active{transform:scale(.97)}
+button[disabled]{opacity:.6}
+small{display:block;margin-top:16px;color:var(--dim);font-size:13px;min-height:1.5em}
+</style>
+</head>
+<body>
+<main>
+  <img src="icon-180.png" alt="">
+  <h1>You're offline</h1>
+  <p>Wayfinder streams its satellite globe and the latest version of the game, so it needs an internet connection. Your progress is saved.</p>
+  <button id="retry">Try again</button>
+  <small id="note">We'll reconnect on our own as soon as you're back online.</small>
+</main>
+<script>
+// Shown by the iOS app when the live site can't load. Goes back to the site as soon as it answers.
+var SITE = "https://jbaur0219.github.io/wayfinder/";
+var btn = document.getElementById("retry"), note = document.getElementById("note"), busy = false;
+function tryNow(manual) {
+  if (busy) return;
+  busy = true;
+  if (manual) { btn.disabled = true; btn.textContent = "Connecting…"; }
+  var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, 6000);
+  fetch(SITE + "manifest.webmanifest", { method: "HEAD", cache: "no-store", mode: "no-cors", signal: ctl.signal })
+    .then(function () { location.replace(SITE); })
+    .catch(function () {
+      busy = false;
+      btn.disabled = false; btn.textContent = "Try again";
+      if (manual) note.textContent = "Still can't reach Wayfinder. Check Wi-Fi or cellular data.";
+    })
+    .finally(function () { clearTimeout(t); });
+}
+btn.addEventListener("click", function () { tryNow(true); });
+addEventListener("online", function () { tryNow(false); });
+document.addEventListener("visibilitychange", function () { if (!document.hidden) tryNow(false); });
+setInterval(function () { if (!document.hidden) tryNow(false); }, 10000);
+</script>
+</body>
+</html>

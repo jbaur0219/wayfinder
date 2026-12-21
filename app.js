@@ -348,7 +348,7 @@ let msgOpen = false;
 function setMsg(html) {
   const m = $("msg"), bar = $("bar");
   m.innerHTML = html;
-  bar.classList.toggle("rich", /class='(hook|facts|tipq|spot|spotq)'/.test(html) || m.textContent.length > 90);
+  bar.classList.toggle("rich", /class='(hook|facts|tipq|spot|spotq|nmq)'/.test(html) || m.textContent.length > 90);
   bar.classList.toggle("long", m.textContent.length > 150);
   fitMsg();
 }
@@ -361,7 +361,7 @@ function fitMsg() {
   bar.classList.add("fold");
   // With a "Spot it" tip, the facts hide entirely until More.
   const over = el => el.scrollHeight > el.clientHeight + 2;
-  if (!over(m) && !m.querySelector(".spot ~ .facts") && ![...m.querySelectorAll(".facts")].some(over)) { bar.classList.remove("fold"); return; }
+  if (!over(m) && !m.querySelector(".spot ~ .facts, .nmq ~ .facts") && ![...m.querySelectorAll(".facts")].some(over)) { bar.classList.remove("fold"); return; }
   bar.classList.add("clip");
   if (msgOpen) bar.classList.remove("fold");
   // The toggle sits inline after the last visible line, so it never costs a line of its own.
@@ -477,7 +477,7 @@ function reveal(it, g, res) {
   const capped = Q.hint ? " Hint used, max 60." : "";
   const last = mode === "daily" && dailyState().sc.length >= 5;
   if (res.score < 70) pts.push(...spotShow(it));
-  setBar({ msg: head + ".<span class='sm'>" + WORD(res.score) + ". " + (mode === "daily" ? "" : next) + capped + "</span>" + (res.score < 70 ? quizTip(it) : ""), go: last ? "See results" : "Next", score: res.score });
+  setBar({ msg: head + ".<span class='sm'>" + WORD(res.score) + ". " + (mode === "daily" ? "" : next) + capped + "</span>" + (res.score < 70 ? quizTip(it) : "") + nameHtml(it), go: last ? "See results" : "Next", score: res.score });
   applyLayers();
   revealView(pts, it);
   hud();
@@ -1033,12 +1033,27 @@ function spotIndex() {
 }
 const spotOf = it => { spotIndex(); return (it && SPOT_BY.get(it.id)) || null; };
 const spotItems = test => { spotIndex(); return [...SPOT_BY.keys()].map(id => BYID.get(id)).filter(it => it && test(it)); };
+// Name clues (names-data.js): what a place's name means, when the meaning helps you place it.
+const NAMES = window.WF_NAMES || {}, NAME_BY = new Map();
+function nameIndex() {
+  if (NAME_BY.size || !BYID.size) return;
+  const put = (id, t) => { if (BYID.has(id)) NAME_BY.set(id, t); };
+  for (const [co, o] of Object.entries(NAMES.regions || {})) for (const [n, t] of Object.entries(o)) put("r-" + slug(co) + "-" + slug(n), t);
+  for (const [co, o] of Object.entries(NAMES.cities || {})) for (const [n, t] of Object.entries(o)) put("c-" + slug(co) + "-" + slug(n), t);
+}
+// An entry is its text, or [text, marks] with spot-style marks (a river or lake the name refers to).
+const nameTip = it => { nameIndex(); const t = it && NAME_BY.get(it.id); return t ? (Array.isArray(t) ? t : [t, []]) : null; };
+const nameOf = it => (nameTip(it) || [null])[0];
+const nameHtml = (it, cls = "nmq") => { const s = nameOf(it); return s ? "<span class='" + cls + "'><b>Name:</b> " + esc(s) + "</span>" : ""; };
+// Places a Name decoder covers, in its order (states first, then the cities it lists).
+const decoderItems = d => (d.places || []).map(([co, n]) => BYID.get("r-" + slug(co) + "-" + slug(n)) || BYID.get("c-" + slug(co) + "-" + slug(n))).filter(Boolean);
+const nameRegions = co => regionsOf(co).filter(nameOf).sort((a, b) => (course(co).order.get(a.id) ?? 1e9) - (course(co).order.get(b.id) ?? 1e9));
 const spotHtml = (it, cls = "spot") => { const s = spotOf(it); return s ? "<span class='" + cls + "'><b>Spot it:</b> " + esc(s[0]) + "</span>" : ""; };
 let spotMarks = [];
 function spotHide() { spotMarks.forEach(m => m.remove()); spotMarks = []; G.src("spot", EMPTY); }
-function spotShow(it) { // draws the landmarks; returns their points so the camera can include them
+function spotShow(it, s = spotOf(it)) { // draws the landmarks; returns their points so the camera can include them
   spotHide();
-  const s = spotOf(it); if (!s) return [];
+  if (!s || !s[1]) return [];
   const pts = [], lines = [];
   const add = (ll, text) => { const el = mkEl("lm", "<i></i><span>" + esc(text) + "</span>"); spotMarks.push(new maplibregl.Marker({ element: el, anchor: "left", offset: [-6, 0] }).setLngLat(ll).addTo(map)); };
   for (const m of s[1]) {
@@ -1096,13 +1111,19 @@ function renderLearn() {
     (nx ? "<button class='go' id='lStartNext'>Start lesson</button>" : "") + "</div>" +
     "<div class='btnrow' style='margin-top:8px'><button class='ghost' data-open='" + esc(cur) + "'>Open " + esc(cur.length > 16 ? "course" : cur) + "</button><button class='ghost' id='lTestCur'>Map test</button></div>" +
     (pairs.length ? "<h4>Your mix-ups</h4>" + pairs.map(p => "<div class='mix'><span>" + esc(short(p.a.n)) + " ↔ " + esc(short(p.b.n)) + " <small class='muted'>" + esc(p.a.co) + "</small></span><em>" + p.n + "×</em></div>").join("") + "<button class='go big' id='lMix' style='margin-top:10px'>Drill my mix-ups</button>" : "") +
-    spotSection() +
+    spotSection() + nameSection() +
     "<h4>How to actually memorize places</h4><details class='method'><summary>The method behind every lesson</summary><ol>" + METHOD.map(([a, b]) => "<li><b>" + a + "</b> " + b + "</li>").join("") + "</ol></details>" +
     "<h4>Courses</h4><label class='field'><svg class='ic' viewBox='0 0 24 24'><circle cx='11' cy='11' r='7'/><path d='m20 20-3.5-3.5'/></svg><input id='lfilter' type='search' placeholder='Find a country' value='" + esc(learnFilter) + "' autocomplete='off'></label>" +
     "<div style='margin-top:4px'>" + list.map(co => { const p = prog(co), [m, n] = masteredIn(co), t = S.learn.test[co]; return "<button class='crow' data-open='" + esc(co) + "'><span class='nm'>" + esc(co) + (LEARN[co] ? "<span class='badge'>Guide</span>" : "") + "<small>" + n + " " + pl(course(co).tw) + " · " + p.done + " of " + p.total + " lessons" + (t ? " · test best " + t.best + "%" : "") + "</small><span class='minibar'><i style='width:" + Math.round(100 * m / n) + "%'></i></span></span><em>" + (m ? m + " mastered" : "") + "</em></button>"; }).join("") + "</div>" +
     "<p class='muted'>Courses marked Guide have hand-written memory tricks. The rest use generated groups and directions.</p>";
   const lf = $("lfilter"); lf.addEventListener("input", () => { learnFilter = lf.value; const pos = lf.selectionStart; renderLearn(); const n = $("lfilter"); n.focus(); n.setSelectionRange(pos, pos); });
   P._nx = nx; P._cur = cur;
+}
+function nameSection() {
+  const ds = (NAMES.decoders || []).map((d, i) => [d, i, decoderItems(d).length]).filter(x => x[2]);
+  if (!ds.length) return "";
+  return "<h4>Name decoder</h4><p class='muted' style='margin-top:-2px'>Many names spell out where they are: Uttar Pradesh is the Northern Province, Hebei is North of the River. Learn the word parts once and they place dozens of states for you.</p>" +
+    "<div class='chips'>" + ds.map(([d, i, n]) => "<button class='chip nmchip' data-names='" + i + "'>" + esc(d.t) + " <em>" + n + "</em></button>").join("") + "</div>";
 }
 function spotSection() {
   const chip = (attrs, label, n) => n ? "<button class='chip' " + attrs + ">" + esc(label) + " <em>" + n + "</em></button>" : "";
@@ -1123,6 +1144,7 @@ function renderCourse(P, co) {
     "<h2 class='ctitle'>" + esc(co) + (C.hand ? "<span class='badge'>Guide</span>" : "") + "</h2><p class='intro'>" + esc(C.intro) + "</p>" +
     "<div class='tiles tiles2' style='margin-top:12px'>" + tile(done + "/" + C.groups.length, "Lessons") + tile(m + "/" + rs.length, "Mastered") + tile(t ? t.best + "%" : "–", "Test best") + "</div>" +
     (() => { const n = spotTourItems({ co }).length; return n ? "<button class='spotbtn' data-tour-co='" + esc(co) + "'><i></i>Landmark tour <em>" + n + " tips</em></button>" : ""; })() +
+    (() => { const n = nameRegions(co).length; return n ? "<button class='spotbtn nmbtn' data-names-co='" + esc(co) + "'><i></i>What the names mean <em>" + n + " " + (n === 1 ? "name" : "names") + "</em></button>" : ""; })() +
     "<h4>Lessons</h4>" + C.groups.map((g, gi) => {
       const r = lessonRec(co, g, "r"), c = lessonRec(co, g, "c"), up = nx && nx.gi === gi && nx.kind !== "test";
       return "<div class='lesson" + (up ? " nextup" : "") + "'><div class='lh'><span class='num" + (r ? " done" : "") + "'>" + (r ? "✓" : gi + 1) + "</span><span class='lt'>" + esc(g.name) + "<small>" + g.items.map(i => esc(short(i.n))).join(", ") + "</small></span></div>" +
@@ -1140,6 +1162,8 @@ $("pane-learn").addEventListener("click", e => {
   if (t.closest("#lStartNext")) { closeSheet(); startLesson(P._nx); return; }
   if (t.closest("#lTestCur")) { closeSheet(); startLesson({ co: P._cur, kind: "test" }); return; }
   if (t.closest("#lMix")) { closeSheet(); startLesson({ kind: "mix" }); return; }
+  const nt = t.closest("[data-names],[data-names-co]");
+  if (nt) { closeSheet(); startLesson(nt.dataset.namesCo ? { kind: "names", co: nt.dataset.namesCo } : { kind: "names", di: +nt.dataset.names }); return; }
   const tr = t.closest("[data-tour-co],[data-tour-cont],[data-tour-cities]");
   if (tr) { closeSheet(); startLesson(tr.dataset.tourCo ? { kind: "spot", co: tr.dataset.tourCo } : tr.dataset.tourCont ? { kind: "spot", cont: tr.dataset.tourCont } : { kind: "spot", cities: true }); return; }
   const l = t.closest("[data-les]"); if (l) { closeSheet(); startLesson({ co: learnCo, gi: +l.dataset.les, kind: l.dataset.k }); return; }
@@ -1170,6 +1194,10 @@ function startLesson(spec) {
   } else if (spec.kind === "spot") {
     if (spec.co) C = course(spec.co);
     items = spotTourItems(spec); title = "Landmark tour"; sub = spec.co || (spec.cont ? "Countries · " + spec.cont : "Cities"); steps = ["meet"];
+  } else if (spec.kind === "names") {
+    const d = spec.co ? null : (NAMES.decoders || [])[spec.di]; if (!spec.co && !d) return;
+    if (spec.co) C = course(spec.co);
+    items = spec.co ? nameRegions(spec.co) : decoderItems(d); title = "Name decoder"; sub = spec.co || d.lang; steps = ["meet"];
   } else if (spec.kind === "miss") {
     C = course(spec.co); items = spec.items; title = "Your misses"; sub = spec.co; steps = ["meet", "find", "recall"];
   } else {
@@ -1181,7 +1209,7 @@ function startLesson(spec) {
   }
   if (!items.length) return toast("Nothing to learn here yet");
   if (spec.co) { S.learn.cur = spec.co; save(); }
-  L = { spec, C, g, items, review, title, sub, steps, si: -1, screens, isCity: items[0].kind === "city", isCountry: items[0].kind === "country", tour: spec.kind === "spot", co: spec.co || null, t0: Date.now(), first: new Map(), misses: [] };
+  L = { spec, C, g, items, review, title, sub, steps, si: -1, screens, isCity: items[0].kind === "city", isCountry: items[0].kind === "country", tour: spec.kind === "spot" || spec.kind === "names", names: spec.kind === "names", co: spec.co || null, t0: Date.now(), first: new Map(), misses: [] };
   $("bar").classList.add("lrn"); $("card").classList.add("lrn"); $("cardX").hidden = false;
   lNextStep();
 }
@@ -1293,7 +1321,7 @@ function lBar({ msg, go, back = false, skip = null }) {
 }
 function infoHtml(it, opts = {}) {
   const inf = infoOf(it);
-  return "<span class='hook'>" + esc(inf.hook) + "</span>" + spotHtml(it) + (opts.noFacts ? "" : "<span class='facts'>" + [inf.rel].concat(inf.facts).filter(Boolean).map(esc).join(" · ") + "</span>");
+  return "<span class='hook'>" + esc(inf.hook) + "</span>" + spotHtml(it) + nameHtml(it) + (opts.noFacts ? "" : "<span class='facts'>" + [inf.rel].concat(inf.facts).filter(Boolean).map(esc).join(" · ") + "</span>");
 }
 /* --- Meet: preview the whole group, then each place with its hook --- */
 function lMeet() {
@@ -1363,6 +1391,13 @@ function lTour(sc, n) {
   if (sc.overview) {
     spotHide(); lShapes([]); lSetMarks([]); applyLayers();
     lCard(L.title, L.sub);
+    if (L.names) {
+      const d = L.co ? null : (NAMES.decoders || [])[L.spec.di];
+      lCard(d ? d.t : "What the names mean", "Overview");
+      lBar({ msg: d ? "<strong>" + L.items.length + " places, " + esc(d.lang) + "</strong><span class='hook gloss'>" + d.parts.map(([w, m]) => "<b>" + esc(w) + "</b> = " + esc(m)).join("<i>·</i>") + "</span><span class='facts'>Learn these word parts, then watch how each name gives its position away.</span>"
+        : "<strong>" + L.items.length + " names in " + esc(L.co) + " that mean something.</strong><span class='hook'>Read each name as a sentence (North of the River, Land of Five Rivers) and it points you to the right spot.</span><span class='facts'>The meaning also shows after every guess on these places.</span>", go: "Start" });
+      G.fitLL(lFitBounds(), 1000, 6); return;
+    }
     lBar({ msg: "<strong>" + L.items.length + " places you can find by a landmark.</strong><span class='hook'>For each one, look for the teal markers: the river, lake, coast or straight line that tells you where it starts.</span><span class='facts'>These tips also show up whenever you miss one of these places.</span>", go: "Start tour" });
     G.fitLL(lFitBounds(), 1000, 6); return;
   }
@@ -1373,16 +1408,16 @@ function lTour(sc, n) {
     if (st) { shapes.push([st, "#ffffff", 0.08, "#c9b8ff", 2.4, 0.9]); }
     marks.push({ dot: true, ll: [it.lon, it.lat], text: nm, cls: "cur" });
   } else {
-    shapes.push([it, "#4de0d0", 0.2, "#ffffff", 3]);
+    shapes.push([it, L.names ? "#ffc23d" : "#4de0d0", 0.2, "#ffffff", 3]);
     marks.push({ ll: labelPt(it), text: short(nm), cls: "lg chip" });
   }
   lShapes(shapes); lSetMarks(marks); applyLayers();
-  lCard(nm, "Tip " + L.mi + " of " + (n - 1));
+  lCard(nm, (L.names ? "Name " : "Tip ") + L.mi + " of " + (n - 1));
   const s = spotOf(it), sub = it.kind === "city" ? (it.a1 && it.a1 !== it.n ? it.a1 + ", " : "") + it.co : it.kind === "region" ? it.co : (COUNTRY.get(it.n) || {}).cont || "";
   const shape = it.kind === "region" && L.C && L.C.hooks.get(it.id);
   $("qsub").textContent = sub;
-  lBar({ msg: "<span class='hook'>" + esc(s ? s[0] : "") + "</span>" + (shape ? "<span class='facts'><b>Shape:</b> " + esc(shape) + "</span>" : ""), go: L.mi < n - 1 ? "Next" : "Finish", back: L.mi > 1 });
-  const pts = answerPts(it).concat(spotShow(it));
+  lBar({ msg: "<span class='hook'>" + esc(L.names ? nameOf(it) || "" : s ? s[0] : "") + "</span>" + (shape ? "<span class='facts'><b>Shape:</b> " + esc(shape) + "</span>" : ""), go: L.mi < n - 1 ? "Next" : "Finish", back: L.mi > 1 });
+  const pts = answerPts(it).concat(L.names ? spotShow(it, nameTip(it)) : spotShow(it));
   const lb = new maplibregl.LngLatBounds(pts[0], pts[0]); pts.forEach(p => lb.extend(p));
   G.fitLL(lb, 1100, it.kind === "city" ? 10 : it.kind === "region" ? 7.5 : 6.5);
 }
@@ -1491,7 +1526,7 @@ function lAnswer(ok, tapped, guessPt) {
   else if (L.isCity) head = (tapped ? "That's near <strong>" + esc(tapped.n.replace(/\s+/g, " ")) + "</strong>. " : "") + "<strong>" + esc(it.n.replace(/\s+/g, " ")) + "</strong> is " + (guessPt ? fmtKm(gdist(guessPt, [it.lon, it.lat])) + " away" : "here") + ".";
   else head = tapped ? "That's <strong>" + esc(tapped.n) + "</strong>. " + esc(short(it.n)) + " is the highlighted one, " + dir8(labelPt(tapped), labelPt(it)) + " of it." : "That's outside " + esc(L.co || "the area") + ". <strong>" + esc(it.n) + "</strong> is highlighted.";
   const sp = spotShow(it);
-  setBar({ msg: head + (sp.length ? spotHtml(it, "tipq spotq") : "<span class='tipq'><b>Remember:</b> " + esc(inf.hook) + (L.isCity ? " " + esc(inf.rel) : !tapped && inf.rel ? " " + esc(inf.rel) : "") + "</span>"), go: "Got it" });
+  setBar({ msg: head + (sp.length ? spotHtml(it, "tipq spotq") : "<span class='tipq'><b>Remember:</b> " + esc(inf.hook) + (L.isCity ? " " + esc(inf.rel) : !tapped && inf.rel ? " " + esc(inf.rel) : "") + "</span>") + nameHtml(it), go: "Got it" });
   G.ensure(answerPts(it).concat(guessPt && L.isCity ? [guessPt] : [], sp));
 }
 let L_lastCo = null;
@@ -1512,11 +1547,12 @@ function lFinish() {
   const right = assessed.filter(([, ok]) => ok).length, acc = assessed.length ? Math.round(100 * right / assessed.length) : 100;
   const secs = Math.round((Date.now() - L.t0) / 1000), misses = L.misses.filter((x, i, a) => a.indexOf(x) === i);
   let title, body = "", next = null;
-  if (sp.kind === "spot") {
+  if (sp.kind === "spot" || sp.kind === "names") {
     const spec = L.spec, co = L.co, n = L.items.length; L_lastCo = co;
     lClear(); L = null; $("card").hidden = true;
     setBar({ msg: "<strong>Tour done.</strong> Pick what's next.", go: "Next" });
-    modal("<h2>Landmark tour done</h2><p>" + n + " landmark tricks. You'll see them again, with the markers, whenever you miss one of these places.</p>" +
+    modal((sp.kind === "names" ? "<h2>Name tour done</h2><p>" + n + " names decoded. The meaning shows again after every guess on these places, and in their lessons.</p>" :
+      "<h2>Landmark tour done</h2><p>" + n + " landmark tricks. You'll see them again, with the markers, whenever you miss one of these places.</p>") +
       "<div class='btnrow'><button class='ghost' id='lmAgain'>Again</button><button class='go' id='lmDone'>Done</button></div>");
     $("lmAgain").onclick = () => { closeModal(); startLesson(spec); };
     $("lmDone").onclick = () => { closeModal(); lExitTo(co); };
@@ -1571,7 +1607,7 @@ $("msg").addEventListener("click", e => {
 });
 
 /* ================= boot ================= */
-if (/[?&]debug\b/.test(location.search)) window.__wf = { map, BYID, labelPt, startLesson, course, lAsk, nextQuestion, get Q() { return Q; }, set Q(v) { Q = v; }, get L() { return L; }, get S() { return S; } };
+if (/[?&]debug\b/.test(location.search)) window.__wf = { map, BYID, labelPt, startLesson, openSheet, course, lAsk, nextQuestion, get Q() { return Q; }, set Q(v) { Q = v; }, get L() { return L; }, get S() { return S; } };
 if ("serviceWorker" in navigator && location.protocol === "https:") addEventListener("load", () => navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {}));
 /* Live updates: GitHub Pages lets browsers (and the iPhone app's web view) cache files for 10 minutes, so ask
    the server directly whether index.html or app.js changed. Opening the app on a stale copy reloads at once,
@@ -1579,7 +1615,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") addEventList
 if (location.protocol === "https:") (() => {
   // The script URLs exactly as index.html loads them (with any ?v=), so the cache checks below match them.
   const src = n => { const el = document.querySelector('script[src*="' + n + '"]'); return el ? el.getAttribute("src") : n; };
-  const files = ["./", src("app.js"), src("learn-data.js"), src("spot-data.js")], seen = {};
+  const files = ["./", src("app.js"), src("learn-data.js"), src("spot-data.js"), src("names-data.js")], seen = {};
   const tagOf = r => r.ok && (r.headers.get("etag") || r.headers.get("last-modified"));
   let stale = false;
   const check = async () => {

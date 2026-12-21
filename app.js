@@ -292,13 +292,13 @@ let mode = "endless", Q = null, session = { n: 0, sum: 0, streak: 0 }, autoT = 0
 const MODE_NAME = { endless: "Endless", weak: "Weak spots", daily: "Daily 5", study: "Study map", learn: "Learn" };
 const KIND_WORD = { city: "City", region: "State / province", country: "Country" };
 // The camera must never hint at the answer while a question is open: each new
-// question pulls back to the whole globe, keeping whatever longitude you were
-// already looking at (never the answer's), so you have to find the place yourself.
-const WORLD_ZOOM = () => isPhone() ? 0.9 : 1.6;
+// question returns to the same fixed whole-globe view. It never depends on the
+// answer, or on the last answer (which is often in the same country).
+const HOME = [15, 20], WORLD_ZOOM = () => isPhone() ? 0.9 : 1.6;
 function neutralView(ms) {
   const z = WORLD_ZOOM(), c = map.getCenter();
-  if (map.getZoom() <= z + 0.05 && Math.abs(c.lat - 20) < 1) return;
-  map.flyTo({ center: [c.lng, 20], zoom: z, bearing: 0, pitch: 0, duration: dur(ms), essential: true });
+  if (Math.abs(map.getZoom() - z) < 0.05 && Math.abs(c.lat - HOME[1]) < 0.5 && Math.abs(((c.lng - HOME[0] + 540) % 360) - 180) < 0.5) return;
+  map.flyTo({ center: HOME, zoom: z, bearing: 0, pitch: 0, duration: dur(ms), essential: true });
 }
 // After a guess, bring the answer (and your pin) into a useful close view. If you
 // were already zoomed in with both on screen, leave the camera alone.

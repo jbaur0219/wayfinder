@@ -6,6 +6,7 @@ Live: https://jbaur0219.github.io/wayfinder/
 
 ## Modes
 - **Endless**: tap the globe to place each named place and get a 0-100 score. Only places you have not been asked yet.
+- **Match**: five rounds from famous to obscure, scored like MapTap out of 1,000 (100 within 22 km, then 100 × e^(-3.5 × km / 16,250); at least 25 in the right country and 10 on the right continent; rounds count 1, 1, 2, 3, 3). Asks cities, small towns, landmarks and a few nature places, and picks a continent and country first so big countries don't crowd out the rest. Each guess also gets our own stricter score, and that one decides what goes to Review. No hints.
 - **Review**: places that are due, the ones you are closest to forgetting first, then weak spots.
 - **Daily 5**: the same five places for everyone each day, scored out of 500, with a shareable result.
 - **Study map**: satellite imagery with names, city dots and your progress colored in. Search anything and fly to it.
@@ -32,6 +33,9 @@ Review timing is adaptive: each place has its own FSRS-7 memory model ([ts-fsrs]
 ## Nature
 299 seas, straits, rivers, lakes, deserts, mountains, islands, capes and plains, as a fourth quiz type ("Nature" under Quiz me on, with a filter by kind) and 29 Meet, Find, Recall lessons in Learn. Taps on a river are scored by distance to the river itself, and taps on areas by distance to the edge. `data/nature.json` is built by `tools/build_nature.js` from Natural Earth 10m; names, lessons and memory lines are in `tools/src/nature.js`.
 
+## Small towns and landmarks
+`data/places.json` holds about 3,400 smaller towns (cities of tier 5: asked last in Endless, left out of lessons) and 423 landmarks and historic sites (the "Landmarks" quiz type). `tools/build_places.js` picks the towns from GeoNames by how many languages have a name for them, population and how far they are from the next city, and checks every landmark in `tools/src/sites.js` against the map.
+
 ## 3D mountains
 The mountain button (T) tilts the map and raises the terrain. It only exists when nothing is left to guess: after a guess, in Meet and on the Study map. Opening a question flattens the globe first, and no elevation loads while guessing, so relief can't hint and guess taps are plain flat-map taps. Elevation tiles: [Mapterhorn](https://mapterhorn.com/attribution) (open data, credit required, no key), zoom 0 to 12, drawn 1.6 times taller than real. If they can't load, the map just tilts.
 
@@ -41,7 +45,7 @@ Esri's names layer is a picture that still has the old provinces and their borde
 ## Controls
 Menu (top left): modes, what to quiz (cities, states, countries, city depth, continents or individual countries), progress and settings.
 Layers (top right): satellite or plain map, country borders and state lines (off / after guess / always; Learn and the Study map show them), place names (after guess / always / off), study map dots and progress coloring.
-Keyboard: Enter guess/next · H hint · S show answer · R recenter · L layers · T 3D mountains · M menu · 1-4 modes · / search.
+Keyboard: Enter guess/next · H hint · S show answer · R recenter · L layers · T 3D mountains · M menu · 1-5 modes · / search.
 
 ## Design
 The Earth is the only colorful thing on screen; the interface is neutral graphite glass with white type (Mona Sans). Coral is only the pin and the brand. Green, yellow and red only mean a score, teal is a landmark, gold is a name clue, blue is a selection. The question sits on the sky with no box around it. Menus open one level deep: a short list first, details on a page behind it.
@@ -54,7 +58,7 @@ The Earth is the only colorful thing on screen; the interface is neutral graphit
 - `tools/src/borders.json`: countries and states in one shared 1:10m topology, built by `tools/build_borders.js` from Natural Earth 10m files and the curated names in `tools/src/orig/` (run with `PCT=16`).
 - `tools/src/new_regions.json`: current provinces for the countries that changed after Natural Earth was drawn: Vietnam (34 provinces, 2025), Morocco (12 regions, 2015), DR Congo (26 provinces, 2015), Norway (15 counties, 2024), Kazakhstan (Abai, Jetisu and Ulytau, 2022), Ethiopia (Southern Nations split in four, 2020-2023), Indonesia (38 provinces: North Kalimantan, 2012, and four new ones in Papua, 2022) and the Philippines (18 regions: Negros Island Region, 2024, and Sulu moved from Bangsamoro to Zamboanga Peninsula, 2025). `tools/fetch_new_regions.py` gets them from Overture Maps and `tools/redraw_regions.js` cuts them into `borders.json`. The same script joins Pakistan's former Tribal Areas to Khyber Pakhtunkhwa (2018). Ivory Coast has no drawn regions, so its 14 districts are only names on its cities (`city_fixes.js`).
 
-Imagery and labels: Esri World Imagery, World Dark Gray Base and World Boundaries and Places. Borders and places: Natural Earth (public domain). Provinces of Vietnam, Morocco, DR Congo, Norway, Kazakhstan, Ethiopia, Indonesia and the Philippines: © OpenStreetMap contributors, Overture Maps Foundation, under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/), so the borders in `data/geo.json`, `tools/src/borders.json` and `tools/src/new_regions.json` are shared under the ODbL too. Terrain: Mapterhorn. Globe: MapLibre GL JS.
+Imagery and labels: Esri World Imagery, World Dark Gray Base and World Boundaries and Places. Borders and places: Natural Earth (public domain). Provinces of Vietnam, Morocco, DR Congo, Norway, Kazakhstan, Ethiopia, Indonesia and the Philippines: © OpenStreetMap contributors, Overture Maps Foundation, under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/), so the borders in `data/geo.json`, `tools/src/borders.json` and `tools/src/new_regions.json` are shared under the ODbL too. Small towns: [GeoNames](https://www.geonames.org) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Terrain: Mapterhorn. Globe: MapLibre GL JS.
 
 ## iPhone app (TestFlight)
 The `ios/` folder is a Capacitor shell that opens the live site (`server.url` in `capacitor.config.json`), so every merge to `main` reaches the app as soon as GitHub Pages deploys, with no new TestFlight build. Opening the app on an out-of-date copy reloads it at once, and coming back to it picks up new versions too. With no connection it shows a friendly offline screen (`tools/app/offline.html`) that reconnects on its own. Progress in the app is separate from Safari's.

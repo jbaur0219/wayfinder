@@ -1,0 +1,72 @@
+// Builds data/places.json: smaller towns (as cities of tier 5) and the landmarks in tools/src/sites.js, both used by Match.
+// Towns come from GeoNames (CC BY 4.0) as packed in the Python package geonamescache, data/cities1000.json.
+// Usage: NODE_PATH=<dir with d3-geo, topojson-client> node tools/build_places.js <cities1000.json>
+const fs = require("fs"), path = require("path"), d3 = require("d3-geo"), topo = require("topojson-client");
+const D = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "geo.json"), "utf8")), SITES = require("./src/sites.js");
+const G = Object.values(JSON.parse(fs.readFileSync(process.argv[2], "utf8")));
+const norm = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const slug = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, ""); // same ids as app.js
+const km = (a, b) => d3.geoDistance(a, b) * 6371, r3 = x => Math.round(x * 1000) / 1000;
+const feats = k => topo.feature(D.borders, D.borders.objects[k]).features.map(f => ({ f, b: d3.geoBounds(f), n: f.properties.n, co: f.properties.co }));
+const COS = feats("countries"), REGS = feats("regions");
+const inBox = ([[w, s], [e, n]], [x, y]) => y >= s && y <= n && (w <= e ? x >= w && x <= e : x >= w || x <= e);
+const within = (list, ll) => list.find(o => inBox(o.b, ll) && d3.geoContains(o.f, ll));
+const shore = (list, ll, max) => { // coastal places can sit just off a simplified shore
+  let best = null, bd = max;
+  for (const o of list) { const walk = a => typeof a[0] === "number" ? Math.abs(a[1] - ll[1]) < 1 && (d => { if (d < bd) { bd = d; best = o; } })(km(a, ll)) : a.forEach(walk); if (o.f.geometry) walk(o.f.geometry.coordinates); }
+  return best;
+};
+const find = (list, ll, max) => within(list, ll) || shore(list, ll, max);
+
+// Near lookups on a one-degree grid.
+const grid = new Map(), cell = (x, y) => Math.floor(x) + "," + Math.floor(y);
+const put = ll => { const k = cell(ll[0], ll[1]); grid.has(k) ? grid.get(k).push(ll) : grid.set(k, [ll]); };
+const nearest = ll => { let m = 400; const w = Math.min(8, Math.ceil(1 / Math.max(0.12, Math.cos(ll[1] * Math.PI / 180)))); for (let i = -w; i <= w; i++) for (let j = -1; j <= 1; j++) for (const o of grid.get(cell(ll[0] + i, ll[1] + j)) || []) m = Math.min(m, km(o, ll)); return m; };
+D.cities.forEach(c => put([c[4], c[3]]));
+
+// How well known a town is: the number of names it has in other languages says more than its population.
+// Being the main town for a long way around counts too: that is what separates Bangor or Gander from a suburb.
+const byCC = new Map();
+for (const c of G) {
+  c.ll = [c.longitude, c.latitude]; c.alt = c.alternatenames.filter(Boolean).length; c.far = nearest(c.ll);
+  if (c.far < 18 || (c.alt < 8 && c.population < 150000 && c.far < 390)) continue; // suburbs and places nobody would ask
+  if (/[0-9]|raion|district|township|municipality|county|subdistrict/i.test(c.name)) continue;
+  c.fame = Math.min(c.alt, 45) / 10 + 1.25 * Math.log10(Math.max(300, c.population)) + 2.2 * Math.log10(Math.min(c.far, 300));
+  byCC.has(c.countrycode) ? byCC.get(c.countrycode).push(c) : byCC.set(c.countrycode, [c]);
+}
+// GeoNames spells these countries with scholarly dots and dashes (Aţ Ţafīlah); plain letters read better.
+const LATIN = new Set("AE AF BH DJ DZ EG ER ET IN IQ IR JO KW LB LK LY MA MR NP OM PK PS QA SA SD SO SY TN YE AZ GE AM KG TJ TM UZ KZ MN BT BD MV CN KP KR JP RU BY UA".split(" "));
+// GeoNames country code to our country name: whatever most of its best-known towns fall in. A town just over a simplified border keeps its real country.
+const SPLIT = new Set(["Somaliland", "N. Cyprus"]); // drawn as their own countries on our map
+const CO_OF = new Map();
+for (const [cc, list] of byCC) { const m = {}; for (const c of [...list].sort((a, b) => b.fame - a.fame).slice(0, 40)) { const o = within(COS, c.ll); if (o) m[o.n] = (m[o.n] || 0) + 1; } const top = Object.entries(m).sort((a, b) => b[1] - a[1])[0]; if (top) CO_OF.set(cc, COS.find(o => o.n === top[0])); }
+const sameAsSite = (name, ll) => SITES.some(s => km([s[5], s[4]], ll) < 15 && (norm(s[0]).includes(norm(name)) || norm(name).includes(norm(s[0]))));
+const have = new Set(D.cities.map(c => slug(c[1]) + "|" + slug(c[0]))), towns = [];
+for (const [cc, list] of byCC) {
+  if (cc === "BQ" || cc === "EH") continue; // places our map files under a faraway or disputed country
+  // MapTap asks about a US place on more than half of all days.
+  const quota = Math.round(3 + (cc === "US" ? 3 : 1.7) * Math.sqrt(list.length)), got = []; let n = 0;
+  list.sort((a, b) => b.fame - a.fame);
+  for (const c of list) {
+    if (n >= quota) break;
+    if (got.some(o => km(o.ll, c.ll) < 30)) continue;
+    const at = find(COS, c.ll, 30), co = SPLIT.has(at && at.n) ? at : CO_OF.get(cc) || at;
+    if (!at || !co || sameAsSite(c.name, c.ll) || (cc === "UA" && at.n !== "Ukraine")) continue;
+    const regs = REGS.filter(o => o.co === co.n), a1 = regs.length ? find(regs, c.ll, 25) : null;
+    let name = (LATIN.has(cc) ? c.name.normalize("NFD").replace(/[\u0300-\u036f‘’ʻʼ`]/g, "") : c.name).normalize("NFC").replace(/\s+/g, " ").trim();
+    if (have.has(slug(co.n) + "|" + slug(name))) { if (!a1 || a1.n === name) continue; name += " (" + a1.n + ")"; if (have.has(slug(co.n) + "|" + slug(name))) continue; }
+    have.add(slug(co.n) + "|" + slug(name)); got.push(c); n++;
+    towns.push([name, co.n, a1 ? a1.n : "", r3(c.latitude), r3(c.longitude), c.population, 5, 0]);
+  }
+}
+// Right place, but the simplified map has no shape there, or draws it as part of a neighbor or of France.
+const OK = new Set(["Rock of Gibraltar", "Iwo Jima", "Banda Islands", "Victoria Falls", "Dry Tortugas", "Great Blue Hole", "Mount Pelée", "Guiana Space Centre", "Devil's Island", "Iguazu Falls", "Fernando de Noronha", "Bikini Atoll", "Battle of Tarawa", "Pitcairn"]);
+let bad = 0;
+const sites = SITES.map(([n, co, t, tier, lat, lon, hook]) => {
+  const at = find(COS, [lon, lat], 60);
+  if ((!at || at.n !== co) && !OK.has(n)) { bad++; console.error("site not in its country:", n, "|", co, "| map says", at && at.n); }
+  return [n, co, t, tier, lat, lon, hook];
+});
+if (bad) process.exitCode = 1;
+console.error(towns.length, "towns,", sites.length, "sites");
+fs.writeFileSync(path.join(__dirname, "..", "data", "places.json"), JSON.stringify({ towns, sites }));

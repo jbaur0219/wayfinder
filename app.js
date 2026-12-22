@@ -64,7 +64,7 @@ const NAT_GROUP_OF = { Sea: "water", Gulf: "water", Bay: "water", Strait: "strai
 /* ================= saved state (this browser) ================= */
 const LS = "wayfinder_sat_v1";
 const DEF = () => ({
-  v: 5, q: 0, items: {}, days: {}, daily: {}, best: 0, intro: false, mode: "endless",
+  v: 6, q: 0, items: {}, days: {}, daily: {}, best: 0, intro: false, mode: "endless",
   set: { kinds: ["city", "region"], countries: [], depth: "all", nat: [] },
   opt: { base: "sat", borders: "quiz", states: "quiz", labels: "auto", line: true, auto: false, colorStudy: true, dots: true, motion: true },
   learn: { les: {}, test: {}, conf: {}, cur: null }
@@ -80,13 +80,19 @@ const RENAMED = {
   "r-Morocco-Suss-Massa-Draa": "r-Morocco-Souss-Massa", "r-Morocco-Tadla-Azilal": "r-Morocco-Beni-Mellal-Khenifra", "r-Morocco-Guelmim-Es-Semara": "r-Morocco-Guelmim-Oued-Noun",
   "r-Morocco-Laayoune-Boujdour-Sakia-El-Hamra": "r-Morocco-Laayoune-Sakia-El-Hamra", "r-Morocco-Oued-Ed-Dahab": "r-Morocco-Dakhla-Oued-Ed-Dahab",
   "c-Kazakhstan-Nur-Sultan": "c-Kazakhstan-Astana", "c-Kazakhstan-Mangyshlak": "c-Kazakhstan-Aktau", "c-Kazakhstan-Oostanay": "c-Kazakhstan-Kostanay", "c-Vietnam-Lao-Chi": "c-Vietnam-Lao-Cai",
-  "c-Vietnam-Truc-Giang": "c-Vietnam-Ben-Tre", "c-Vietnam-Hong-Gai": "c-Vietnam-Ha-Long", "c-Ethiopia-Awasa": "c-Ethiopia-Hawassa", "c-Ethiopia-Nazret": "c-Ethiopia-Adama"
+  "c-Vietnam-Truc-Giang": "c-Vietnam-Ben-Tre", "c-Vietnam-Hong-Gai": "c-Vietnam-Ha-Long", "c-Ethiopia-Awasa": "c-Ethiopia-Hawassa", "c-Ethiopia-Nazret": "c-Ethiopia-Adama",
+  "r-Philippines-Autonomous-Region-in-Muslim-Mindanao": "r-Philippines-Bangsamoro", "r-Philippines-Cordillera-Administrative-Region-CAR": "r-Philippines-Cordillera-Administrative-Region",
+  "c-Indonesia-Bandjarmasin": "c-Indonesia-Banjarmasin", "c-Indonesia-Pakalongan": "c-Indonesia-Pekalongan", "c-Indonesia-Palangkaraya": "c-Indonesia-Palangka-Raya",
+  "c-Pakistan-Sialkote": "c-Pakistan-Sialkot", "c-Pakistan-Sheikhu-Pura": "c-Pakistan-Sheikhupura", "c-Pakistan-Saidu": "c-Pakistan-Mingora"
 };
 function renameKeys(o) { for (const a in RENAMED) if (o[a]) { if (!o[RENAMED[a]]) o[RENAMED[a]] = o[a]; delete o[a]; } }
-// These countries got new provinces (state v5), so their lessons are grouped differently: a finished lesson or map test there
-// was about the old map. Those marks are cleared once; what is known about each place that still exists is kept.
-const REDRAWN = /^(Vietnam|Morocco|DR Congo|Norway|Kazakhstan|Ethiopia)(\||$)/;
-const oldLessons = raw => (raw.v || 0) < 5 && raw.learn ? ["les", "test"].flatMap(k => Object.keys(raw.learn[k] || {}).filter(x => REDRAWN.test(x)).map(x => [k, x])) : [];
+// These countries got new provinces (the first six in state v5, the rest in v6), so their lessons are grouped differently: a finished
+// lesson or map test there was about the old map. Those marks are cleared once; what is known about each place that still exists is kept.
+const REDRAWN = /^(Vietnam|Morocco|DR Congo|Norway|Kazakhstan|Ethiopia|Indonesia|Pakistan|Philippines)(\||$)/, REDRAWN_V6 = /^(Indonesia|Pakistan|Philippines)(\||$)/;
+function oldLessons(raw) {
+  const v = raw.v || 0, re = v < 5 ? REDRAWN : v < 6 ? REDRAWN_V6 : null;
+  return re && raw.learn ? ["les", "test"].flatMap(k => Object.keys(raw.learn[k] || {}).filter(x => re.test(x)).map(x => [k, x])) : [];
+}
 let S = DEF();
 function loadState(raw) {
   const s = DEF();
@@ -1070,7 +1076,7 @@ function renderSettings() {
     "<h4>Your data</h4><p class='muted' style='margin-top:0'>Progress is saved in this browser. Export it to move to another device.</p>" +
     "<div class='btnrow'><button class='ghost' id='expBtn'>Export</button><button class='ghost' id='impBtn'>Import</button><button class='ghost danger' id='resetBtn'>" + (Date.now() - resetArm < 4000 ? "Tap to erase" : "Reset") + "</button></div><input type='file' id='impFile' accept='application/json,.json' hidden>" +
     "<h4>About</h4><p class='muted'>Every place has its own review schedule, set by how close and how quick your answers are and how long you remembered it. It comes back when you have about a 90% chance of still knowing it: easy places wait weeks or months, tricky ones return the next day, misses return within a few questions. A place is mastered once it can wait 3 weeks or more. Timing by FSRS.</p>" +
-    "<p class='muted'>Imagery and names © Esri, Maxar, Earthstar Geographics. Borders and places from Natural Earth, with provinces of six countries © <a href='https://www.openstreetmap.org/copyright' target='_blank' rel='noopener'>OpenStreetMap contributors</a>, <a href='https://overturemaps.org' target='_blank' rel='noopener'>Overture Maps Foundation</a>. 3D mountains from <a href='https://mapterhorn.com/attribution' target='_blank' rel='noopener'>Mapterhorn</a>. Globe by MapLibre.</p>" +
+    "<p class='muted'>Imagery and names © Esri, Maxar, Earthstar Geographics. Borders and places from Natural Earth, with provinces of eight countries © <a href='https://www.openstreetmap.org/copyright' target='_blank' rel='noopener'>OpenStreetMap contributors</a>, <a href='https://overturemaps.org' target='_blank' rel='noopener'>Overture Maps Foundation</a>. 3D mountains from <a href='https://mapterhorn.com/attribution' target='_blank' rel='noopener'>Mapterhorn</a>. Globe by MapLibre.</p>" +
     "<div class='btnrow'><button class='ghost' id='introBtn'>Show the welcome tips</button></div>";
 }
 $("pane-settings").addEventListener("click", e => {
@@ -1290,9 +1296,10 @@ function course(co) {
   }
   const n = regs.length, sizes = groups.map(g => g.items.length);
   // "17 regions and 3 cities": the redrawn countries have clean types, the others don't.
-  const other = REDRAWN.test(co) ? regs.filter(r => r.t !== tw) : [];
-  const has = other.length ? (n - other.length) + " " + pl(tw) + " and " + plural(other.length, other[0].t) : n + " " + pl(tw);
-  const intro = H ? H.intro : co + " has " + has + ". Instead of all " + n + " at once, you'll learn " + groups.length + " groups of " + Math.min(...sizes) + " to " + Math.max(...sizes) + " neighbors, starting " + (groups[0].items.some(i => ITEMS.some(c => c.kind === "city" && c.cap === 1 && c.co === co && c.a1 === i.n)) ? "around the capital" : "with the biggest") + ". Learn each " + tw + " by what it touches and where it sits: a place you can describe (\"west of X, on the coast\") is a place you can find.";
+  const other = {}; if (REDRAWN.test(co)) for (const r of regs) if (r.t !== tw) other[r.t] = (other[r.t] || 0) + 1;
+  const odd = Object.entries(other), has = listWords([plural(n - odd.reduce((a, [, k]) => a + k, 0), tw), ...odd.map(([t, k]) => plural(k, t))]);
+  const lo = Math.min(...sizes), hi = Math.max(...sizes), split = groups.length < 2 ? "Learn them as one group" : "Instead of all " + n + " at once, you'll learn " + groups.length + " groups of " + (lo === hi ? lo : lo + " to " + hi) + " neighbors";
+  const intro = H ? H.intro : co + " has " + has + ". " + split + ", starting " + (groups[0].items.some(i => ITEMS.some(c => c.kind === "city" && c.cap === 1 && c.co === co && c.a1 === i.n)) ? "around the capital" : "with the biggest") + ". Learn each " + tw + " by what it touches and where it sits: a place you can describe (\"west of X, on the coast\") is a place you can find.";
   const C = { co, hand: !!H, intro, tw, groups, hooks, order, n };
   COURSES.set(co, C); return C;
 }
@@ -1308,6 +1315,7 @@ function relHook(C, it) { // "Just north of X": relate to a neighbor learned ear
   const regs = regionsOf(it.co).sort((a, b) => areaOf(b) - areaOf(a)), r = regs.indexOf(it) + 1;
   return r === 1 ? "The biggest " + C.tw + " in " + it.co : r <= 3 ? "The " + ["", "", "2nd", "3rd"][r] + " biggest " + C.tw + " in " + it.co : "";
 }
+const seatWord = co => co === "Philippines" ? "regional center" : "capital"; // Philippine regions aren't governments, so they have no capital
 function regionInfo(it) {
   const C = course(it.co), c = COUNTRY.get(it.co);
   const rel = relHook(C, it), pos = cap1(where(labelPt(it), c ? c.main : it.box, it.co));
@@ -1316,7 +1324,7 @@ function regionInfo(it) {
   const same = (it.nb || []).filter(n => n.co === it.co).sort((a, b) => (C.order.get(a.id) || 0) - (C.order.get(b.id) || 0)).map(n => short(n.n));
   const abroad = [...new Set((it.nb || []).filter(n => n.co !== it.co).map(n => n.co))];
   const facts = [];
-  if (capC && norm(capC.n) !== norm(it.n)) facts.push((capC.cap === 1 ? "National capital: " : "Capital: ") + capC.n.replace(/\s+/g, " "));
+  if (capC && norm(capC.n) !== norm(it.n)) facts.push((capC.cap === 1 ? "National capital: " : cap1(seatWord(it.co)) + ": ") + capC.n.replace(/\s+/g, " "));
   if (big && big !== capC && norm(big.n) !== norm(it.n)) facts.push("Biggest city: " + big.n.replace(/\s+/g, " "));
   if (same.length) facts.push("Touches " + same.slice(0, 6).join(", ") + (same.length > 6 ? " +" + (same.length - 6) : ""));
   if (abroad.length) facts.push("Borders " + abroad.join(", "));
@@ -1328,7 +1336,7 @@ function cityInfo(it) {
   const bigger = ITEMS.filter(x => x.kind === "city" && x.co === it.co && x.pop > it.pop && x !== it && (x.tier <= 2 || x.cap)).sort((a, b) => gdist([a.lon, a.lat], [it.lon, it.lat]) - gdist([b.lon, b.lat], [it.lon, it.lat]))[0];
   const hook = st ? cap1(where([it.lon, it.lat], st.box, st.n)) : cap1(where([it.lon, it.lat], c ? c.main : [it.lon - 1, it.lat - 1, it.lon + 1, it.lat + 1], it.co));
   const rel = bigger ? Math.round(gdist([bigger.lon, bigger.lat], [it.lon, it.lat]) / 10) * 10 + " km " + dir8([bigger.lon, bigger.lat], [it.lon, it.lat]) + " of " + bigger.n.replace(/\s+/g, " ") : "The biggest city in " + it.co;
-  const facts = [it.cap === 1 ? "Capital of " + it.co : it.cap === 2 && it.a1 ? "Capital of " + it.a1 : "", it.pop ? fmtPop(it.pop) + " people" : ""].filter(Boolean);
+  const facts = [it.cap === 1 ? "Capital of " + it.co : it.cap === 2 && it.a1 ? cap1(seatWord(it.co)) + " of " + it.a1 : "", it.pop ? fmtPop(it.pop) + " people" : ""].filter(Boolean);
   return { hook: hook + ".", rel: rel + ".", facts };
 }
 const infoOf = it => it.kind === "nature" ? { hook: it.hook, rel: "", facts: [it.t] } : it.kind === "city" ? cityInfo(it) : regionInfo(it);
@@ -2026,7 +2034,7 @@ setTimeout(bootDone, 12000);
 // Phone controls and toasts float just above the dock, however tall its message makes it.
 if (window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty("--dock", $("bar").offsetHeight + "px")).observe($("bar"));
 const natP = fetch("data/nature.json?v=1").then(r => r.ok ? r.json() : null).catch(() => null); // the app works without it
-const dataP = fetch("data/geo.json?v=6").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+const dataP = fetch("data/geo.json?v=7").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
 Promise.all([dataP, mapReady, natP]).then(([D, , N]) => {
   const { cityFeats } = buildData(D);
   if (N) buildNature(N);

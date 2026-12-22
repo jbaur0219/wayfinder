@@ -4,14 +4,25 @@
 // Countries that already have the new regions are skipped (to redo one, start from a fresh borders.json). Run it after tools/build_borders.js, then run tools/build_data.js.
 // Usage: NODE_PATH=<dir with mapshaper, d3-geo, topojson-client> node tools/redraw_regions.js
 const fs = require("fs"), path = require("path"), os = require("os");
-const mapshaper = require("mapshaper");
+const mapshaper = require("mapshaper"), { mergeArcs, feature } = require("topojson-client"), { geoArea } = require("d3-geo");
 const file = path.join(__dirname, "src", "borders.json"), fresh = path.join(__dirname, "src", "new_regions.json");
 const KEEP = new Set(["Norway|Svalbard", "Norway|Bouvet Island"]); // not counties, so not in the new list, but still on the map (Jan Mayen isn't in any county either)
+// Regions that became part of a neighbor whole, so our own two outlines only need to be joined.
+const JOINED = { "Pakistan|Federally Administered Tribal Areas": "Pakistan|Khyber Pakhtunkhwa" }; // since May 2018
 const id = p => p.co + "|" + p.n;
 const old = JSON.parse(fs.readFileSync(file, "utf8")), now = JSON.parse(fs.readFileSync(fresh, "utf8")).features;
+let joined = 0;
+for (const from in JOINED) {
+  const list = old.objects.regions.geometries, a = list.findIndex(g => id(g.properties) === from), b = list.find(g => id(g.properties) === JOINED[from]);
+  if (a < 0) continue;
+  Object.assign(b, mergeArcs(old, [list[a], b])); list.splice(a, 1); joined++;
+}
 const names = (list, co) => list.filter(p => p.co === co && !KEEP.has(id(p))).map(p => p.n).sort().join("|");
 const redrawn = [...new Set(now.map(f => f.properties.co))].filter(co => names(now.map(f => f.properties), co) !== names(old.objects.regions.geometries.map(g => g.properties), co));
-if (!redrawn.length) { console.error("every country already has its new regions"); process.exit(0); }
+if (!redrawn.length) {
+  if (joined) fs.writeFileSync(file, JSON.stringify(old));
+  console.error("every country already has its new regions" + (joined ? "; " + joined + " joined to a neighbor" : "")); process.exit(0);
+}
 
 const topo = JSON.parse(JSON.stringify(old)), regs = topo.objects.regions.geometries;
 const isOld = g => redrawn.includes(g.properties.co) && !KEEP.has(id(g.properties));
@@ -20,6 +31,19 @@ redrawn.forEach((co, i) => { topo.objects["base" + i] = { type: "GeometryCollect
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "redraw-"));
 fs.writeFileSync(path.join(tmp, "borders.json"), JSON.stringify(topo));
 redrawn.forEach((co, i) => fs.writeFileSync(path.join(tmp, "new" + i + ".json"), JSON.stringify({ type: "FeatureCollection", features: now.filter(f => f.properties.co === co) })));
+// The two sources draw coasts a little apart, so a province across a strait can end up with a crumb of the far shore, which would
+// make the two "touch" in lessons. Parts under 3 km2 that lie against another region go to that region.
+function giveCrumbs(t, regs) {
+  const parts = g => g.type === "Polygon" ? [g.arcs] : g.arcs, km2 = p => geoArea(feature(t, { type: "Polygon", arcs: p })) * 6371 ** 2;
+  const lines = arcs => new Set(arcs.flat(Infinity).map(a => a < 0 ? ~a : a));
+  for (const g of regs) for (const p of parts(g)) {
+    if (parts(g).length < 2 || km2(p) >= 3) continue;
+    const edge = lines(p), to = regs.find(o => o !== g && o.properties.co === g.properties.co && [...lines(o.arcs)].some(a => edge.has(a)));
+    if (!to) continue;
+    Object.assign(g, { type: "MultiPolygon", arcs: parts(g).filter(x => x !== p) });
+    Object.assign(to, mergeArcs(t, [{ type: "Polygon", arcs: p }, to]));
+  }
+}
 const news = redrawn.map((_, i) => "new" + i);
 const OUT = "format=topojson quantization=200000";
 // First melt each country's old regions into one outline, so none of their inner lines are left to cross the new ones.
@@ -40,6 +64,7 @@ mapshaper.runCommands(melt).then(() => mapshaper.runCommands(cut)).then(() => {
     const back = a => Array.isArray(a) ? a.map(back) : a < 0 ? ~back(~a) : t.arcs.push(old.arcs[a]) - 1;
     Object.assign(lost, { type: g.type, arcs: back(g.arcs) });
   }
+  giveCrumbs(t, t.objects.regions.geometries.filter(g => redrawn.includes(g.properties.co)));
   // Same order as before, with each redrawn country's regions where its old ones began.
   const at = new Map(); regs.forEach((g, i) => { const k = isOld(g) ? g.properties.co : id(g.properties); if (!at.has(k)) at.set(k, i); });
   const isNew = new Set(now.filter(f => redrawn.includes(f.properties.co)).map(f => id(f.properties)));

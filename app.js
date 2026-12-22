@@ -27,9 +27,10 @@ const recall = (r, now) => FSRS.forgettingCurve(memory(r), daysSince(r.lt, now))
 function dayStart(t, plus) { const d = new Date(t - 4 * 36e5); d.setHours(4, 0, 0, 0); d.setDate(d.getDate() + plus); return d.getTime(); }
 // Spread places learned together over nearby days. Fixed per place, so the date shown never wobbles.
 function spread(id) { let h = 0; for (let i = 0; i < id.length; i++) h = Math.imul(h, 31) + id.charCodeAt(i) | 0; return 0.93 + (h >>> 0) % 1000 / 1000 * 0.14; }
+const isPt = it => it.kind === "city" || it.kind === "site"; // one point on the map, scored by distance
 function gradeFor(it, score, ms = Infinity) {
   if (score < 70) return AGAIN;
-  if (it.kind !== "city") return ms < 6000 ? EASY : GOOD; // in or out of the shape: only speed shows how well you know it
+  if (!isPt(it)) return ms < 6000 ? EASY : GOOD; // in or out of the shape: only speed shows how well you know it
   return score >= 95 ? EASY : score >= 80 ? GOOD : HARD;
 }
 function schedule(r, id, grade, now) {
@@ -64,7 +65,7 @@ const NAT_GROUP_OF = { Sea: "water", Gulf: "water", Bay: "water", Strait: "strai
 /* ================= saved state (this browser) ================= */
 const LS = "wayfinder_sat_v1";
 const DEF = () => ({
-  v: 6, q: 0, items: {}, days: {}, daily: {}, best: 0, intro: false, mode: "endless",
+  v: 6, q: 0, items: {}, days: {}, daily: {}, match: { cur: null, hist: [] }, best: 0, intro: false, mode: "endless",
   set: { kinds: ["city", "region"], countries: [], depth: "all", nat: [] },
   opt: { base: "sat", borders: "quiz", states: "quiz", labels: "auto", line: true, auto: false, colorStudy: true, dots: true, motion: true },
   learn: { les: {}, test: {}, conf: {}, cur: null }
@@ -101,11 +102,12 @@ function loadState(raw) {
   if (raw.days) s.days = raw.days;
   if (raw.q) s.q = raw.q;
   if (raw.daily) s.daily = raw.daily;
+  if (raw.match && Array.isArray(raw.match.hist)) s.match = { cur: raw.match.cur || null, hist: raw.match.hist };
   if (raw.best) s.best = raw.best;
   if (raw.intro) s.intro = true;
   if (raw.mode) s.mode = raw.mode;
   if (raw.set) {
-    if (Array.isArray(raw.set.kinds)) s.set.kinds = raw.set.kinds.filter(k => ["city", "region", "country", "nature"].includes(k));
+    if (Array.isArray(raw.set.kinds)) s.set.kinds = raw.set.kinds.filter(k => ["city", "region", "country", "site", "nature"].includes(k));
     else if (raw.set.kind) s.set.kinds = raw.set.kind === "both" ? ["city", "region"] : [raw.set.kind];
     if (!s.set.kinds.length) s.set.kinds = ["city", "region"];
     if (Array.isArray(raw.set.countries)) s.set.countries = raw.set.countries;
@@ -294,6 +296,9 @@ function buildNature(N) {
     f.item = it; ITEMS.push(it); BYID.set(id, it); NAT_SETS[si].items.push(it);
   }
 }
+function buildSites(list) {
+  for (const [n, co, t, tier, lat, lon, hook] of list) { const it = { id: "s-" + slug(n), kind: "site", n, co, t, tier, lat, lon, hook }; ITEMS.push(it); BYID.set(it.id, it); }
+}
 // Distance in km from a tap to a nature place (0 = inside its outline).
 function natDist(it, ll) {
   const g = it.f.geometry;
@@ -319,7 +324,7 @@ function natAt(ll, list) { // the closest of these places to a tap, the smallest
   for (const it of list) { const d = natDist(it, ll); if (d > (it.line || it.dot ? natTol(it) : 0)) continue; if (d < bd || (d === bd && it.area < best.area)) { bd = d; best = it; } }
   return best;
 }
-const ptOf = it => it.kind === "city" ? [it.lon, it.lat] : d3.geoCentroid(it.f);
+const ptOf = it => isPt(it) ? [it.lon, it.lat] : d3.geoCentroid(it.f);
 
 /* ================= map helpers ================= */
 const mkEl = (cls, html) => { const d = document.createElement("div"); d.className = cls; if (html) d.innerHTML = html; return d; };
@@ -459,7 +464,7 @@ const relief = {
     if (!this.on || mode === "learn" || S.opt.labels === "off" || map.getZoom() < 5) return;
     const w = innerWidth, h = innerHeight, top = G.pad().top + 20, used = [], cur = mode === "study" ? studySel : Q && Q.item, bnd = map.getBounds();
     const near = ITEMS.filter(i => i.kind === "city" && i !== cur && bnd.contains([i.lon, i.lat])).sort((a, b) => b.pop - a.pop);
-    if (cur && cur.kind === "city") used.push(map.project([cur.lon, cur.lat]));
+    if (cur && isPt(cur)) used.push(map.project([cur.lon, cur.lat]));
     for (const it of near) {
       if (this.marks.length >= (isPhone() ? 7 : 14)) break;
       const q = map.project([it.lon, it.lat]);
@@ -488,7 +493,7 @@ map.getContainer().addEventListener("pointerdown", () => { const t = relief.on &
 $("reliefBtn").addEventListener("click", () => relief.on ? relief.leave() : relief.enter());
 function paintProgress() {
   for (const it of ITEMS) {
-    if (it.kind === "nature") continue;
+    if (it.kind === "nature" || it.kind === "site") continue;
     const src = it.kind === "city" ? "cities" : it.kind === "region" ? "regions" : "countries";
     const st = status(rec(it.id));
     try { map.setFeatureState({ source: src, id: it.id }, { st }); } catch (e) {}
@@ -527,16 +532,18 @@ function pickEndless() {
   const fresh = pool.filter(notRecent);
   return rnd(fresh.length ? fresh : pool);
 }
-const dueList = now => ITEMS.filter(it => inScope(it) && isDue(rec(it.id), now));
+// Whatever a match asked comes back in Review too, even when that kind of place isn't picked in the menu.
+const inReview = it => inScope(it) || !!(rec(it.id) || {}).mt;
+const dueList = now => ITEMS.filter(it => inReview(it) && isDue(rec(it.id), now));
 // Review: fresh misses first, then whatever you are closest to forgetting, then weak spots.
 function pickReview() {
   const now = Date.now(), notRecent = it => !recent.includes(it.id);
   const urgency = r => r.ls < 70 ? -1 : recall(r, now);
   const due = dueList(now).filter(notRecent).map(it => ({ it, u: urgency(rec(it.id)) })).sort((a, b) => a.u - b.u);
   if (due.length) return { it: due[0].it, why: "due" };
-  const weak = ITEMS.filter(it => inScope(it) && weakReady(it, now) && notRecent(it)).sort((a, b) => weakness(b) - weakness(a));
+  const weak = ITEMS.filter(it => inReview(it) && weakReady(it, now) && notRecent(it)).sort((a, b) => weakness(b) - weakness(a));
   if (weak.length) return { it: rnd(weak.slice(0, 5)), why: "weak" };
-  const any = ITEMS.filter(it => inScope(it) && (isDue(rec(it.id), now) || weakReady(it, now)));
+  const any = ITEMS.filter(it => inReview(it) && (isDue(rec(it.id), now) || weakReady(it, now)));
   return any.length ? { it: rnd(any), why: "due" } : null;
 }
 // How many places come due on each of the next n days (index 0 is today, overdue included).
@@ -549,6 +556,7 @@ function learn(it, score, grade = gradeFor(it, score)) {
   const now = Date.now(), r = S.items[it.id] || (S.items[it.id] = { s: 0, c: 0, m: 0 });
   schedule(r, it.id, grade, now);
   S.q++; r.s++; r.ls = score; r.lt = now; delete r.dq;
+  if (mode === "match") r.mt = 1;
   if (score >= 70) r.c++;
   else { if (score < 40) r.m++; r.dq = S.q + (score < 40 ? 3 : 4); }
   const day = S.days[localDate(now)] || (S.days[localDate(now)] = { n: 0, sum: 0, ok: 0 });
@@ -575,10 +583,59 @@ const dailyDone = (d = today()) => S.daily[d] && S.daily[d].sc.length >= 5;
 function dailyStreak() { let n = 0, t = Date.now(); if (!dailyDone(localDate(t))) t -= DAY; while (dailyDone(localDate(t))) { n++; t -= DAY; } return n; }
 function playStreak() { let n = 0, t = Date.now(); if (!S.days[localDate(t)]) t -= DAY; while (S.days[localDate(t)]) { n++; t -= DAY; } return n; }
 
+/* ================= match ================= */
+// Five rounds from famous to obscure, scored the way MapTap does it: 100 within 22 km, then a slow fall with
+// distance, and later rounds count double and triple. Review still goes by our own stricter score.
+const WEIGHT = [1, 1, 2, 3, 3], WORTH = ["", "", ", counts double", ", counts triple", ", counts triple"];
+const matchTotal = sc => sc.reduce((a, x, i) => a + Math.round(x * WEIGHT[i]), 0);
+function matchScore(it, g) {
+  const km = it.kind === "nature" ? natDist(it, g) : d3.geoDistance(g, [it.lon, it.lat]) * R_EARTH;
+  const base = km <= 22 ? 100 : km > 16250 ? 0 : 100 * Math.exp(-3.5 * km / 16250), at = countryAt(g);
+  let lift = 0;
+  if (at && it.kind !== "nature") { // on land in the right country or continent
+    const home = countryAt([it.lon, it.lat]), a = at.properties.n, h = home ? home.properties.n : it.co, ca = (COUNTRY.get(a) || {}).cont, ch = (COUNTRY.get(h) || {}).cont;
+    lift = a === h ? 25 + 0.75 * base : ca && ca === ch ? 10 + 0.9 * base : 0;
+  }
+  return Math.round(Math.max(base, Math.min(80, lift)));
+}
+// What each round may ask: [city sizes, landmark levels]. Sizes run from 1 (world cities) to 5 (towns).
+const ROUNDS = [[[1, 2], [1]], [[2, 3], [1, 2]], [[3, 4], [2]], [[4, 5], [2, 3]], [[5], [3]]];
+const CONT_ODDS = [{ Europe: 45, Asia: 23, "North America": 14, Africa: 7, "South America": 6, Oceania: 5 }, { Asia: 30, Europe: 23, "North America": 18, Africa: 12, "South America": 10, Oceania: 7 }];
+function weighted(list, w) { let t = list.reduce((a, x) => a + w(x), 0) * Math.random(); for (const x of list) if ((t -= w(x)) <= 0) return x; return list[list.length - 1]; }
+function newMatch() {
+  const seen = new Set(S.match.hist.slice(-60).flatMap(h => h.ids)), used = new Set(), ids = [];
+  const group = (list, key) => { const m = new Map(); for (const x of list) { const k = key(x); m.has(k) ? m.get(k).push(x) : m.set(k, [x]); } return [...m.entries()]; };
+  ROUNDS.forEach(([sizes, levels], i) => {
+    const roll = Math.random(), kind = i > 1 && roll < 0.05 ? "nature" : roll < 0.2 ? "site" : "city";
+    const ok = it => !seen.has(it.id) && !used.has(it.co) && (kind === "nature" ? it.kind === kind && it.dot : it.kind === kind && (kind === "site" ? levels : sizes).includes(it.tier));
+    let pool = ITEMS.filter(ok); if (!pool.length) pool = ITEMS.filter(it => it.kind === "city" && sizes.includes(it.tier) && !used.has(it.co));
+    if (kind !== "nature" || pool[0].kind !== "nature") { // a continent, then a country, then a place, so big countries don't crowd out the rest
+      const odds = CONT_ODDS[i ? 1 : 0], conts = group(pool, it => (COUNTRY.get(it.co) || {}).cont || "");
+      pool = weighted(conts, ([c]) => odds[c] || 1)[1];
+      pool = weighted(group(pool, it => it.co), ([, l]) => Math.sqrt(l.length))[1];
+    }
+    const it = rnd(pool); used.add(it.co); ids.push(it.id);
+  });
+  S.match.cur = { ids, sc: [], km: [] }; save();
+}
+const matchDone = () => !!S.match.cur && S.match.cur.sc.length >= 5;
+function matchSummary() {
+  const m = S.match.cur; if (!matchDone()) return;
+  const total = matchTotal(m.sc), h = S.match.hist, past = h.slice(0, -1), best = Math.max(0, ...past.map(x => x.t)), last = h.slice(-10), avg = Math.round(last.reduce((a, x) => a + x.t, 0) / last.length);
+  const back = m.ids.filter(id => { const r = rec(id); return r && r.ls < 70; }).length;
+  const share = "Wayfinder Match\n" + m.sc.map(x => x >= 95 ? "🟩" : x >= 80 ? "🟢" : x >= 50 ? "🟨" : "🟥").join("") + " " + total + "/1000\n" + location.href.split(/[?#]/)[0];
+  modal("<div class='hero'><b>" + total.toLocaleString() + "</b><span>out of 1,000</span></div><div class='rounds'>" + m.sc.map((x, i) => "<i style='background:" + scoreCol(x) + ";animation-delay:" + i * 90 + "ms'></i>").join("") + "</div><p>" + (past.length && total > best ? "Your best match yet. " : "") + (past.length ? "You average <strong>" + avg + "</strong> over your last " + plural(last.length, "match").replace("matchs", "matches") + ". " : "") + (back ? plural(back, "place") + " added to Review." : "Nothing to review from this one.") + "</p>" +
+    "<table class='dsum'>" + m.ids.map((id, i) => { const it = BYID.get(id) || { n: "", co: "" }; return "<tr><td>" + esc(bareName(it)) + " <span class='muted'>" + (m.km[i] == null ? "no guess" : m.km[i] < 1 ? "right on it" : fmtKm(m.km[i]) + " off") + "</span></td><td><span class='muted'>" + (WEIGHT[i] > 1 ? m.sc[i] + " × " + WEIGHT[i] + "</span> " : "</span>") + "<span style='color:" + scoreCol(m.sc[i]) + "'>" + m.sc[i] * WEIGHT[i] + "</span></td></tr>"; }).join("") + "</table>" +
+    "<div class='btnrow'><button class='ghost' id='shareBtn'>Share</button><button class='go' id='againBtn'>Play again</button></div>");
+  $("shareBtn").onclick = () => shareText(share);
+  $("againBtn").onclick = () => { closeModal(); newMatch(); nextQuestion(); };
+}
+async function shareText(text) { try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast("Copied to clipboard"); } } catch (e) {} }
+
 /* ================= game ================= */
 let mode = "endless", reviewWhy = "due", Q = null, session = { n: 0, sum: 0, streak: 0 }, autoT = 0, DATA_OK = false, dirtyScope = false;
-const MODE_NAME = { endless: "Endless", review: "Review", daily: "Daily 5", study: "Study map", learn: "Learn" };
-const KIND_WORD = { city: "City", region: "State / province", country: "Country", nature: "Nature" };
+const MODE_NAME = { endless: "Endless", match: "Match", review: "Review", daily: "Daily 5", study: "Study map", learn: "Learn" };
+const KIND_WORD = { city: "City", region: "State / province", country: "Country", site: "Landmark", nature: "Nature" };
 // The camera must never hint at the answer while a question is open: each new
 // question returns to the same fixed whole-globe view. It never depends on the
 // answer, or on the last answer (which is often in the same country).
@@ -596,10 +653,10 @@ function revealView(pts, it) {
   const bnd = map.getBounds();
   if (map.getZoom() >= 3 && pts.every(p => bnd.contains(p))) return;
   const lb = new maplibregl.LngLatBounds(pts[0], pts[0]); pts.forEach(p => lb.extend(p));
-  G.fitLL(lb, 1200, it.kind === "city" ? 8 : it.dot ? 7 : 6);
+  G.fitLL(lb, 1200, isPt(it) ? 8 : it.dot ? 7 : 6);
 }
 function answerPts(it) {
-  if (it.kind === "city") return [[it.lon, it.lat]];
+  if (isPt(it)) return [[it.lon, it.lat]];
   const [[w, s], [e, n]] = boundsLL(it.box); return [[w, s], [e, n]];
 }
 // Long, multi-part messages (lesson hooks, facts, memory tips) get a stacked layout on phones:
@@ -664,11 +721,13 @@ function setCard(name, sub, tag, cls, extra) {
   $("qsub").textContent = sub;
   if (changed) { c.classList.remove("in"); void c.offsetWidth; c.classList.add("in"); }
 }
-const kindWord = it => it.kind === "city" ? (it.cap === 1 ? "Capital city" : "City") : it.kind === "region" ? cap1(it.t.split("|")[0]) : it.kind === "nature" ? it.t : "Country";
+const kindWord = it => it.kind === "city" ? (it.cap === 1 ? "Capital city" : it.tier === 5 && it.pop < 50000 ? "Town" : "City") : it.kind === "region" ? cap1(it.t.split("|")[0]) : it.kind === "nature" || it.kind === "site" ? it.t : "Country";
+// Small towns and match rounds name the state too, as in "City in Oklahoma, United States".
+const inState = it => it.kind === "city" && (it.tier === 5 || mode === "match") && stateOf(it) && it.a1 !== bareName(it) ? it.a1 + ", " : "";
 function showCard(it, tagText, tagCls) {
-  setCard(it.n, kindWord(it) + (it.kind === "nature" ? ", anywhere in the world" : " in " + (it.kind === "country" ? COUNTRY.get(it.n).cont : it.co)), tagText, tagCls);
+  setCard(inState(it) ? bareName(it) : it.n, kindWord(it) + (it.kind === "nature" ? ", anywhere in the world" : " in " + (it.kind === "country" ? COUNTRY.get(it.n).cont : inState(it) + it.co)), tagText, tagCls);
   const dd = $("dailyDots");
-  if (mode === "daily") { const ds = dailyState(); dd.hidden = false; dd.innerHTML = [0, 1, 2, 3, 4].map(i => "<i" + (i < ds.sc.length ? " style='background:" + scoreCol(ds.sc[i]) + "'" : i === ds.sc.length ? " class='cur'" : "") + "></i>").join(""); }
+  if (mode === "daily" || mode === "match") { const ds = mode === "match" ? S.match.cur : dailyState(); dd.hidden = false; dd.innerHTML = [0, 1, 2, 3, 4].map(i => "<i" + (i < ds.sc.length ? " style='background:" + scoreCol(ds.sc[i]) + "'" : i === ds.sc.length ? " class='cur'" : "") + "></i>").join(""); }
   else dd.hidden = true;
 }
 const pct = p => Math.round(100 * p) + "%";
@@ -681,6 +740,10 @@ function nextQuestion() {
     const ds = dailyState();
     if (ds.sc.length >= 5) { Q = null; applyLayers(); $("card").hidden = true; setBar({ msg: "<strong>Today's Daily 5 is done.</strong> " + ds.sc.reduce((a, b) => a + b, 0) + " / 500. A new set unlocks at midnight.", go: "See results" }); hud(); return; }
     it = dailyItems(today())[ds.sc.length];
+  } else if (mode === "match") {
+    const m = S.match.cur;
+    if (matchDone()) { Q = null; applyLayers(); $("card").hidden = true; setBar({ msg: "<strong>Match finished.</strong> " + matchTotal(m.sc) + " out of 1,000.", go: "New match" }); hud(); return; }
+    it = BYID.get(m.ids[m.sc.length]);
   } else if (mode === "review") { const p = pickReview(); it = p && p.it; if (p) reviewWhy = p.why; }
   else it = pickEndless();
   if (!it) {
@@ -692,16 +755,17 @@ function nextQuestion() {
   }
   Q = { item: it, guess: null, done: false, hint: false, t0: Date.now() };
   const r = rec(it.id);
-  if (mode === "daily") showCard(it, "Round " + (dailyState().sc.length + 1) + " of 5", "daily");
+  if (mode === "match") { const i = S.match.cur.sc.length; showCard(it, "Round " + (i + 1) + " of 5" + WORTH[i], "daily"); }
+  else if (mode === "daily") showCard(it, "Round " + (dailyState().sc.length + 1) + " of 5", "daily");
   else if (mode === "review") showCard(it, r.ls < 70 ? "Missed last time" : reviewWhy === "weak" ? "Weak spot" : "Review", r.ls < 70 ? "miss" : "rev");
   else showCard(it, !r ? "New place" : "Endless", "new");
-  setBar({ msg: isPhone() ? "Tap the globe to drop your pin" : "Click the globe to drop your pin", go: "Guess", goOn: false, hint: true, skip: true });
+  setBar({ msg: isPhone() ? "Tap the globe to drop your pin" : "Click the globe to drop your pin", go: "Guess", goOn: false, hint: mode !== "match", skip: true });
   applyLayers();
   neutralView(1100);
   hud();
 }
 function nextUp() {
-  const f = forecast(ITEMS.filter(inScope), 60), d = f.findIndex((n, i) => i && n);
+  const f = forecast(ITEMS.filter(inReview), 60), d = f.findIndex((n, i) => i && n);
   return d > 0 ? " Next up: " + plural(f[d], "place") + " " + inDays(d) + "." : " Places you play come back just before you'd forget them.";
 }
 function placePin(ll) {
@@ -713,7 +777,7 @@ function placePin(ll) {
 }
 function scoreFor(it, g) {
   if (it.kind === "nature") { const dist = natDist(it, g), over = dist - natTol(it), K = Math.max(220, Math.min(500, Math.sqrt(it.area) * 0.4)); return { dist, inside: over <= 0, score: over <= 0 ? 100 : Math.round(90 * Math.exp(-over / K)) }; }
-  if (it.kind === "city") { const dist = d3.geoDistance(g, [it.lon, it.lat]) * R_EARTH, K = (COUNTRY.get(it.co) || { K: 200 }).K; return { dist, score: Math.round(100 * Math.exp(-Math.max(0, dist - 15) / K)) }; }
+  if (isPt(it)) { const dist = d3.geoDistance(g, [it.lon, it.lat]) * R_EARTH, K = (COUNTRY.get(it.co) || { K: 200 }).K; return { dist, score: Math.round(100 * Math.exp(-Math.max(0, dist - 15) / K)) }; }
   if (it.kind === "region") { const K = (COUNTRY.get(it.co) || { K: 200 }).K, inside = d3.geoContains(it.f, g), dist = inside ? 0 : distToShape(it.f, g); return { dist, inside, score: inside ? 100 : Math.round(60 * Math.exp(-dist / (0.5 * K))) }; }
   const inside = d3.geoContains(it.f, g), dist = inside ? 0 : distToShape(it.f, g);
   if (inside || (it.small && dist < 40)) return { dist, inside: true, score: 100 };
@@ -730,12 +794,18 @@ function guess(giveUp) {
   session.n++; session.sum += res.score; session.streak = res.score >= 70 ? session.streak + 1 : 0;
   if (session.streak > S.best) S.best = session.streak;
   if (mode === "daily") { dailyState().sc.push(res.score); save(); }
+  if (mode === "match") {
+    const m = S.match.cur, pts = giveUp || !g ? 0 : matchScore(it, g);
+    res = { ...res, match: pts, round: m.sc.length }; m.sc.push(pts); m.km.push(res.dist == null ? null : Math.round(res.dist));
+    if (matchDone()) { S.match.hist.push({ d: today(), t: matchTotal(m.sc), ids: m.ids, sc: m.sc }); S.match.hist = S.match.hist.slice(-300); }
+    save();
+  }
   reveal(it, g, res);
 }
 function reveal(it, g, res) {
   const pts = g ? [g] : [];
   let head;
-  if (it.kind === "city") {
+  if (isPt(it)) {
     const at = [it.lon, it.lat]; pts.push(at);
     if (g) G.line(g, at);
     G.mark(at, it.n);
@@ -763,21 +833,22 @@ function reveal(it, g, res) {
   const inRev = mode === "review";
   const next = res.score >= 70 ? "Next review " + inDays(r.iv) + "." : inRev ? "Comes back in a few questions." : "Added to Review.";
   const capped = Q.hint ? " Hint used, max 60." : "";
-  const last = mode === "daily" && dailyState().sc.length >= 5;
+  const mt = res.match != null, last = mode === "daily" ? dailyState().sc.length >= 5 : mt && matchDone();
+  const verdict = mt ? "<strong style='color:" + scoreCol(res.match) + "'>" + (WEIGHT[res.round] > 1 ? res.match + " × " + WEIGHT[res.round] + " = " + res.match * WEIGHT[res.round] : res.match) + " points.</strong> " : "<strong style='color:" + scoreCol(res.score) + "'>" + WORD(res.score) + ".</strong> ";
   if (res.score < 70) pts.push(...spotShow(it));
-  setBar({ msg: head + ".<span class='sm'>" + "<strong style='color:" + scoreCol(res.score) + "'>" + WORD(res.score) + ".</strong> " + (mode === "daily" ? "" : next) + capped + "</span>" + (res.score < 70 || it.kind === "nature" ? quizTip(it) : "") + nameHtml(it), go: last ? "See results" : "Next", score: res.score });
+  setBar({ msg: head + ".<span class='sm'>" + verdict + (mode === "daily" ? "" : next) + capped + "</span>" + (res.score < 70 || it.kind === "nature" || it.kind === "site" ? quizTip(it) : "") + nameHtml(it), go: last ? "See results" : "Next", score: mt ? res.match : res.score });
   applyLayers();
   revealView(pts, it);
   hud();
   $("goBtn").focus({ preventScroll: true });
-  if (S.opt.auto && res.score >= 70 && mode !== "daily") autoT = setTimeout(() => { if (Q && Q.done) nextQuestion(); }, 1800);
+  if (S.opt.auto && res.score >= 70 && mode !== "daily" && mode !== "match") autoT = setTimeout(() => { if (Q && Q.done) nextQuestion(); }, 1800);
 }
 function useHint() {
-  if (!Q || Q.done || Q.hint) return;
+  if (!Q || Q.done || Q.hint || mode === "match") return;
   Q.hint = true; $("hintBtn").disabled = true;
   const it = Q.item, c = COUNTRY.get(it.co);
   let txt;
-  if (it.kind === "nature") txt = esc(it.hook);
+  if (it.kind === "nature" || it.kind === "site") txt = esc(it.hook);
   else if (it.kind === "city") {
     const st = it.a1 && regionByName(it.co, it.a1), f = st ? st.f : it.a1 ? null : regionAt([it.lon, it.lat], it.co); // the city's own state, even when its dot sits just over a simplified border
     if (f) { G.shapes([[f, "#ffc23d"]]); txt = "It's somewhere in <strong>" + esc(f.properties.n) + "</strong>."; G.fitLL(boundsLL(f.box), 900, 9); }
@@ -804,22 +875,25 @@ function onGo() {
   if (mode === "study") { if (studySel) studySel.kind === "nature" ? practiceNature(studySel.g) : practiceCountry(studySel.co); return; }
   if (!Q) {
     if (mode === "daily") return dailySummary();
+    if (mode === "match") { newMatch(); return nextQuestion(); }
     if (mode === "review") return setMode("endless");
     return openSheet("play");
   }
   if (!Q.done) { if (Q.guess) guess(false); return; }
+  if (mode === "match" && matchDone()) { nextQuestion(); G.clear(); matchSummary(); return; }
   if (mode === "daily" && dailyState().sc.length >= 5) { Q = null; G.clear(); $("card").hidden = true; dailySummary(); nextQuestion(); return; }
   nextQuestion();
 }
 function hud() {
   const now = Date.now(), pool = ITEMS.filter(inScope);
-  const due = pool.filter(it => isDue(rec(it.id), now)).length, mastered = pool.filter(it => status(rec(it.id)) === "mastered").length;
+  const due = dueList(now).length, mastered = pool.filter(it => status(rec(it.id)) === "mastered").length;
   const st = $("streak");
   if (session.streak >= 2 && mode !== "study") { st.hidden = false; st.innerHTML = '<svg viewBox="0 0 13 15"><path d="M6.8.4c.5 2.3 4.9 4.2 4.9 8.5a5.2 5.2 0 0 1-10.4 0c0-1.8.9-3 1.9-3.9.1 1.2.6 1.9 1.3 2.2C4.3 4.6 5 2 6.8.4Z" fill="#ff5a36"/></svg>' + session.streak; st.title = session.streak + " good answers in a row"; } else st.hidden = true;
   $("modeName").textContent = MODE_NAME[mode];
   const s = $("stats");
   if (mode === "study" || mode === "learn" || !DATA_OK) { s.hidden = true; return; }
   s.hidden = false;
+  if (mode === "match") { const m = S.match.cur, n = m.sc.length; s.innerHTML = "<b>" + matchTotal(m.sc) + "</b> of " + matchTotal([100, 100, 100, 100, 100].slice(0, n)).toLocaleString() + " points so far" + (S.match.hist.length ? "<br>Best match <b>" + Math.max(...S.match.hist.map(h => h.t)) + "</b>" : ""); return; }
   s.innerHTML = "<b>" + session.n + "</b> answered" + (session.n ? ", average <b>" + Math.round(session.sum / session.n) + "</b>" : "") + "<br><b>" + due + "</b> due, <b>" + mastered.toLocaleString() + "</b> of " + pool.length.toLocaleString() + " mastered";
 }
 
@@ -847,7 +921,11 @@ function studySelect(it, fly) {
   if (!it) { setBar({ msg: "<strong>Explore.</strong> Tap any dot, state or country to see what it is, or search above.", go: "" }); return; }
   const r = rec(it.id), st = status(r);
   let t = "<strong>" + esc(it.n) + "</strong> · ";
-  if (it.kind === "city") {
+  if (it.kind === "site") {
+    t += esc(it.t.toLowerCase()) + " in " + esc(it.co) + ". " + esc(it.hook);
+    G.mark([it.lon, it.lat], null);
+    if (fly) map.flyTo({ center: [it.lon, it.lat], zoom: 13, duration: dur(1800), essential: true });
+  } else if (it.kind === "city") {
     t += (it.cap === 1 ? "capital of " : "city in ") + esc(it.co) + (it.a1 && it.a1 !== it.n && bareName(it) === it.n ? ", " + esc(it.a1) : "") + (it.pop ? " · " + fmtPop(it.pop) + " people" : "");
     G.mark([it.lon, it.lat], null);
     if (fly) map.flyTo({ center: [it.lon, it.lat], zoom: 10, duration: dur(1800), essential: true });
@@ -867,7 +945,7 @@ function searchItems(q, n = 7) {
 let sresSel = -1;
 function renderSearch() {
   const hits = searchItems($("search").value); sresSel = hits.length ? 0 : -1;
-  $("sres").innerHTML = hits.map((h, i) => "<button data-id='" + esc(h.id) + "'" + (i === 0 ? " class='kb'" : "") + ">" + esc(h.n) + " <small>" + (h.kind === "city" ? "city" : h.kind === "region" || h.kind === "nature" ? esc(h.t) : "country") + (h.kind !== "country" && h.kind !== "nature" ? ", " + esc(h.co) : "") + "</small></button>").join("");
+  $("sres").innerHTML = hits.map((h, i) => "<button data-id='" + esc(h.id) + "'" + (i === 0 ? " class='kb'" : "") + ">" + esc(h.n) + " <small>" + (h.kind === "city" ? "city" : h.kind === "region" || h.kind === "nature" || h.kind === "site" ? esc(h.t) : "country") + (h.kind !== "country" && h.kind !== "nature" ? ", " + esc(h.co) : "") + "</small></button>").join("");
 }
 function pickSearch(id) { $("sres").innerHTML = ""; $("search").value = ""; $("search").blur(); studySelect(BYID.get(id), true); }
 $("search").addEventListener("input", renderSearch);
@@ -897,6 +975,7 @@ function setMode(m) {
     return;
   }
   $("searchWrap").hidden = true;
+  if (m === "match" && (!S.match.cur || matchDone() || S.match.cur.ids.some(id => !BYID.has(id)))) newMatch();
   nextQuestion();
   if (m === "daily" && dailyDone()) dailySummary();
 }
@@ -944,6 +1023,7 @@ const ICON = {
   endless: '<svg class="ic" viewBox="0 0 24 24"><path d="M12 12c-1.9-2.6-3.4-4-5.4-4a4 4 0 0 0 0 8c2 0 3.5-1.4 5.4-4Zm0 0c1.9 2.6 3.4 4 5.4 4a4 4 0 0 0 0-8c-2 0-3.5 1.4-5.4 4Z"/></svg>',
   review: '<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>',
   daily: '<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/></svg>',
+  match: '<svg class="ic" viewBox="0 0 24 24"><path d="M7 4h10v5a5 5 0 0 1-10 0V4ZM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3M12 14v4M8 21h8M9 21c0-2 1-3 3-3s3 1 3 3"/></svg>',
   study: '<svg class="ic" viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2ZM9 4v14M15 6v14"/></svg>',
   learn: '<svg class="ic" viewBox="0 0 24 24"><path d="M2 8l10-5 10 5-10 5L2 8Z"/><path d="M6 10.5V16c0 1.7 2.7 3 6 3s6-1.3 6-3v-5.5M22 8v6"/></svg>',
   chev: '<svg class="ic chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>',
@@ -967,8 +1047,8 @@ function countsByCountry() {
 }
 let cfilter = "";
 function renderPlay() {
-  const now = Date.now(), dueN = dueList(now).length, weakN = ITEMS.filter(it => inScope(it) && weakReady(it, now) && !isDue(rec(it.id), now)).length;
-  const dd = dailyDone(), ds = S.daily[today()];
+  const now = Date.now(), dueN = dueList(now).length, weakN = ITEMS.filter(it => inReview(it) && weakReady(it, now) && !isDue(rec(it.id), now)).length;
+  const dd = dailyDone(), ds = S.daily[today()], mh = S.match.hist, matchOn = S.match.cur && S.match.cur.sc.length > 0 && !matchDone();
   const kindCount = k => k === "nature" ? ITEMS.filter(it => it.kind === k && (!S.set.nat.length || S.set.nat.includes(it.g))).length : ITEMS.filter(it => it.kind === k && (k !== "city" || it.tier <= DEPTH[S.set.depth || "all"]) && (!S.set.countries.length || S.set.countries.includes(it.co))).length;
   const counts = countsByCountry();
   const sel = new Set(S.set.countries);
@@ -977,6 +1057,7 @@ function renderPlay() {
   if (playPage !== "scope") {
     P.innerHTML = "<div class='group'>" +
       mbtn("endless", "Endless", "New places, one after another", "") +
+      mbtn("match", "Match", matchOn ? "Round " + (S.match.cur.sc.length + 1) + " of 5 is waiting" : "Five rounds, out of 1,000", mh.length ? "<em>Best " + Math.max(...mh.map(h => h.t)) + "</em>" : "") +
       mbtn("review", "Review", dueN ? "Bring back what's slipping" : weakN ? "Nothing due. Drill your weak spots" : "Places come back just before you'd forget", dueN ? "<em class='pill'>" + dueN + "</em>" : weakN ? "<em>" + weakN + "</em>" : "") +
       mbtn("daily", "Daily 5", dd ? "Done for today" : "The same five places for everyone", dd ? "<em>" + ds.sc.reduce((a, b) => a + b, 0) + " / 500</em>" : "") +
       mbtn("study", "Study map", "Explore with names on", "") + "</div>" +
@@ -987,7 +1068,7 @@ function renderPlay() {
   const list = [...counts].filter(([co]) => norm(co).includes(norm(cfilter))).sort((a, b) => (sel.has(b[0]) - sel.has(a[0])) || b[1].n - a[1].n);
   P.innerHTML = "<button class='back' id='pBack'>" + ICON.back + "Play</button>" +
     "<h4>Kinds of places</h4><div class='toggles' id='kindTogs'>" +
-    ["city", "region", "country"].concat(NAT_SETS.length ? "nature" : []).map(k => "<button class='tog" + (S.set.kinds.includes(k) ? " on" : "") + "' aria-pressed='" + S.set.kinds.includes(k) + "' data-k='" + k + "'>" + { city: "Cities", region: "States & provinces", country: "Countries", nature: "Nature" }[k] + " <small>" + kindCount(k).toLocaleString() + "</small></button>").join("") + "</div>" +
+    ["city", "region", "country"].concat(ITEMS.some(i => i.kind === "site") ? "site" : [], NAT_SETS.length ? "nature" : []).map(k => "<button class='tog" + (S.set.kinds.includes(k) ? " on" : "") + "' aria-pressed='" + S.set.kinds.includes(k) + "' data-k='" + k + "'>" + { city: "Cities", region: "States & provinces", country: "Countries", site: "Landmarks", nature: "Nature" }[k] + " <small>" + kindCount(k).toLocaleString() + "</small></button>").join("") + "</div>" +
     (S.set.kinds.includes("city") ? "<h4>City size</h4><div class='seg' id='depthSeg'>" + [["major", "Major"], ["large", "Large"], ["all", "All sizes"]].map(([v, l]) => "<button data-v='" + v + "'" + ((S.set.depth || "all") === v ? " class='on'" : "") + ">" + l + "</button>").join("") + "</div>" : "") +
     (S.set.kinds.includes("nature") && NAT_SETS.length ? "<h4>Nature to include</h4><div class='toggles' id='natTogs'>" + [["*", "All"]].concat(NAT_GROUPS).map(([g, l]) => { const on = g === "*" ? !S.set.nat.length : S.set.nat.includes(g); return "<button class='tog" + (on ? " on" : "") + "' aria-pressed='" + on + "' data-g='" + g + "'>" + esc(l) + "</button>"; }).join("") + "</div>" + (sel.size && S.set.kinds.length > 1 ? "<p class='muted'>Nature is left out while specific countries are picked below.</p>" : "") : "") +
     (natOnly() ? "" : "<h4>Where</h4><div class='toggles' id='contTogs'><button class='tog" + (!sel.size ? " on" : "") + "' data-c='*'>Whole world</button>" +
@@ -1005,8 +1086,8 @@ function scopeWhere() {
   return cont ? cont[0] : c.length <= 2 ? listWords(c) : plural(c.length, "country");
 }
 function scopeKinds() {
-  const d = S.set.depth || "all", w = { city: d === "all" ? "cities" : d + " cities", region: "states and provinces", country: "countries", nature: S.set.nat.length === 1 ? NAT_GROUPS.find(x => x[0] === S.set.nat[0])[1].toLowerCase() : "nature" };
-  const ks = ["city", "region", "country", "nature"].filter(k => S.set.kinds.includes(k)).map(k => w[k]);
+  const d = S.set.depth || "all", w = { city: d === "all" ? "cities" : d + " cities", region: "states and provinces", country: "countries", site: "landmarks", nature: S.set.nat.length === 1 ? NAT_GROUPS.find(x => x[0] === S.set.nat[0])[1].toLowerCase() : "nature" };
+  const ks = ["city", "region", "country", "site", "nature"].filter(k => S.set.kinds.includes(k)).map(k => w[k]);
   return cap1(ks.length > 1 ? ks.join(", ") : ks[0]);
 }
 const mbtn = (m, t, d, end) => "<button class='item mode" + (mode === m ? " on" : "") + "' data-m='" + m + "'" + (mode === m ? " aria-current='true'" : "") + ">" + ICON[m] + "<span class='nm'>" + t + "<small>" + d + "</small></span>" + end + (mode === m ? "<i class='now' title='Playing now'></i>" : "") + "</button>";
@@ -1020,7 +1101,7 @@ $("pane-play").addEventListener("click", e => {
   const db = t.closest("#depthSeg button"); if (db) { S.set.depth = db.dataset.v; scopeChanged(); return; }
   const cb = t.closest("#contTogs .tog"); if (cb) { const c = cb.dataset.c; if (c === "*") S.set.countries = []; else { const counts = countsByCountry(); S.set.countries = [...counts.keys()].filter(co => COUNTRY.get(co) && COUNTRY.get(co).cont === c); } scopeChanged(); return; }
   const ci = t.closest(".citem"); if (ci) { const co = ci.dataset.co, l = S.set.countries, i = l.indexOf(co); if (i >= 0) l.splice(i, 1); else l.push(co); scopeChanged(); return; }
-  if (t.closest("#playBtn")) { closeSheet(); if (mode === "study" || mode === "daily") setMode("endless"); return; }
+  if (t.closest("#playBtn")) { closeSheet(); if (mode === "study" || mode === "daily" || mode === "match") setMode("endless"); return; }
 });
 function scopeChanged() { save(); dirtyScope = true; const P = $("pane-play"), y = P.scrollTop; renderPlay(); P.scrollTop = y; hud(); }
 
@@ -1031,7 +1112,7 @@ function renderProgress() {
   const td = S.days[today()] || { n: 0, sum: 0 };
   const total = Object.values(S.days).reduce((a, d) => a + d.n, 0);
   const bars = []; for (let i = 13; i >= 0; i--) { const d = S.days[localDate(Date.now() - i * DAY)]; bars.push(d || { n: 0, sum: 0 }); }
-  const now = Date.now(), seen = pool.map(it => rec(it.id)).filter(r => r && r.s);
+  const mh = S.match.hist, now = Date.now(), seen = pool.map(it => rec(it.id)).filter(r => r && r.s);
   const known = seen.reduce((a, r) => a + recall(r, now), 0), coming = forecast(pool, 14), maxC = Math.max(10, ...coming);
   const week = coming.slice(0, 7).reduce((a, b) => a + b, 0);
   const maxN = Math.max(10, ...bars.map(b => b.n));
@@ -1048,6 +1129,7 @@ function renderProgress() {
     "<div class='stack' aria-hidden='true'>" + part("mastered", "var(--good)") + part("learning", "var(--mid)") + part("struggling", "var(--bad)") + "<i style='background:var(--fill2)'></i></div>" +
     "<div class='legend'>" + leg("mastered", "Mastered", "var(--good)") + leg("learning", "Learning", "var(--mid)") + leg("struggling", "Struggling", "var(--bad)") + leg("new", "Not met yet", "rgba(255,255,255,.3)") + "</div>" +
     "<div class='tiles'>" + tile(playStreak(), "Day streak") + tile(td.n, "Today") + tile(td.n ? Math.round(td.sum / td.n) : "–", "Today's avg") + tile(total, "All answers") + tile(S.best, "Best run") + tile(dailyStreak(), "Daily 5 streak") + "</div>" +
+    (mh.length ? "<h4>Matches</h4><div class='tiles'>" + tile(mh.length, "Played") + tile(Math.round(mh.slice(-10).reduce((a, h) => a + h.t, 0) / Math.min(10, mh.length)), "Last 10 avg") + tile(Math.max(...mh.map(h => h.t)), "Best") + "</div>" + (mh.length > 1 ? "<div class='chart' style='margin-top:12px'>" + mh.slice(-14).map((h, i) => "<i title='" + h.t + " out of 1,000' style='height:" + Math.max(5, h.t / 10) + "%;animation-delay:" + i * 18 + "ms;background:" + scoreCol(h.t / 10) + "'></i>").join("") + "</div><div class='chartx'><span>Older</span><span>Latest</span></div>" : "") : "") +
     (seen.length ? "<h4>Your memory right now</h4><div class='tiles'>" + tile(pct(known / seen.length), "Remembered") + tile(seen.filter(r => isDue(r, now)).length, "Due now") + tile(week, "Due this week") + "</div>" +
       "<h4>Reviews coming up</h4><div class='chart'>" + coming.map((n, i) => "<i title='" + plural(n, "review") + " " + (i ? inDays(i) : "today") + "' style='height:" + Math.max(5, 100 * n / maxC) + "%;animation-delay:" + i * 18 + "ms;background:" + (n ? "var(--blue)" : "var(--fill2)") + "'></i>").join("") + "</div><div class='chartx'><span>Today</span><span>In 2 weeks</span></div>" : "") +
     "<h4>Last 14 days</h4><div class='chart'>" + bars.map((b, i) => "<i title='" + b.n + " answers" + (b.n ? ", average " + Math.round(b.sum / b.n) : "") + "' style='height:" + Math.max(5, 100 * b.n / maxN) + "%;animation-delay:" + i * 18 + "ms;background:" + (b.n ? scoreCol(b.sum / b.n) : "var(--fill2)") + "'></i>").join("") + "</div><div class='chartx'><span>2 weeks ago</span><span>Today</span></div>" +
@@ -1072,11 +1154,11 @@ function renderSettings() {
     sw("line", "Distance line", "Draw a line from your pin to the answer") +
     sw("motion", "Animations", "Fly between places instead of jumping") + "</div>" +
     emptyHtml("Borders, place names and imagery are in the layers button at the top right of the map.") +
-    (matchMedia("(pointer:fine)").matches ? "<h4>Keyboard</h4><div class='kbd'><kbd>Enter</kbd><span>Guess, then next</span><kbd>H</kbd><span>Hint</span><kbd>S</kbd><span>Show me the answer</span><kbd>R</kbd><span>Recenter</span><kbd>L</kbd><span>Map layers</span><kbd>T</kbd><span>3D mountains (after a guess, in Meet and on the Study map)</span><kbd>M</kbd><span>Menu</span><kbd>1-4</kbd><span>Endless, Review, Daily 5, Study</span><kbd>/</kbd><span>Search (Study map)</span></div>" : "") +
+    (matchMedia("(pointer:fine)").matches ? "<h4>Keyboard</h4><div class='kbd'><kbd>Enter</kbd><span>Guess, then next</span><kbd>H</kbd><span>Hint</span><kbd>S</kbd><span>Show me the answer</span><kbd>R</kbd><span>Recenter</span><kbd>L</kbd><span>Map layers</span><kbd>T</kbd><span>3D mountains (after a guess, in Meet and on the Study map)</span><kbd>M</kbd><span>Menu</span><kbd>1-5</kbd><span>Endless, Match, Review, Daily 5, Study</span><kbd>/</kbd><span>Search (Study map)</span></div>" : "") +
     "<h4>Your data</h4><p class='muted' style='margin-top:0'>Progress is saved in this browser. Export it to move to another device.</p>" +
     "<div class='btnrow'><button class='ghost' id='expBtn'>Export</button><button class='ghost' id='impBtn'>Import</button><button class='ghost danger' id='resetBtn'>" + (Date.now() - resetArm < 4000 ? "Tap to erase" : "Reset") + "</button></div><input type='file' id='impFile' accept='application/json,.json' hidden>" +
     "<h4>About</h4><p class='muted'>Every place has its own review schedule, set by how close and how quick your answers are and how long you remembered it. It comes back when you have about a 90% chance of still knowing it: easy places wait weeks or months, tricky ones return the next day, misses return within a few questions. A place is mastered once it can wait 3 weeks or more. Timing by FSRS.</p>" +
-    "<p class='muted'>Imagery and names © Esri, Maxar, Earthstar Geographics. Borders and places from Natural Earth, with provinces of eight countries © <a href='https://www.openstreetmap.org/copyright' target='_blank' rel='noopener'>OpenStreetMap contributors</a>, <a href='https://overturemaps.org' target='_blank' rel='noopener'>Overture Maps Foundation</a>. 3D mountains from <a href='https://mapterhorn.com/attribution' target='_blank' rel='noopener'>Mapterhorn</a>. Globe by MapLibre.</p>" +
+    "<p class='muted'>Imagery and names © Esri, Maxar, Earthstar Geographics. Borders and places from Natural Earth, towns from <a href='https://www.geonames.org' target='_blank' rel='noopener'>GeoNames</a> (<a href='https://creativecommons.org/licenses/by/4.0/' target='_blank' rel='noopener'>CC BY 4.0</a>), with provinces of eight countries © <a href='https://www.openstreetmap.org/copyright' target='_blank' rel='noopener'>OpenStreetMap contributors</a>, <a href='https://overturemaps.org' target='_blank' rel='noopener'>Overture Maps Foundation</a>. 3D mountains from <a href='https://mapterhorn.com/attribution' target='_blank' rel='noopener'>Mapterhorn</a>. Globe by MapLibre.</p>" +
     "<div class='btnrow'><button class='ghost' id='introBtn'>Show the welcome tips</button></div>";
 }
 $("pane-settings").addEventListener("click", e => {
@@ -1141,7 +1223,7 @@ function dailySummary() {
   modal("<div class='hero'><b>" + total + "</b><span>out of 500 in today's Daily 5</span></div><div class='rounds'>" + ds.sc.map((s, i) => "<i style='background:" + scoreCol(s) + ";animation-delay:" + i * 90 + "ms'></i>").join("") + "</div><p>" + (total >= 450 ? "Outstanding." : total >= 350 ? "Strong round." : total >= 250 ? "Solid. The misses are queued for review." : "The misses are queued in Review.") + " Daily streak: <strong>" + dailyStreak() + "</strong>.</p>" +
     "<table class='dsum'>" + items.map((it, i) => "<tr><td>" + esc(it.n) + " <span class='muted'>" + esc(it.co) + "</span></td><td style='color:" + scoreCol(ds.sc[i]) + "'>" + ds.sc[i] + "</td></tr>").join("") + "</table>" +
     "<p class='muted'>New places at midnight.</p><div class='btnrow'><button class='ghost' id='shareBtn'>Share</button><button class='go' data-close id='keepBtn'>Keep playing</button></div>");
-  $("shareBtn").onclick = async () => { try { if (navigator.share) await navigator.share({ text: share }); else { await navigator.clipboard.writeText(share); toast("Copied to clipboard"); } } catch (e) {} };
+  $("shareBtn").onclick = () => shareText(share);
   $("keepBtn").onclick = () => { closeModal(); setMode(S.mode && S.mode !== "daily" ? S.mode : "endless"); };
 }
 $("goBtn").addEventListener("click", onGo);
@@ -1157,7 +1239,7 @@ function recenter() {
   if (!Q.done) return neutralView(900);
   const pts = answerPts(Q.item).concat(Q.guess ? [Q.guess] : []);
   const lb = new maplibregl.LngLatBounds(pts[0], pts[0]); pts.forEach(p => lb.extend(p));
-  G.fitLL(lb, 900, Q.item.kind === "city" ? 9 : Q.item.dot ? 7 : 6);
+  G.fitLL(lb, 900, isPt(Q.item) ? 9 : Q.item.dot ? 7 : 6);
 }
 map.on("click", e => {
   if (!$("layers").classList.contains("closed")) return closeLayers();
@@ -1182,7 +1264,7 @@ document.addEventListener("keydown", e => {
   else if (k === "t" && !$("reliefBtn").hidden) $("reliefBtn").click();
   else if (k === "l") $("layers").classList.contains("closed") ? openLayers() : closeLayers();
   else if (k === "m") $("sheet").classList.contains("open") ? closeSheet() : openSheet();
-  else if ("1234".includes(k) && k) { closeSheet(); setMode(["endless", "review", "daily", "study"][+k - 1]); }
+  else if ("12345".includes(k) && k) { closeSheet(); setMode(["endless", "match", "review", "daily", "study"][+k - 1]); }
   else if (k === "/" && mode === "study") { e.preventDefault(); $("search").focus(); }
 });
 addEventListener("resize", () => { if (!isPhone()) $("scrim").classList.remove("on"); fitMsg(); });
@@ -1198,7 +1280,7 @@ const pl = w => w.endsWith("y") && !/[aeiou]y$/.test(w) ? w.slice(0, -1) + "ies"
 const cap1 = s => s.charAt(0).toUpperCase() + s.slice(1);
 const short = n => n.replace(/ (Prefecture|Voivodeship|State|Region|Province|Oblast|Department|Governorate|Departament)$/, "").replace(/^Free Hanseatic /, "");
 const gdist = (a, b) => d3.geoDistance(a, b) * R_EARTH;
-const cenOf = it => it.cen || (it.cen = it.kind === "city" ? [it.lon, it.lat] : d3.geoCentroid(it.f));
+const cenOf = it => it.cen || (it.cen = isPt(it) ? [it.lon, it.lat] : d3.geoCentroid(it.f));
 const areaOf = it => it.area || (it.area = d3.geoArea(it.f) * R_EARTH * R_EARTH);
 function dir8(a, b) { // direction of b as seen from a
   const dx = (b[0] - a[0] + 540) % 360 - 180, dy = b[1] - a[1];
@@ -1208,7 +1290,7 @@ function dir8(a, b) { // direction of b as seen from a
 function where(p, box, name) { const c = compass(p, { main: box }); return c === "middle" ? "in the middle of " + name : "in the " + c + " of " + name; }
 function labelPt(it) { // a point inside the main polygon, for labels
   if (it.lp) return it.lp;
-  if (it.kind === "city") return (it.lp = [it.lon, it.lat]);
+  if (isPt(it)) return (it.lp = [it.lon, it.lat]);
   if (it.line) { const c = cenOf(it); return (it.lp = it.f.geometry.coordinates.flat().reduce((a, b) => d3.geoDistance(b, c) < d3.geoDistance(a, c) ? b : a)); } // the point on the river closest to its middle
   if (it.kind === "nature" && it.dot) return (it.lp = cenOf(it));
   const polys = polysOf(it.f.geometry).map(c => ({ type: "Polygon", coordinates: c }));
@@ -1280,7 +1362,7 @@ function autoGroups(co, regs) {
 // leaving out suburbs that would sit on top of a city already picked.
 function pickCities(co, regs) {
   const names = new Set(regs.map(i => i.n)), rank = c => (c.cap === 1 ? 3e9 : 0) + c.pop * (c.cap === 2 ? 1.6 : 1);
-  const all = ITEMS.filter(c => c.kind === "city" && c.co === co && names.has(c.a1)).sort((a, b) => rank(b) - rank(a));
+  const all = ITEMS.filter(c => c.kind === "city" && c.tier < 5 && c.co === co && names.has(c.a1)).sort((a, b) => rank(b) - rank(a));
   const has = new Set(), out = all.filter(c => !has.has(c.a1) && has.add(c.a1)), max = Math.max(out.length, Math.min(9, Math.max(4, regs.length + 3)));
   for (const c of all) {
     if (out.length >= max) break;
@@ -1346,7 +1428,7 @@ function cityInfo(it) {
   const facts = [it.cap === 1 ? "Capital of " + it.co : it.cap === 2 && it.a1 ? cap1(seatWord(it.co)) + " of " + it.a1 : "", it.pop ? fmtPop(it.pop) + " people" : ""].filter(Boolean);
   return { hook: hook + ".", rel: rel + ".", facts };
 }
-const infoOf = it => it.kind === "nature" ? { hook: it.hook, rel: "", facts: [it.t] } : it.kind === "city" ? cityInfo(it) : regionInfo(it);
+const infoOf = it => it.kind === "nature" || it.kind === "site" ? { hook: it.hook, rel: "", facts: [it.t] } : it.kind === "city" ? cityInfo(it) : regionInfo(it);
 const lessonKey = (co, g, k) => co + "|" + g.name + "|" + k;
 const lessonRec = (co, g, k) => S.learn.les[lessonKey(co, g, k)];
 const cityTestKey = co => co + "|c", cityLessons = co => course(co).groups.filter(g => g.cities.length);
@@ -2036,6 +2118,7 @@ function lExitTo(co, page) { lClear(); setMode(L_prevMode && L_prevMode !== "lea
 // In the regular quiz: after a miss, show the memory hook and a way into the right lesson.
 function quizTip(it) {
   if (it.kind === "nature") return "<span class='tipq'><b>Remember:</b> " + esc(it.hook) + " <button class='link' data-learn='" + esc(it.id) + "'>Learn this set</button></span>";
+  if (it.kind === "site") return "<span class='tipq'><b>Remember:</b> " + esc(it.hook) + "</span>";
   if (it.kind === "country") return spotHtml(it, "tipq spotq");
   try {
     const inf = infoOf(it);
@@ -2048,12 +2131,12 @@ $("msg").addEventListener("click", e => {
   if (!b) { if ($("bar").classList.contains("clip")) { msgOpen = !msgOpen; fitMsg(); } return; }
   const it = BYID.get(b.dataset.learn); if (!it) return;
   if (it.kind === "nature") return startLesson({ kind: "nat", ni: it.set });
-  const { gi } = groupOf(it);
-  if (gi >= 0) startLesson({ co: it.co, gi, kind: it.kind === "city" ? "c" : "r" });
+  const { C, gi } = groupOf(it);
+  if (gi >= 0) startLesson({ co: it.co, gi, kind: it.kind === "city" && C.groups[gi].cities.length ? "c" : "r" });
 });
 
 /* ================= boot ================= */
-if (/[?&]debug\b/.test(location.search)) window.__wf = { map, BYID, labelPt, startLesson, openSheet, course, lAsk, nextQuestion, get Q() { return Q; }, set Q(v) { Q = v; }, get L() { return L; }, get S() { return S; } };
+if (/[?&]debug\b/.test(location.search)) window.__wf = { map, BYID, labelPt, startLesson, openSheet, setMode, newMatch, matchScore, placePin, guess, onGo, ITEMS, pickEndless, pickReview, citiesOf, COUNTRY, REGIONS_BY_CO, studySelect, neutralView, course, lAsk, nextQuestion, get Q() { return Q; }, set Q(v) { Q = v; }, get L() { return L; }, get S() { return S; } };
 if ("serviceWorker" in navigator && location.protocol === "https:") addEventListener("load", () => navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {}));
 /* Live updates: GitHub Pages lets browsers (and the iPhone app's web view) cache files for 10 minutes, so ask
    the server directly whether index.html or app.js changed. Opening the app on a stale copy reloads at once,
@@ -2097,9 +2180,12 @@ setTimeout(bootDone, 12000);
 // Phone controls and toasts float just above the dock, however tall its message makes it.
 if (window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty("--dock", $("bar").offsetHeight + "px")).observe($("bar"));
 const natP = fetch("data/nature.json?v=1").then(r => r.ok ? r.json() : null).catch(() => null); // the app works without it
+const placeP = fetch("data/places.json?v=1").then(r => r.ok ? r.json() : null).catch(() => null); // small towns and landmarks
 const dataP = fetch("data/geo.json?v=8").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
-Promise.all([dataP, mapReady, natP]).then(([D, , N]) => {
+Promise.all([dataP, mapReady, natP, placeP]).then(([D, , N, P]) => {
+  if (P) D.cities.push(...P.towns);
   const { cityFeats } = buildData(D);
+  if (P) buildSites(P.sites);
   if (N) buildNature(N);
   else { S.set.kinds = S.set.kinds.filter(k => k !== "nature"); if (!S.set.kinds.length) S.set.kinds = ["city", "region"]; }
   G.src("countries", { type: "FeatureCollection", features: countryFeatures.map(f => ({ type: "Feature", geometry: f.geometry, properties: { id: f.properties.id } })) });

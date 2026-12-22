@@ -740,7 +740,7 @@ function reveal(it, g, res) {
     if (g) G.line(g, at);
     G.mark(at, it.n);
     head = res.dist == null ? "<strong>" + esc(it.n) + "</strong> is here" : res.dist < 15 ? "Right on <strong>" + esc(it.n) + "</strong>" : "<strong>" + esc(it.n) + "</strong> is " + fmtKm(res.dist) + " away";
-    if (it.a1 && it.a1 !== it.n) head += ", in " + esc(it.a1);
+    if (it.a1 && it.a1 !== it.n && bareName(it) === it.n) head += ", in " + esc(it.a1);
   } else if (it.kind === "nature") {
     const tapped = g && !res.inside ? natAt(g, ITEMS.filter(x => x.kind === "nature" && x.g === it.g && x !== it)) : null;
     G.shapes(tapped ? [[tapped.f, "#ff6b57"], [it.f, "#43d39a"]] : [[it.f, "#43d39a"]]);
@@ -784,7 +784,7 @@ function useHint() {
     else txt = "It's in the <strong>" + compass([it.lon, it.lat], c) + "</strong> of " + esc(it.co) + ".";
   } else if (it.kind === "region") {
     const big = ITEMS.filter(x => x.kind === "city" && x.co === it.co && x.a1 === it.n && norm(x.n) !== norm(it.n)).sort((a, b) => b.pop - a.pop)[0];
-    if (big) { G.mark([big.lon, big.lat], big.n, true); txt = "Its largest city is <strong>" + esc(big.n) + "</strong> (marked)."; }
+    if (big) { G.mark([big.lon, big.lat], bareName(big), true); txt = "Its largest city is <strong>" + esc(bareName(big)) + "</strong> (marked)."; }
     else txt = "It's in the <strong>" + compass(d3.geoCentroid(it.f), c) + "</strong> of " + esc(it.co) + ".";
   } else {
     const nb = COUNTRY.get(it.n).nb.filter(n => n !== it.n);
@@ -848,7 +848,7 @@ function studySelect(it, fly) {
   const r = rec(it.id), st = status(r);
   let t = "<strong>" + esc(it.n) + "</strong> · ";
   if (it.kind === "city") {
-    t += (it.cap === 1 ? "capital of " : "city in ") + esc(it.co) + (it.a1 && it.a1 !== it.n ? ", " + esc(it.a1) : "") + (it.pop ? " · " + fmtPop(it.pop) + " people" : "");
+    t += (it.cap === 1 ? "capital of " : "city in ") + esc(it.co) + (it.a1 && it.a1 !== it.n && bareName(it) === it.n ? ", " + esc(it.a1) : "") + (it.pop ? " · " + fmtPop(it.pop) + " people" : "");
     G.mark([it.lon, it.lat], null);
     if (fly) map.flyTo({ center: [it.lon, it.lat], zoom: 10, duration: dur(1800), essential: true });
   } else {
@@ -1330,8 +1330,8 @@ function regionInfo(it) {
   const same = (it.nb || []).filter(n => n.co === it.co).sort((a, b) => (C.order.get(a.id) || 0) - (C.order.get(b.id) || 0)).map(n => short(n.n));
   const abroad = [...new Set((it.nb || []).filter(n => n.co !== it.co).map(n => n.co))];
   const facts = [];
-  if (capC && norm(capC.n) !== norm(it.n)) facts.push((capC.cap === 1 ? "National capital: " : cap1(seatWord(it.co)) + ": ") + capC.n.replace(/\s+/g, " "));
-  if (big && big !== capC && norm(big.n) !== norm(it.n)) facts.push("Biggest city: " + big.n.replace(/\s+/g, " "));
+  if (capC && norm(capC.n) !== norm(it.n)) facts.push((capC.cap === 1 ? "National capital: " : cap1(seatWord(it.co)) + ": ") + bareName(capC).replace(/\s+/g, " "));
+  if (big && big !== capC && norm(big.n) !== norm(it.n)) facts.push("Biggest city: " + bareName(big).replace(/\s+/g, " "));
   if (same.length) facts.push("Touches " + same.slice(0, 6).join(", ") + (same.length > 6 ? " +" + (same.length - 6) : ""));
   if (abroad.length) facts.push("Borders " + abroad.join(", "));
   const hook = C.hooks.get(it.id);
@@ -1608,6 +1608,10 @@ function startLesson(spec) {
   lNextStep();
 }
 const listOf = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
+// "Charleston (West Virginia)" names its state because South Carolina has a bigger one. Where the state is already said, or is the question, leave it out.
+const bareName = c => c.kind === "city" && c.a1 && c.n.endsWith(" (" + c.a1 + ")") ? c.n.slice(0, -c.a1.length - 3) : c.n;
+// "Which state is Charleston in?" has no fair answer when the lesson has both Charlestons.
+const askState = (c, all) => stateOf(c) && !all.some(o => o !== c && bareName(o) === bareName(c));
 const stateOf = c => c.kind === "city" && c.a1 ? regionByName(c.co, c.a1) : null;
 let L_prevMode = "endless";
 function lClear(keepMode) {
@@ -1635,7 +1639,7 @@ function lNextStep() {
     if (L.spec.kind === "miss") L.screens = L.items.map(it => ({ it }));
     L.mi = 0; return lMeet();
   }
-  L.queue = L.step === "recall" ? shuffle(L.items.concat(L.review)) : shuffle(L.step === "state" ? L.items.filter(stateOf) : L.items);
+  L.queue = L.step === "recall" ? shuffle(L.items.concat(L.review)) : shuffle(L.step === "state" ? L.items.filter(c => askState(c, L.items)) : L.items);
   L.first = new Map(); L.misses = [];
   L.total = L.queue.length; L.done = new Set(); L.fb = null; L.cur = null;
   if (L.step === "test") L.t0 = Date.now();
@@ -1844,7 +1848,7 @@ function lAsk() {
   if (L.isCity && L.far.includes(stateOf(it))) L.zoomed = true; // back to the main view for the next one
   const isRev = L.review.includes(it);
   const k = L.done.size + 1, tot = L.total;
-  lCard(it.n.replace(/\s+/g, " "), (L.step === "state" ? "Which " + L.C.tw : STEP_NAME[L.step]) + " " + Math.min(k, tot) + " of " + tot + (isRev ? " · review" : ""));
+  lCard((L.step === "state" ? bareName(it) : it.n).replace(/\s+/g, " "), (L.step === "state" ? "Which " + L.C.tw : STEP_NAME[L.step]) + " " + Math.min(k, tot) + " of " + tot + (isRev ? " · review" : ""));
   const wide = it.kind === "nature" && (b => (b[1][0] - b[0][0]) > 110)(lFitBounds().toArray()); // more than one side of the globe shows at once
   const how = L.step === "state" ? "Which " + L.C.tw + " is it in? Tap it." : L.step === "find" ? (L.isCity ? "Tap its dot." : it.kind === "nature" ? "Tap it among the highlighted places." : "Tap it among the outlined areas.") : L.step === "test" ? "Tap it on the map." : L.isCity ? "No dots now. Tap where it is." : "No outlines now. Tap where it is.";
   lBar({ msg: "<strong>" + how + (wide ? " Spin the globe if you need to." : "") + "</strong><span class='sm'>" + (off ? esc(off) : L.step === "find" ? "Recognize it first; recall comes next." : L.step === "state" ? "Place the " + esc(L.C.tw) + " first, then the city inside it." : L.step === "test" ? "First-try answers count. Misses come back at the end." : isRev ? "From an earlier group: keeps old ones fresh." : "Wrong answers come back after two more.") + "</span>", go: "", skip: "Show me" });
@@ -1948,7 +1952,7 @@ function lAnswer(ok, tapped, guessPt) {
     L.done.add(it.id);
     lDraw();
     const msgs = ["Yes.", "Got it.", "Right.", "Nice.", "Exactly."];
-    setBar({ msg: "<strong style='color:var(--good)'>" + rnd(msgs) + "</strong> " + esc(it.n.replace(/\s+/g, " ")) + (L.step === "state" ? (short(stateOf(it).n) === it.n ? "" : " is in " + esc(short(stateOf(it).n)) + ".") : L.isCity && L.lastDist != null && L.step !== "find" ? " <span class='muted'>(" + fmtKm(L.lastDist) + " off)</span>" : ""), go: "" });
+    setBar({ msg: "<strong style='color:var(--good)'>" + rnd(msgs) + "</strong> " + esc((L.step === "state" ? bareName(it) : it.n).replace(/\s+/g, " ")) + (L.step === "state" ? (short(stateOf(it).n) === it.n ? "" : " is in " + esc(short(stateOf(it).n)) + ".") : L.isCity && L.lastDist != null && L.step !== "find" ? " <span class='muted'>(" + fmtKm(L.lastDist) + " off)</span>" : ""), go: "" });
     L.wait = true;
     lTimer = setTimeout(() => { L && (L.wait = false, lAsk()); }, dur(650) || 250);
     return;
@@ -1959,7 +1963,7 @@ function lAnswer(ok, tapped, guessPt) {
   lDraw();
   const inf = infoOf(it);
   let head;
-  if (L.step === "state") head = (tapped ? "That's <strong>" + esc(tapped.n) + "</strong>. " : "") + "<strong>" + esc(it.n.replace(/\s+/g, " ")) + "</strong> is " + (short(stateOf(it).n) === it.n ? "the highlighted one." : "in <strong>" + esc(stateOf(it).n) + "</strong>, highlighted.");
+  if (L.step === "state") head = (tapped ? "That's <strong>" + esc(tapped.n) + "</strong>. " : "") + "<strong>" + esc(bareName(it).replace(/\s+/g, " ")) + "</strong> is " + (short(stateOf(it).n) === it.n ? "the highlighted one." : "in <strong>" + esc(stateOf(it).n) + "</strong>, highlighted.");
   else if (!tapped && !guessPt) head = "<strong>" + esc(it.n) + "</strong> is highlighted.";
   else if (L.isCity) head = (tapped ? "That's near <strong>" + esc(tapped.n.replace(/\s+/g, " ")) + "</strong>. " : "") + "<strong>" + esc(it.n.replace(/\s+/g, " ")) + "</strong> is " + (guessPt ? fmtKm(gdist(guessPt, [it.lon, it.lat])) + " away" : "here") + ".";
   else head = tapped ? "That's <strong>" + esc(tapped.n) + "</strong>. " + esc(short(it.n)) + " is the highlighted one, " + dir8(labelPt(tapped), labelPt(it)) + " of it." : (it.kind === "nature" ? "Not quite" : "That's outside " + esc(L.co || "the area")) + ". <strong>" + esc(it.n) + "</strong> is highlighted.";
@@ -2093,7 +2097,7 @@ setTimeout(bootDone, 12000);
 // Phone controls and toasts float just above the dock, however tall its message makes it.
 if (window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty("--dock", $("bar").offsetHeight + "px")).observe($("bar"));
 const natP = fetch("data/nature.json?v=1").then(r => r.ok ? r.json() : null).catch(() => null); // the app works without it
-const dataP = fetch("data/geo.json?v=7").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+const dataP = fetch("data/geo.json?v=8").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
 Promise.all([dataP, mapReady, natP]).then(([D, , N]) => {
   const { cityFeats } = buildData(D);
   if (N) buildNature(N);

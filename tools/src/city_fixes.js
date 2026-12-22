@@ -129,7 +129,15 @@ const ADD = [
   ["Tuguegarao", "Philippines", "Cagayan Valley", 17.616, 121.723, 115105, 4, 2], ["Calamba", "Philippines", "CALABARZON", 14.212, 121.165, 316612, 4, 2],
   ["Calapan", "Philippines", "MIMAROPA", 13.412, 121.18, 66008, 4, 2], ["Pagadian", "Philippines", "Zamboanga Peninsula", 7.826, 123.437, 186852, 4, 2],
   ["Koronadal", "Philippines", "SOCCSKSARGEN", 6.503, 124.847, 125502, 4, 2], ["Butuan", "Philippines", "Caraga", 8.949, 125.544, 309709, 4, 2],
-  ["Dumaguete", "Philippines", "Negros Island Region", 9.306, 123.308, 113541, 4, 2]
+  ["Dumaguete", "Philippines", "Negros Island Region", 9.306, 123.308, 113541, 4, 2],
+  // US states that had no city at all: the biggest city and the capital (Charleston is both). A name another US city already has
+  // gets its state in brackets, or the two would share an id; the app drops the brackets where they give the answer away (bareName).
+  ["Billings", "United States", "Montana", 45.783, -108.501, 110263, 4, 0], ["Helena", "United States", "Montana", 46.593, -112.036, 30581, 4, 2],
+  ["Burlington", "United States", "Vermont", 44.476, -73.212, 42452, 4, 0], ["Montpelier", "United States", "Vermont", 44.26, -72.575, 7592, 4, 2],
+  ["Manchester", "United States", "New Hampshire", 42.996, -71.455, 110229, 4, 0], ["Concord", "United States", "New Hampshire", 43.208, -71.538, 42620, 4, 2],
+  ["Portland (Maine)", "United States", "Maine", 43.657, -70.259, 66881, 4, 0], ["Augusta (Maine)", "United States", "Maine", 44.311, -69.779, 18471, 4, 2],
+  ["Sioux Falls", "United States", "South Dakota", 43.55, -96.7, 171544, 4, 0], ["Pierre", "United States", "South Dakota", 44.368, -100.351, 14002, 4, 2],
+  ["Charleston (West Virginia)", "United States", "West Virginia", 38.35, -81.633, 49736, 4, 2]
 ];
 
 // Dots more than 12 km from the city itself, moved to the GeoNames position [lat, lon].

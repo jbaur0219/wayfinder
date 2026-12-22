@@ -1276,6 +1276,18 @@ function autoGroups(co, regs) {
     return { base, items, tip: "Anchor on " + items[0].n + ", the biggest " + tw + " here, " + where(gc(cl), box, co) + ". Then add the others one at a time: each touches one you already know, so learn it by direction (\"just north of...\")." };
   }).map(g => (g.name = used[g.base] > 1 ? g.base + ": around " + short(g.items[0].n) : g.base, g));
 }
+// The cities a group teaches: one for every state that has any (its capital or biggest), then the group's biggest,
+// leaving out suburbs that would sit on top of a city already picked.
+function pickCities(co, regs) {
+  const names = new Set(regs.map(i => i.n)), rank = c => (c.cap === 1 ? 3e9 : 0) + c.pop * (c.cap === 2 ? 1.6 : 1);
+  const all = ITEMS.filter(c => c.kind === "city" && c.co === co && names.has(c.a1)).sort((a, b) => rank(b) - rank(a));
+  const has = new Set(), out = all.filter(c => !has.has(c.a1) && has.add(c.a1)), max = Math.max(out.length, Math.min(9, Math.max(4, regs.length + 3)));
+  for (const c of all) {
+    if (out.length >= max) break;
+    if ((c.cap || c.tier <= 3) && !out.includes(c) && out.every(o => gdist([o.lon, o.lat], [c.lon, c.lat]) >= 60)) out.push(c);
+  }
+  return out.sort((a, b) => b.pop - a.pop);
+}
 function course(co) {
   if (COURSES.has(co)) return COURSES.get(co);
   const H = LEARN[co], regs = regionsOf(co), tw = typeWord(co);
@@ -1287,13 +1299,7 @@ function course(co) {
     if (rest.length) groups.push({ name: "The rest", tip: "", items: bfsOrder(rest) });
   } else groups = autoGroups(co, regs);
   const order = new Map(); groups.forEach((g, gi) => g.items.forEach((it, k) => order.set(it.id, gi * 100 + k)));
-  for (const g of groups) {
-    const names = new Set(g.items.map(i => i.n));
-    const cs = ITEMS.filter(c => c.kind === "city" && c.co === co && names.has(c.a1));
-    const rank = c => (c.cap === 1 ? 3e9 : 0) + c.pop * (c.cap === 2 ? 1.6 : 1);
-    g.cities = cs.filter(c => c.cap || c.tier <= 3).sort((a, b) => rank(b) - rank(a)).slice(0, Math.min(8, Math.max(4, g.items.length + 1)));
-    g.cities.sort((a, b) => b.pop - a.pop);
-  }
+  for (const g of groups) g.cities = pickCities(co, g.items);
   const n = regs.length, sizes = groups.map(g => g.items.length);
   // "17 regions and 3 cities": the redrawn countries have clean types, the others don't.
   const other = {}; if (REDRAWN.test(co)) for (const r of regs) if (r.t !== tw) other[r.t] = (other[r.t] || 0) + 1;
@@ -1333,7 +1339,8 @@ function regionInfo(it) {
 }
 function cityInfo(it) {
   const st = it.a1 && regionByName(it.co, it.a1), c = COUNTRY.get(it.co);
-  const bigger = ITEMS.filter(x => x.kind === "city" && x.co === it.co && x.pop > it.pop && x !== it && (x.tier <= 2 || x.cap)).sort((a, b) => gdist([a.lon, a.lat], [it.lon, it.lat]) - gdist([b.lon, b.lat], [it.lon, it.lat]))[0];
+  const taught = new Set(regionsOf(it.co).length ? citiesOf(it.co) : []), known = taught.size ? x => taught.has(x) : () => true; // measure from a city the lessons teach
+  const bigger = ITEMS.filter(x => x.kind === "city" && x.co === it.co && known(x) && x.pop > it.pop && x !== it && (x.tier <= 2 || x.cap)).sort((a, b) => gdist([a.lon, a.lat], [it.lon, it.lat]) - gdist([b.lon, b.lat], [it.lon, it.lat]))[0];
   const hook = st ? cap1(where([it.lon, it.lat], st.box, st.n)) : cap1(where([it.lon, it.lat], c ? c.main : [it.lon - 1, it.lat - 1, it.lon + 1, it.lat + 1], it.co));
   const rel = bigger ? Math.round(gdist([bigger.lon, bigger.lat], [it.lon, it.lat]) / 10) * 10 + " km " + dir8([bigger.lon, bigger.lat], [it.lon, it.lat]) + " of " + bigger.n.replace(/\s+/g, " ") : "The biggest city in " + it.co;
   const facts = [it.cap === 1 ? "Capital of " + it.co : it.cap === 2 && it.a1 ? cap1(seatWord(it.co)) + " of " + it.a1 : "", it.pop ? fmtPop(it.pop) + " people" : ""].filter(Boolean);
@@ -1342,6 +1349,8 @@ function cityInfo(it) {
 const infoOf = it => it.kind === "nature" ? { hook: it.hook, rel: "", facts: [it.t] } : it.kind === "city" ? cityInfo(it) : regionInfo(it);
 const lessonKey = (co, g, k) => co + "|" + g.name + "|" + k;
 const lessonRec = (co, g, k) => S.learn.les[lessonKey(co, g, k)];
+const cityTestKey = co => co + "|c", cityLessons = co => course(co).groups.filter(g => g.cities.length);
+const citiesOf = co => course(co).groups.flatMap(g => g.cities);
 function nextLesson(co) {
   const C = course(co);
   let gi = C.groups.findIndex(g => !lessonRec(co, g, "r"));
@@ -1349,7 +1358,9 @@ function nextLesson(co) {
   const t = S.learn.test[co];
   if (!t || t.best < 90) return { co, kind: "test" };
   gi = C.groups.findIndex(g => g.cities.length && !lessonRec(co, g, "c"));
-  return gi >= 0 ? { co, gi, kind: "c" } : null;
+  if (gi >= 0) return { co, gi, kind: "c" };
+  const ct = S.learn.test[cityTestKey(co)];
+  return cityLessons(co).length && (!ct || ct.best < 90) ? { co, kind: "ctest" } : null;
 }
 function confPairs() {
   const out = [];
@@ -1433,13 +1444,14 @@ const METHOD = [
   ["Mix in old groups.", "Recall slips in places from earlier groups, so you learn to tell them apart, not just repeat the last few."],
   ["Fix mix-ups directly.", "Wayfinder notices which places you confuse and drills them side by side."],
   ["Use landmarks.", "Borders often follow things you can see from above: rivers, lakes, coasts, ruler-straight survey lines. Spot it tips point them out with teal markers, so you find the place by looking, not guessing."],
-  ["Hang cities on states.", "Learn the states first, then place each city inside its state and relative to a bigger city nearby."],
+  ["Hang cities on states.", "Learn the states first. City lessons then ask which state each city is in before you place it, so the two stick together."],
   ["Review right before you forget.", "Learned places come back in Review after 1, 3, 7, 21 and 60 days."]
 ];
 const natKey = ni => "~nature|" + NAT_SETS[ni].n;
 function lessonLabel(spec) {
   if (spec.kind === "nat") return NAT_SETS[spec.ni].n;
   if (spec.kind === "test") return "Map test";
+  if (spec.kind === "ctest") return "City map test";
   const C = course(spec.co), g = C.groups[spec.gi];
   return g.name + (spec.kind === "c" ? " cities" : "");
 }
@@ -1451,7 +1463,7 @@ function renderLearn() {
   const nx = nextLesson(cur);
   const pairs = confPairs().slice(0, 5);
   const cos = [...REGIONS_BY_CO.keys()].filter(co => regionsOf(co).length >= 3);
-  const prog = co => { const C = COURSES.get(co); const done = Object.keys(S.learn.les).filter(k => k.startsWith(co + "|") && k.endsWith("|r")).length; return { done, total: C ? C.groups.length : 0 }; };
+  const prog = co => { const C = COURSES.get(co); if (!C) return { done: 0, total: 0 }; const cl = C.groups.filter(g => g.cities.length); return { done: C.groups.filter(g => lessonRec(co, g, "r")).length + cl.filter(g => lessonRec(co, g, "c")).length, total: C.groups.length + cl.length }; };
   const masteredIn = co => { const rs = regionsOf(co); return [rs.filter(r => status(rec(r.id)) === "mastered").length, rs.length]; };
   const started = co => Object.keys(S.learn.les).some(k => k.startsWith(co + "|")) || S.learn.test[co];
   cos.forEach(co => course(co));
@@ -1462,11 +1474,11 @@ function renderLearn() {
     P.innerHTML = "<button class='back' id='lHome'>" + ICON.back + "Learn</button><h2 class='ctitle'>" + title + "</h2>" + body();
     return;
   }
-  const C = course(cur), g = nx && nx.kind !== "test" ? C.groups[nx.gi] : null;
+  const C = course(cur), g = nx && nx.gi != null ? C.groups[nx.gi] : null;
   const nav = (id, key, t, d, n) => "<button class='item' data-lpage='" + id + "'>" + key + "<span class='nm'>" + t + "<small>" + d + "</small></span>" + (n ? "<em>" + n + "</em>" : "") + ICON.chev + "</button>";
   P.innerHTML =
     "<div class='lnext'><small>" + (nx ? "Up next in " + esc(cur) : esc(cur)) + "</small><b>" + (nx ? esc(lessonLabel(nx)) : "Course complete") + "</b><span>" +
-    (nx ? (nx.kind === "test" ? "Fill in all " + C.n + " " + pl(C.tw) + " from memory." : nx.kind === "c" ? plural(g.cities.length, "city") + ", each placed inside its " + C.tw + "." : g.items.length + " " + pl(C.tw) + ", about 3 minutes.") : "Pick another country below, or keep it fresh in Review.") + "</span>" +
+    (nx ? (nx.kind === "test" ? "Fill in all " + C.n + " " + pl(C.tw) + " from memory." : nx.kind === "ctest" ? "Place all " + citiesOf(cur).length + " cities from memory." : nx.kind === "c" ? plural(g.cities.length, "city") + ", each placed inside its " + C.tw + "." : g.items.length + " " + pl(C.tw) + ", about 3 minutes.") : "Pick another country below, or keep it fresh in Review.") + "</span>" +
     "<div class='btnrow'>" + (nx ? "<button class='go' id='lStartNext'>Start</button>" : "") + "<button class='ghost' data-open='" + esc(cur) + "'>All lessons</button></div></div>" +
     (NAT_SETS.length ? "<h4>Beyond borders</h4><div class='group'>" + nav("nature", ICON.nature, "Rivers, seas and mountains", "The physical map, with a memory line for each", NAT_SETS.filter((x, i) => S.learn.les[natKey(i)]).length + " of " + NAT_SETS.length) + "</div>" : "") +
     "<h4>Memory tools</h4><div class='group'>" +
@@ -1506,22 +1518,24 @@ function renderCourse(P, co) {
     if (!courseCam) courseCam = { center: map.getCenter(), zoom: map.getZoom() };
     courseFlown = co; const c = COUNTRY.get(co); if (c) G.fitLL(boundsLL(c.main), 1400, 6, isPhone() ? null : { left: $("sheet").offsetLeft + $("sheet").offsetWidth + 30 }); }
   const C = course(co), nx = nextLesson(co), t = S.learn.test[co];
-  const rs = regionsOf(co), m = rs.filter(r => status(rec(r.id)) === "mastered").length;
-  const done = C.groups.filter(g => lessonRec(co, g, "r")).length;
-  const btn = (gi, k, l, r, n, pri) => "<button data-les='" + gi + "' data-k='" + k + "'" + (pri ? " class='pri'" : "") + ">" + l + " <em>" + (r ? r.acc + "%" : n) + "</em></button>";
+  const rs = regionsOf(co);
+  const mast = l => l.filter(i => status(rec(i.id)) === "mastered").length + "/" + l.length;
+  const cl = cityLessons(co), cs = citiesOf(co), ct = S.learn.test[cityTestKey(co)];
+  const row = (name, gs, k, l, t) => "<b>" + name + "</b><span>" + gs.filter(g => lessonRec(co, g, k)).length + "/" + gs.length + "</span><span>" + mast(l) + "</span><span>" + (t ? t.best + "%" : "–") + "</span>";
+  const btn = (gi, k, l, r, n, pri) => "<button data-les='" + gi + "' data-k='" + k + "'" + (pri ? " class='pri'" : "") + ">" + l + " <em" + (r ? " class='ok'" : "") + ">" + (r ? "✓ " + r.acc + "%" : n) + "</em></button>";
   const tool = (attrs, cls, label, n, w) => n ? "<button class='item' " + attrs + "><i class='key" + cls + "'></i><span class='nm'>" + label + "</span><em>" + plural(n, w) + "</em>" + ICON.chev + "</button>" : "";
   const tools = tool("data-tour-co='" + esc(co) + "'", " sp", "Landmark tour", spotTourItems({ co }).length, "tip") + tool("data-names-co='" + esc(co) + "'", "", "What the names mean", nameRegions(co).length, "name");
   P.innerHTML = "<button class='back' id='lBack'>" + ICON.back + "Learn</button>" +
     "<h2 class='ctitle'>" + esc(co) + "</h2><p class='intro'>" + esc(C.intro) + "</p>" +
-    "<div class='tiles'>" + tile(done + "/" + C.groups.length, "Lessons") + tile(m + "/" + rs.length, "Mastered") + tile(t ? t.best + "%" : "–", "Test best") + "</div>" +
+    "<div class='ctab'><i></i><i>Lessons</i><i>Mastered</i><i>Test best</i>" + row(cap1(pl(C.tw)), C.groups, "r", rs, t) + (cl.length ? row("Cities", cl, "c", cs, ct) : "") + "</div>" +
     "<h4>Lessons</h4><div class='group'>" + C.groups.map((g, gi) => {
-      const r = lessonRec(co, g, "r"), c = lessonRec(co, g, "c"), up = nx && nx.gi === gi && nx.kind !== "test";
-      return "<div class='lesson" + (up ? " nextup" : "") + "'><div class='lh'><span class='num" + (r ? " done" : "") + "'>" + (r ? "✓" : gi + 1) + "</span><span class='lt'>" + esc(g.name) + "<small>" + g.items.map(i => esc(short(i.n))).join(", ") + "</small></span></div>" +
+      const r = lessonRec(co, g, "r"), c = lessonRec(co, g, "c"), up = nx && nx.gi === gi, all = r && (c || !g.cities.length);
+      return "<div class='lesson" + (up ? " nextup" : "") + "'><div class='lh'><span class='num" + (all ? " done" : "") + "'>" + (all ? "✓" : gi + 1) + "</span><span class='lt'>" + esc(g.name) + "<small>" + g.items.map(i => esc(short(i.n))).join(", ") + "</small></span></div>" +
         "<div class='lb'>" + btn(gi, "r", cap1(pl(C.tw)), r, g.items.length, up && nx.kind === "r") + (g.cities.length ? btn(gi, "c", "Cities", c, g.cities.length, up && nx.kind === "c") : "") + "</div></div>";
     }).join("") + "</div>" +
     (tools ? "<h4>Memory tools</h4><div class='group'>" + tools + "</div>" : "") +
-    "<h4>Check yourself</h4><p class='muted' style='margin-top:0'>The map test asks for all " + rs.length + " " + esc(pl(C.tw)) + " in random order and fills the map in as you go. Aim for 90% on the first try.</p>" +
-    "<div class='btnrow'><button class='" + (nx && nx.kind === "test" ? "go" : "ghost") + "' id='lTest'>Map test</button><button class='ghost' id='lPractice'>Play Endless here</button></div>";
+    "<h4>Check yourself</h4><p class='muted' style='margin-top:0'>The map test asks for all " + rs.length + " " + esc(pl(C.tw)) + " in random order and fills the map in as you go. " + (cl.length ? "The city test does the same for " + cs.length + " cities. " : "") + "Aim for 90% on the first try.</p>" +
+    "<div class='btnrow'><button class='" + (nx && nx.kind === "test" ? "go" : "ghost") + "' id='lTest'>Map test</button>" + (cl.length ? "<button class='" + (nx && nx.kind === "ctest" ? "go" : "ghost") + "' id='lCTest'>City test</button>" : "") + "</div><div class='btnrow' style='margin-top:8px'><button class='ghost' id='lPractice'>Play Endless here</button></div>";
 }
 $("pane-learn").addEventListener("click", e => {
   const t = e.target, P = $("pane-learn");
@@ -1537,12 +1551,13 @@ $("pane-learn").addEventListener("click", e => {
   if (tr) { closeSheet(); startLesson(tr.dataset.tourCo ? { kind: "spot", co: tr.dataset.tourCo } : tr.dataset.tourCont ? { kind: "spot", cont: tr.dataset.tourCont } : { kind: "spot", cities: true }); return; }
   const l = t.closest("[data-les]"); if (l) { closeSheet(); startLesson({ co: learnCo, gi: +l.dataset.les, kind: l.dataset.k }); return; }
   if (t.closest("#lTest")) { closeSheet(); startLesson({ co: learnCo, kind: "test" }); return; }
+  if (t.closest("#lCTest")) { closeSheet(); startLesson({ co: learnCo, kind: "ctest" }); return; }
   if (t.closest("#lPractice")) { closeSheet(); S.set.countries = [learnCo]; if (!S.set.kinds.includes("region")) S.set.kinds.push("region"); save(); setMode("endless"); toast("Practicing " + learnCo); }
 });
 
 /* ================= learn: running a lesson ================= */
 let L = null, lMarks = [], lTimer = 0;
-const STEP_NAME = { meet: "Meet", find: "Find", recall: "Recall", test: "Map test" };
+const STEP_NAME = { meet: "Meet", state: "Which state", find: "Find", recall: "Recall", test: "Map test" };
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 function startLesson(spec) {
   if (!DATA_OK || !spec) return;
@@ -1560,6 +1575,8 @@ function startLesson(spec) {
     screens = pairs.map(p => ({ pair: p }));
   } else if (spec.kind === "test") {
     C = course(spec.co); items = shuffle(regionsOf(spec.co)); title = spec.co; sub = "Map test"; steps = ["test"];
+  } else if (spec.kind === "ctest") {
+    C = course(spec.co); items = citiesOf(spec.co); title = spec.co + " cities"; sub = "City map test"; steps = ["test"];
   } else if (spec.kind === "spot") {
     if (spec.co) C = course(spec.co);
     items = spotTourItems(spec); title = "Landmark tour"; sub = spec.co || (spec.cont ? "Countries · " + spec.cont : "Cities"); steps = ["meet"];
@@ -1580,15 +1597,22 @@ function startLesson(spec) {
     review = shuffle(earlier.flatMap(x => spec.kind === "c" ? x.cities : x.items)).slice(0, 3);
   }
   if (!items.length) return toast("Nothing to learn here yet");
+  // City lessons first tie each city to its state, which also brings the group's states back to mind.
+  const states = items[0].kind === "city" ? [...new Set((g ? g.items : []).concat(items.map(stateOf)).filter(Boolean))] : [];
+  if (steps.includes("find") && new Set(items.map(stateOf).filter(Boolean)).size > 1) steps.splice(1, 0, "state");
   if (spec.co) { S.learn.cur = spec.co; save(); }
-  L = { spec, C, g, items, review, title, sub, steps, si: -1, screens, isCity: items[0].kind === "city", isCountry: items[0].kind === "country" || items[0].kind === "nature", tour: spec.kind === "spot" || spec.kind === "names", names: spec.kind === "names", co: spec.co || null, t0: Date.now(), first: new Map(), misses: [] };
+  // Alaska and Hawaii would shrink the other Pacific states to nothing, so practice frames the mainland and says what's off screen.
+  const main = spec.co && COUNTRY.get(spec.co).main, off = main ? states.filter(s => !inBox(main, labelPt(s))) : [], far = off.length < states.length ? off : [];
+  L = { spec, C, g, items, states, far, review, title, sub, steps, si: -1, screens, isCity: items[0].kind === "city", isCountry: items[0].kind === "country" || items[0].kind === "nature", tour: spec.kind === "spot" || spec.kind === "names", names: spec.kind === "names", co: spec.co || null, t0: Date.now(), first: new Map(), misses: [] };
   $("bar").classList.add("lrn"); $("card").classList.add("lrn"); $("cardX").hidden = false;
   lNextStep();
 }
+const listOf = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
+const stateOf = c => c.kind === "city" && c.a1 ? regionByName(c.co, c.a1) : null;
 let L_prevMode = "endless";
 function lClear(keepMode) {
   clearTimeout(lTimer);
-  lMarks.forEach(m => m.remove()); lMarks = []; spotHide();
+  lMarks.forEach(m => m.remove()); lMarks = []; spotHide(); whereShow(null);
   G.src("lrn", EMPTY);
   $("bar").classList.remove("lrn"); $("card").classList.remove("lrn"); $("cardX").hidden = true; $("backBtn").hidden = true;
   $("skipBtn").querySelector(".t").textContent = "Show me"; G.src("line", EMPTY);
@@ -1611,7 +1635,7 @@ function lNextStep() {
     if (L.spec.kind === "miss") L.screens = L.items.map(it => ({ it }));
     L.mi = 0; return lMeet();
   }
-  L.queue = L.step === "recall" ? shuffle(L.items.concat(L.review)) : shuffle(L.items);
+  L.queue = L.step === "recall" ? shuffle(L.items.concat(L.review)) : shuffle(L.step === "state" ? L.items.filter(stateOf) : L.items);
   L.first = new Map(); L.misses = [];
   L.total = L.queue.length; L.done = new Set(); L.fb = null; L.cur = null;
   if (L.step === "test") L.t0 = Date.now();
@@ -1623,15 +1647,17 @@ function lFitBounds() {
   // Alaska's box crosses the date line, so shift each box to the same side of the world as the first one.
   const addBox = b => { const [[w, s], [e, n]] = boundsLL(b), ref = pts.length ? (pts[0][0] + pts[1 % pts.length][0]) / 2 : 0, k = pts.length ? 360 * Math.round((ref - (w + e) / 2) / 360) : 0; pts.push([w + k, s], [e + k, n]); };
   const add = it => addBox(it.kind === "city" ? [it.lon, it.lat, it.lon, it.lat] : it.box);
-  if (L.isCity && L.step === "recall") { L.items.concat(L.review).forEach(c => { add(c); const st = regionByName(c.co, c.a1); if (st) add(st); }); }
+  const near = c => !L.far.includes(stateOf(c));
+  if (L.isCity && L.step === "recall") { L.items.concat(L.review).filter(near).forEach(c => { add(c); const st = stateOf(c); if (st) add(st); }); }
   else if (L.step === "test" || L.step === "recall") {
     const cos = [...new Set(L.items.concat(L.review).map(i => i.co))];
     cos.forEach(co => { const c = COUNTRY.get(co); if (c) addBox(c.main); });
     if (L.step === "recall") L.items.concat(L.review).forEach(add);
   } else if (L.step === "meet" && L.screens[L.mi] && L.screens[L.mi].pair) { const p = L.screens[L.mi].pair; add(p.a); add(p.b); }
   else {
-    L.items.forEach(add);
-    if (L.isCity) L.items.forEach(c => { const st = regionByName(c.co, c.a1); if (st) add(st); });
+    const all = !L.isCity;
+    L.items.filter(c => all || near(c)).forEach(add);
+    if (L.isCity) L.states.filter(s => all || !L.far.includes(s)).forEach(add);
   }
   const lb = new maplibregl.LngLatBounds(pts[0], pts[0]); pts.forEach(p => lb.extend(p));
   return lb;
@@ -1641,7 +1667,7 @@ function lLayers() {
   ["ref", "dots", "prog-region", "prog-country"].forEach(id => vis(id, false));
   applyBase(false); vis("countries", S.opt.borders !== "off");
   const cityClose = L && L.isCity && L.step === "meet" && L.screens && L.screens[L.mi] && L.screens[L.mi].it; // zoomed into one city: the simplified state lines would cut through it
-  const showLines = L && !L.isCountry && !cityClose && (L.step === "meet" || L.step === "find" || L.step === "test" || (L.isCity && L.step === "recall"));
+  const showLines = L && !L.isCountry && !cityClose && (L.step === "meet" || L.step === "state" || L.step === "find" || L.step === "test" || (L.isCity && L.step === "recall"));
   vis("lrn-fill", !cityClose); vis("lrn-line", !cityClose);
   if (showLines && L.co) { vis("states", true); filt("states", ["==", ["get", "co"], L.co]); }
   else if (showLines) { vis("states", true); filt("states", null); }
@@ -1695,6 +1721,19 @@ function infoHtml(it, opts = {}) {
   const inf = infoOf(it);
   return "<span class='hook'>" + esc(inf.hook) + "</span>" + spotHtml(it) + nameHtml(it) + (opts.noFacts ? "" : "<span class='facts'>" + [inf.rel].concat(inf.facts).filter(Boolean).map(esc).join(" · ") + "</span>");
 }
+// Opens a city lesson from the states it hangs on.
+function cityIntro() {
+  const big = L.items[0], known = L.g && lessonRec(L.co, L.g, "r"), w = L.states.length === 1 ? L.C.tw : pl(L.C.tw);
+  return (known ? "You know " + (L.states.length === 1 ? "this " : "these ") + w + ". Now hang the cities on them" : "Each city hangs on one of these " + w) + ", starting with the biggest, " + big.n.replace(/\s+/g, " ") + (stateOf(big) && short(stateOf(big).n) !== big.n ? " in " + short(stateOf(big).n) : "") + ".";
+}
+// Close up on a city its state no longer fits on screen, so a small map keeps showing where in the state you are.
+function whereShow(it) {
+  const st = it && stateOf(it), el = $("where"); el.hidden = !st; if (!st) return;
+  const p = d3.geoMercator().rotate([-labelPt(st)[0], 0]).fitExtent([[8, 8], [92, 92]], st.f), [x, y] = p([it.lon, it.lat]);
+  const ring = r => "M" + r.map(c => p(c).map(v => v.toFixed(1)).join(" ")).join("L") + "Z", g = st.f.geometry;
+  const d = (g.type === "Polygon" ? [g.coordinates] : g.coordinates).map(q => q.map(ring).join("")).join("");
+  el.innerHTML = "<svg viewBox='0 0 100 100' aria-hidden='true'><path d='" + d + "'/><circle cx='" + x.toFixed(1) + "' cy='" + y.toFixed(1) + "' r='5.5'/></svg><span>" + esc(short(st.n)) + "</span>";
+}
 /* --- Meet: preview the whole group, then each place with its hook --- */
 function lMeet() {
   const sc = L.screens[L.mi], n = L.screens.length;
@@ -1715,9 +1754,9 @@ function lMeet() {
   if (L.isCity) {
     const it = sc.it;
     const st = it && regionByName(it.co, it.a1);
-    const states = [...new Set(ofItems.map(c => regionByName(c.co, c.a1)).filter(Boolean))];
+    const states = L.states;
     shapes = states.map(s => [s, "#ffffff", s === st ? 0.16 : 0.04, s === st ? "#5cc8ff" : "#ffffff", s === st ? 3 : 1, s === st ? 1 : 0.4]);
-    marks = states.map(s => ({ ll: labelPt(s), text: short(s.n), cls: s === st ? "chip" : "" }));
+    marks = it ? [] : states.map(s => ({ ll: labelPt(s), text: short(s.n) })); // close up, the small state map names it
     ofItems.slice(0, metUpTo).forEach(c => marks.push({ dot: true, ll: [c.lon, c.lat], text: c.n.replace(/\s+/g, " "), cls: c === it ? "cur" : "" }));
   } else {
     shapes = ofItems.map((it, i) => i < metUpTo ? [it, colorOf(it), sc.it === it ? 0.5 : 0.22, sc.it === it ? "#ffffff" : colorOf(it), sc.it === it ? 3.2 : 1.6] : [it, "#ffffff", 0.05, "#ffffff", 1, 0.5]);
@@ -1728,13 +1767,14 @@ function lMeet() {
   if (sc.overview) {
     lCard(L.title, "Meet");
     const known = L.C ? L.C.groups.slice(0, L.spec.gi).filter(x => lessonRec(L.co, x, "r")).length : 0;
-    lBar({ msg: "<strong>" + ofItems.length + " " + (L.isCity ? "cities" : pl(L.C ? L.C.tw : "place")) + " in this lesson.</strong>" + (L.g && L.g.tip ? "<span class='hook'>" + esc(L.g.tip) + "</span>" : "") + (L.isCity ? "<span class='facts'>Each city is placed inside its " + esc(L.C.tw) + " and measured from a bigger city nearby.</span>" : known ? "<span class='facts'>Recall will also mix in places from earlier groups.</span>" : ""), go: "Meet them", skip: "Skip to practice" });
+    lBar({ msg: "<strong>" + ofItems.length + " " + (L.isCity ? "cities" : pl(L.C ? L.C.tw : "place")) + " in this lesson.</strong>" + (L.isCity ? "<span class='hook'>" + esc(cityIntro()) + "</span>" : L.g && L.g.tip ? "<span class='hook'>" + esc(L.g.tip) + "</span>" : "") + (L.isCity ? "<span class='facts'>Each city is placed inside its " + esc(L.C.tw) + " and measured from a bigger city nearby.</span>" : known ? "<span class='facts'>Recall will also mix in places from earlier groups.</span>" : ""), go: "Meet them", skip: "Skip to practice" });
   } else {
     const it = sc.it;
     lCard(it.n.replace(/\s+/g, " "), "Meet " + L.mi + " of " + (n - 1));
     lBar({ msg: infoHtml(it), go: L.mi < n - 1 ? "Next" : "Start practice", back: L.mi > 0, skip: "Skip to practice" });
   }
   if (sc.it) spotShow(sc.it); else spotHide();
+  whereShow(L.isCity ? sc.it : null);
   if (sc.it) lFlyToPlace(sc.it);
   else G.fitLL(lFitBounds(), 1000, L.isCity ? 9 : 8);
 }
@@ -1796,16 +1836,18 @@ function lTour(sc, n) {
 }
 /* --- Find / Recall / Test --- */
 function lAsk() {
-  clearTimeout(lTimer); spotHide();
+  clearTimeout(lTimer); spotHide(); whereShow(null);
   L.fb = null;
+  if (L.zoomed) { L.zoomed = false; lFit(700); }
   if (!L.queue.length) return lNextStep();
-  const it = L.cur = L.queue.shift();
+  const it = L.cur = L.queue.shift(), off = L.isCity && L.step !== "test" && L.far.length ? listOf(L.far.map(s => short(s.n))) + (L.far.length > 1 ? " are" : " is") + " farther away. Zoom out to reach " + (L.far.length > 1 ? "them." : "it.") : "";
+  if (L.isCity && L.far.includes(stateOf(it))) L.zoomed = true; // back to the main view for the next one
   const isRev = L.review.includes(it);
   const k = L.done.size + 1, tot = L.total;
-  lCard(it.n.replace(/\s+/g, " "), STEP_NAME[L.step] + " " + Math.min(k, tot) + " of " + tot + (isRev ? " · review" : ""));
+  lCard(it.n.replace(/\s+/g, " "), (L.step === "state" ? "Which " + L.C.tw : STEP_NAME[L.step]) + " " + Math.min(k, tot) + " of " + tot + (isRev ? " · review" : ""));
   const wide = it.kind === "nature" && (b => (b[1][0] - b[0][0]) > 110)(lFitBounds().toArray()); // more than one side of the globe shows at once
-  const how = L.step === "find" ? (L.isCity ? "Tap its dot." : it.kind === "nature" ? "Tap it among the highlighted places." : "Tap it among the outlined areas.") : L.step === "test" ? "Tap it on the map." : L.isCity ? "No dots now. Tap where it is." : "No outlines now. Tap where it is.";
-  lBar({ msg: "<strong>" + how + (wide ? " Spin the globe if you need to." : "") + "</strong><span class='sm'>" + (L.step === "find" ? "Recognize it first; recall comes next." : L.step === "test" ? "First-try answers count. Misses come back at the end." : isRev ? "From an earlier group: keeps old ones fresh." : "Wrong answers come back after two more.") + "</span>", go: "", skip: "Show me" });
+  const how = L.step === "state" ? "Which " + L.C.tw + " is it in? Tap it." : L.step === "find" ? (L.isCity ? "Tap its dot." : it.kind === "nature" ? "Tap it among the highlighted places." : "Tap it among the outlined areas.") : L.step === "test" ? "Tap it on the map." : L.isCity ? "No dots now. Tap where it is." : "No outlines now. Tap where it is.";
+  lBar({ msg: "<strong>" + how + (wide ? " Spin the globe if you need to." : "") + "</strong><span class='sm'>" + (off ? esc(off) : L.step === "find" ? "Recognize it first; recall comes next." : L.step === "state" ? "Place the " + esc(L.C.tw) + " first, then the city inside it." : L.step === "test" ? "First-try answers count. Misses come back at the end." : isRev ? "From an earlier group: keeps old ones fresh." : "Wrong answers come back after two more.") + "</span>", go: "", skip: "Show me" });
   lDraw();
 }
 function lDraw() {
@@ -1814,15 +1856,23 @@ function lDraw() {
   if (L.isCity) {
     const states = [...new Set(L.items.map(c => regionByName(c.co, c.a1)).filter(Boolean))];
     if (L.step === "find") states.forEach(s => shapes.push([s, "#ffffff", 0.03, "#ffffff", 1, 0.35]));
+    if (L.step === "state") {
+      const got = new Set(L.items.filter(okIt).map(stateOf));
+      for (const s of L.states) {
+        const bad = L.fb && L.fb.tapped === s, now = L.fb && stateOf(L.fb.it) === s;
+        shapes.push(now ? [s, "#ffc23d", 0.4, "#ffffff", 3] : bad ? [s, "#ff6b57", 0.4, "#ff6b57", 2.5] : [s, "#ffffff", 0.07, "#ffffff", 1.8]);
+        if (now || bad || got.has(s)) marks.push({ ll: labelPt(s), text: short(s.n), cls: now ? "chip" : bad ? "bad chip" : "" });
+      }
+    }
     for (const c of L.items.concat(L.review)) {
       if (okIt(c)) marks.push({ dot: true, ll: [c.lon, c.lat], text: c.n.replace(/\s+/g, " "), cls: "ok" });
       else if (L.step === "find") marks.push({ dot: true, ll: [c.lon, c.lat] });
     }
     if (L.fb) {
-      const { it, tapped, guess } = L.fb;
+      const { it, guess } = L.fb, tapped = L.step === "state" ? null : L.fb.tapped;
       marks.push({ dot: true, ll: [it.lon, it.lat], text: it.n.replace(/\s+/g, " "), cls: "cur" });
       if (tapped && tapped !== it) marks.push({ dot: true, ll: [tapped.lon, tapped.lat], text: tapped.n.replace(/\s+/g, " "), cls: "bad" });
-      const st = regionByName(it.co, it.a1); if (st) shapes.push([st, "#5cc8ff", 0.12, "#5cc8ff", 2.5]);
+      const st = stateOf(it); if (st && L.step !== "state") shapes.push([st, "#5cc8ff", 0.12, "#5cc8ff", 2.5]);
       if (guess) G.line(guess, [it.lon, it.lat]);
     }
   } else {
@@ -1849,13 +1899,21 @@ function lTap(e) {
   let ok = false, tapped = null;
   if (L.isCity) {
     const pool = L.items.concat(L.review);
-    if (L.step === "find") {
+    if (L.step === "state") {
+      tapped = L.states.find(x => d3.geoContains(x.f, p)) || L.states.find(x => distToShape(x.f, p) * k < 9);
+      if (!tapped) return toast("Tap one of the outlined areas");
+      ok = tapped === stateOf(it);
+    } else if (L.step === "find") {
+      // dots too close together to pick apart: zoom in on the tap and let them tap again
+      const near = pool.filter(c => !L.done.has(c.id)).map(c => map.project([c.lon, c.lat])).filter(q => Math.hypot(q.x - e.point.x, q.y - e.point.y) < 26);
+      if (near.length > 1 && near.some(q => Math.hypot(q.x - near[0].x, q.y - near[0].y) < 22 && q !== near[0]) && map.getZoom() < 9) { L.zoomed = true; lFlyTo(p, Math.min(9.5, map.getZoom() + 2), 700); return toast("Zoomed in. Tap your dot."); }
       let bd = Infinity; for (const c of pool) { if (L.done.has(c.id) && c !== it) continue; const q = map.project([c.lon, c.lat]), d = Math.hypot(q.x - e.point.x, q.y - e.point.y); if (d < bd) { bd = d; tapped = c; } }
       if (bd > 34) return toast("Tap one of the dots");
       ok = tapped === it;
     } else {
       const dist = gdist(p, [it.lon, it.lat]), K = (COUNTRY.get(it.co) || { K: 200 }).K;
-      ok = dist <= Math.max(25, 15 + 0.16 * K) || dist * k < 16;
+      const tol = Math.max(25, 15 + 0.16 * K);
+      ok = dist <= tol || (dist * k < 16 && dist <= tol * 1.5); // a finger's width, but not half a country when zoomed out
       L.lastDist = dist;
       if (!ok) { tapped = pool.filter(c => c !== it).sort((a, b) => gdist(p, [a.lon, a.lat]) - gdist(p, [b.lon, b.lat]))[0]; if (tapped && gdist(p, [tapped.lon, tapped.lat]) > 60) tapped = null; }
     }
@@ -1882,26 +1940,27 @@ function lAnswer(ok, tapped, guessPt) {
     L.first.set(it.id, ok);
     if (!ok) L.misses.push(it);
     if (L.step === "recall" || L.step === "test") learn(it, ok ? 100 : 15, ok ? GOOD : AGAIN);
-    if (ok && L.step !== "find") clearConfusion(it);
+    if (ok && L.step !== "find") clearConfusion(L.step === "state" ? stateOf(it) : it);
   }
-  if (!ok && tapped) noteConfusion(it, tapped);
+  if (!ok && tapped) noteConfusion(L.step === "state" ? stateOf(it) : it, tapped);
   G.src("line", EMPTY);
   if (ok) {
     L.done.add(it.id);
     lDraw();
     const msgs = ["Yes.", "Got it.", "Right.", "Nice.", "Exactly."];
-    setBar({ msg: "<strong style='color:var(--good)'>" + rnd(msgs) + "</strong> " + esc(it.n.replace(/\s+/g, " ")) + (L.isCity && L.lastDist != null && L.step !== "find" ? " <span class='muted'>(" + fmtKm(L.lastDist) + " off)</span>" : ""), go: "" });
+    setBar({ msg: "<strong style='color:var(--good)'>" + rnd(msgs) + "</strong> " + esc(it.n.replace(/\s+/g, " ")) + (L.step === "state" ? (short(stateOf(it).n) === it.n ? "" : " is in " + esc(short(stateOf(it).n)) + ".") : L.isCity && L.lastDist != null && L.step !== "find" ? " <span class='muted'>(" + fmtKm(L.lastDist) + " off)</span>" : ""), go: "" });
     L.wait = true;
     lTimer = setTimeout(() => { L && (L.wait = false, lAsk()); }, dur(650) || 250);
     return;
   }
   // wrong: show both, explain, and bring it back soon
-  L.fb = { it, tapped, guess: L.isCity && L.step !== "find" ? guessPt : null };
+  L.fb = { it, tapped, guess: L.isCity && L.step !== "find" && L.step !== "state" ? guessPt : null };
   L.queue.splice(Math.min(2, L.queue.length), 0, it);
   lDraw();
   const inf = infoOf(it);
   let head;
-  if (!tapped && !guessPt) head = "<strong>" + esc(it.n) + "</strong> is highlighted.";
+  if (L.step === "state") head = (tapped ? "That's <strong>" + esc(tapped.n) + "</strong>. " : "") + "<strong>" + esc(it.n.replace(/\s+/g, " ")) + "</strong> is " + (short(stateOf(it).n) === it.n ? "the highlighted one." : "in <strong>" + esc(stateOf(it).n) + "</strong>, highlighted.");
+  else if (!tapped && !guessPt) head = "<strong>" + esc(it.n) + "</strong> is highlighted.";
   else if (L.isCity) head = (tapped ? "That's near <strong>" + esc(tapped.n.replace(/\s+/g, " ")) + "</strong>. " : "") + "<strong>" + esc(it.n.replace(/\s+/g, " ")) + "</strong> is " + (guessPt ? fmtKm(gdist(guessPt, [it.lon, it.lat])) + " away" : "here") + ".";
   else head = tapped ? "That's <strong>" + esc(tapped.n) + "</strong>. " + esc(short(it.n)) + " is the highlighted one, " + dir8(labelPt(tapped), labelPt(it)) + " of it." : (it.kind === "nature" ? "Not quite" : "That's outside " + esc(L.co || "the area")) + ". <strong>" + esc(it.n) + "</strong> is highlighted.";
   const sp = spotShow(it);
@@ -1937,10 +1996,10 @@ function lFinish() {
     $("lmDone").onclick = () => { closeModal(); lExitTo(co); };
     return;
   }
-  if (sp.kind === "test") {
-    const t = S.learn.test[sp.co] || { best: 0 }; const isBest = acc > (t.best || 0);
-    S.learn.test[sp.co] = { best: Math.max(acc, t.best || 0), last: acc, t: Date.now(), secs };
-    title = esc(sp.co) + " map test";
+  if (sp.kind === "test" || sp.kind === "ctest") {
+    const key = sp.kind === "test" ? sp.co : cityTestKey(sp.co), t = S.learn.test[key] || { best: 0 }; const isBest = acc > (t.best || 0);
+    S.learn.test[key] = { best: Math.max(acc, t.best || 0), last: acc, t: Date.now(), secs };
+    title = esc(sp.co) + (sp.kind === "test" ? "" : " city") + " map test";
     body = "<p>" + right + " of " + assessed.length + " on the first try in " + Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0") + "." + (isBest && t.best ? " New best." : "") + (acc >= 90 ? " That's mastery. Keep it with Review." : " Aim for 90%.") + "</p>";
   } else {
     if (sp.kind === "nat" && !sp.items) S.learn.les[natKey(sp.ni)] = { t: Date.now(), acc };
@@ -1959,7 +2018,7 @@ function lFinish() {
   setBar({ msg: "<strong>Lesson done.</strong> Pick what's next.", go: "Next" });
   modal("<h2>" + title + "</h2>" + body + res + missList +
     "<div class='btnrow'>" + (missItems.length && spec.kind !== "mix" ? "<button class='ghost' id='lmMiss'>" + (missItems.length === 1 ? "Learn the one I missed" : "Learn my " + missItems.length + " misses") + "</button>" : "<button class='ghost' id='lmAgain'>Again</button>") +
-    (next ? "<button class='go' id='lmNext'>Next: " + esc(next.kind === "test" ? "map test" : lessonLabel(next)) + "</button>" : "<button class='go' id='lmDone'>Done</button>") + "</div>" +
+    (next ? "<button class='go' id='lmNext'>Next: " + esc(next.kind === "test" ? "map test" : next.kind === "ctest" ? "city map test" : lessonLabel(next)) + "</button>" : "<button class='go' id='lmDone'>Done</button>") + "</div>" +
     "<div class='btnrow' style='margin-top:8px'><button class='ghost' id='lmCourse'>" + (sp.kind === "nat" ? "All lessons" : "Back to course") + "</button></div>");
   const go = s => { closeModal(); startLesson(s); };
   if ($("lmMiss")) $("lmMiss").onclick = () => go(spec.kind === "nat" ? { kind: "nat", ni: spec.ni, items: missItems } : { co, kind: "miss", items: missItems });

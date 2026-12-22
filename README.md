@@ -5,8 +5,8 @@ A satellite-globe geography trainer for learning where the world's cities, state
 Live: https://jbaur0219.github.io/wayfinder/
 
 ## Modes
-- **Endless**: tap the globe to place each named place and get a 0-100 score. Only places you have not been asked yet.
-- **Match**: five rounds from famous to obscure, scored like MapTap out of 1,000 (100 within 22 km, then 100 × e^(-3.5 × km / 16,250); at least 25 in the right country and 10 on the right continent; rounds count 1, 1, 2, 3, 3). Asks cities, small towns, landmarks and a few nature places, and picks a continent and country first so big countries don't crowd out the rest. Each guess also gets our own stricter score, and that one decides what goes to Review. No hints.
+- **Endless**: tap the globe to place each named place and get 0-100 points. Only places you have not been asked yet.
+- **Match**: five rounds from famous to obscure, scored out of 1,000 (rounds count 1, 1, 2, 3, 3). Asks cities, small towns, landmarks and a few nature places, and picks a continent and country first so big countries don't crowd out the rest. No hints.
 - **Review**: places that are due, the ones you are closest to forgetting first, then weak spots.
 - **Daily 5**: the same five places for everyone each day, scored out of 500, with a shareable result.
 - **Study map**: satellite imagery with names, city dots and your progress colored in. Search anything and fly to it.
@@ -24,11 +24,13 @@ Hand-written memory hooks for 15 countries live in `learn-data.js`; other countr
 
 ## Learning
 Review timing is adaptive: each place has its own FSRS-7 memory model ([ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs), MIT) and comes back when you have about a 90% chance of still knowing it.
-- Grades: a score under 70 (or any answer with a hint) is a miss. Cities: 70-79 hard, 80-94 good, 95+ easy. States and countries: right is good, right within 6 seconds is easy. Lesson recall and map tests: right is good.
+- Every guess in every mode shows points the way MapTap scores: 100 within 22 km, then 100 × e^(-3.5 × km / 16,250), lifted to 25 + 0.75 × that in the right country or 10 + 0.9 × that on the right continent (up to 80). States, countries and nature places are 100 inside, then go by distance to the edge.
+- Review ignores those points. It uses our own stricter score, which isn't shown, so a far-off guess worth 81 points is still a miss.
+- Grades: a strict score under 70 (or any answer with a hint) is a miss. Cities: 70-79 hard, 80-94 good, 95+ easy. States and countries: right is good, right within 6 seconds is easy. Lesson recall and map tests: right is good.
 - Misses come back within a few questions. After a right answer the wait is at least 1 day, at most 180, and past 10 days it can't exceed 6 times the time since you last saw the place, so a lucky tap or a cram session doesn't send it months away.
 - Mastered means the place can wait 21 days or more.
 - Progress saved under the old fixed steps is converted on first load (`upgradeRecord`), with an untouched copy kept in localStorage as `wayfinder_sat_v1_before_fsrs`.
- Hints (state outline, largest city or neighboring countries) cap the score at 60. Progress is stored in your browser and can be exported/imported from Settings.
+ Hints (state outline, largest city or neighboring countries) cap the points at 60. Progress is stored in your browser and can be exported/imported from Settings.
 
 ## Nature
 299 seas, straits, rivers, lakes, deserts, mountains, islands, capes and plains, as a fourth quiz type ("Nature" under Quiz me on, with a filter by kind) and 29 Meet, Find, Recall lessons in Learn. Taps on a river are scored by distance to the river itself, and taps on areas by distance to the edge. `data/nature.json` is built by `tools/build_nature.js` from Natural Earth 10m; names, lessons and memory lines are in `tools/src/nature.js`.

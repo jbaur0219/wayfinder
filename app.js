@@ -578,22 +578,24 @@ function dailyItems(date) {
   return out;
 }
 const today = () => localDate();
+const dayAvg = d => d.pn ? Math.round(d.pts / d.pn) : "–"; // points shown on guesses; lessons have none
 function dailyState() { const d = today(); return S.daily[d] || (S.daily[d] = { sc: [] }); }
 const dailyDone = (d = today()) => S.daily[d] && S.daily[d].sc.length >= 5;
 function dailyStreak() { let n = 0, t = Date.now(); if (!dailyDone(localDate(t))) t -= DAY; while (dailyDone(localDate(t))) { n++; t -= DAY; } return n; }
 function playStreak() { let n = 0, t = Date.now(); if (!S.days[localDate(t)]) t -= DAY; while (S.days[localDate(t)]) { n++; t -= DAY; } return n; }
 
 /* ================= match ================= */
-// Five rounds from famous to obscure, scored the way MapTap does it: 100 within 22 km, then a slow fall with
-// distance, and later rounds count double and triple. Review still goes by our own stricter score.
+// Five rounds from famous to obscure. Later rounds count double and triple, as in MapTap.
 const WEIGHT = [1, 1, 2, 3, 3], WORTH = ["", "", ", counts double", ", counts triple", ", counts triple"];
 const matchTotal = sc => sc.reduce((a, x, i) => a + Math.round(x * WEIGHT[i]), 0);
-function matchScore(it, g) {
-  const km = it.kind === "nature" ? natDist(it, g) : d3.geoDistance(g, [it.lon, it.lat]) * R_EARTH;
-  const base = km <= 22 ? 100 : km > 16250 ? 0 : 100 * Math.exp(-3.5 * km / 16250), at = countryAt(g);
+// The points shown after every guess, in every mode, the way MapTap scores: 100 within 22 km, then a slow fall
+// with distance. `hit` comes from scoreFor, whose own stricter score is never shown: it decides what goes to Review.
+function matchScore(it, g, hit = scoreFor(it, g)) {
+  if (hit.inside) return 100;
+  const km = hit.dist, base = km <= 22 ? 100 : km > 16250 ? 0 : 100 * Math.exp(-3.5 * km / 16250), at = countryAt(g);
   let lift = 0;
   if (at && it.kind !== "nature") { // on land in the right country or continent
-    const home = countryAt([it.lon, it.lat]), a = at.properties.n, h = home ? home.properties.n : it.co, ca = (COUNTRY.get(a) || {}).cont, ch = (COUNTRY.get(h) || {}).cont;
+    const home = isPt(it) ? countryAt([it.lon, it.lat]) : null, a = at.properties.n, h = home ? home.properties.n : it.kind === "country" ? it.n : it.co, ca = (COUNTRY.get(a) || {}).cont, ch = (COUNTRY.get(h) || {}).cont;
     lift = a === h ? 25 + 0.75 * base : ca && ca === ch ? 10 + 0.9 * base : 0;
   }
   return Math.round(Math.max(base, Math.min(80, lift)));
@@ -783,20 +785,21 @@ function scoreFor(it, g) {
   if (inside || (it.small && dist < 40)) return { dist, inside: true, score: 100 };
   return { dist, inside: false, score: Math.round(70 * Math.exp(-dist / (it.small ? 250 : 350))) };
 }
-const WORD = s => s >= 95 ? "Perfect" : s >= 85 ? "Excellent" : s >= 70 ? "Good" : s >= 40 ? "Close" : s > 0 ? "Miss" : "Missed";
 function guess(giveUp) {
   if (!Q || Q.done) return;
   const it = Q.item, g = Q.guess;
   let res = giveUp || !g ? { score: 0, dist: null } : scoreFor(it, g);
-  if (Q.hint && res.score > 60) res.score = 60;
+  res.pts = res.dist == null ? 0 : matchScore(it, g, res);
+  if (Q.hint) { res.score = Math.min(60, res.score); res.pts = Math.min(60, res.pts); }
   Q.done = true; Q.score = res.score;
   learn(it, res.score, gradeFor(it, res.score, Date.now() - Q.t0));
-  session.n++; session.sum += res.score; session.streak = res.score >= 70 ? session.streak + 1 : 0;
+  const day = S.days[today()]; day.pn = (day.pn || 0) + 1; day.pts = (day.pts || 0) + res.pts; save();
+  session.n++; session.sum += res.pts; session.streak = res.score >= 70 ? session.streak + 1 : 0;
   if (session.streak > S.best) S.best = session.streak;
-  if (mode === "daily") { dailyState().sc.push(res.score); save(); }
+  if (mode === "daily") { dailyState().sc.push(res.pts); save(); }
   if (mode === "match") {
-    const m = S.match.cur, pts = giveUp || !g ? 0 : matchScore(it, g);
-    res = { ...res, match: pts, round: m.sc.length }; m.sc.push(pts); m.km.push(res.dist == null ? null : Math.round(res.dist));
+    const m = S.match.cur;
+    res.round = m.sc.length; m.sc.push(res.pts); m.km.push(res.dist == null ? null : Math.round(res.dist));
     if (matchDone()) { S.match.hist.push({ d: today(), t: matchTotal(m.sc), ids: m.ids, sc: m.sc }); S.match.hist = S.match.hist.slice(-300); }
     save();
   }
@@ -831,12 +834,13 @@ function reveal(it, g, res) {
   }
   const r = rec(it.id);
   const inRev = mode === "review";
-  const next = res.score >= 70 ? "Next review " + inDays(r.iv) + "." : inRev ? "Comes back in a few questions." : "Added to Review.";
+  const next = res.score >= 70 ? "Next review " + inDays(r.iv) + "." : res.pts >= 70 ? "Still a miss, so it " + (inRev ? "comes back soon." : "goes to Review.") : inRev ? "Comes back in a few questions." : "Added to Review.";
   const capped = Q.hint ? " Hint used, max 60." : "";
-  const mt = res.match != null, last = mode === "daily" ? dailyState().sc.length >= 5 : mt && matchDone();
-  const verdict = mt ? "<strong style='color:" + scoreCol(res.match) + "'>" + (WEIGHT[res.round] > 1 ? res.match + " × " + WEIGHT[res.round] + " = " + res.match * WEIGHT[res.round] : res.match) + " points.</strong> " : "<strong style='color:" + scoreCol(res.score) + "'>" + WORD(res.score) + ".</strong> ";
+  const mt = mode === "match", last = mode === "daily" ? dailyState().sc.length >= 5 : mt && matchDone();
+  const w = mt ? WEIGHT[res.round] : 1;
+  const verdict = "<strong style='color:" + scoreCol(res.pts) + "'>" + (w > 1 ? res.pts + " × " + w + " = " + res.pts * w : res.pts) + (res.pts * w === 1 ? " point" : " points") + ".</strong> ";
   if (res.score < 70) pts.push(...spotShow(it));
-  setBar({ msg: head + ".<span class='sm'>" + verdict + (mode === "daily" ? "" : next) + capped + "</span>" + (res.score < 70 || it.kind === "nature" || it.kind === "site" ? quizTip(it) : "") + nameHtml(it), go: last ? "See results" : "Next", score: mt ? res.match : res.score });
+  setBar({ msg: head + ".<span class='sm'>" + verdict + (mode === "daily" ? "" : next) + capped + "</span>" + (res.score < 70 || it.kind === "nature" || it.kind === "site" ? quizTip(it) : "") + nameHtml(it), go: last ? "See results" : "Next", score: res.pts });
   applyLayers();
   revealView(pts, it);
   hud();
@@ -1062,7 +1066,7 @@ function renderPlay() {
       mbtn("daily", "Daily 5", dd ? "Done for today" : "The same five places for everyone", dd ? "<em>" + ds.sc.reduce((a, b) => a + b, 0) + " / 500</em>" : "") +
       mbtn("study", "Study map", "Explore with names on", "") + "</div>" +
       "<h4>What you're quizzed on</h4><div class='group'><button class='item' id='scopeBtn'>" + ICON.tune + "<span class='nm'>" + esc(scopeWhere()) + "<small>" + esc(scopeKinds()) + "</small></span><em>" + scopeN.toLocaleString() + "</em>" + ICON.chev + "</button></div>" +
-      "<h4>Today</h4><div class='tiles'>" + tile(td.n, "Answered") + tile(td.n ? Math.round(td.sum / td.n) : "–", "Average") + tile(playStreak(), "Day streak") + "</div>";
+      "<h4>Today</h4><div class='tiles'>" + tile(td.n, "Answered") + tile(dayAvg(td), "Average") + tile(playStreak(), "Day streak") + "</div>";
     return;
   }
   const list = [...counts].filter(([co]) => norm(co).includes(norm(cfilter))).sort((a, b) => (sel.has(b[0]) - sel.has(a[0])) || b[1].n - a[1].n);
@@ -1128,11 +1132,11 @@ function renderProgress() {
     "<div class='hero'><b>" + cnt.mastered.toLocaleString() + "</b><span>mastered of " + pool.length.toLocaleString() + " places. You've met " + played.toLocaleString() + ".</span></div>" +
     "<div class='stack' aria-hidden='true'>" + part("mastered", "var(--good)") + part("learning", "var(--mid)") + part("struggling", "var(--bad)") + "<i style='background:var(--fill2)'></i></div>" +
     "<div class='legend'>" + leg("mastered", "Mastered", "var(--good)") + leg("learning", "Learning", "var(--mid)") + leg("struggling", "Struggling", "var(--bad)") + leg("new", "Not met yet", "rgba(255,255,255,.3)") + "</div>" +
-    "<div class='tiles'>" + tile(playStreak(), "Day streak") + tile(td.n, "Today") + tile(td.n ? Math.round(td.sum / td.n) : "–", "Today's avg") + tile(total, "All answers") + tile(S.best, "Best run") + tile(dailyStreak(), "Daily 5 streak") + "</div>" +
+    "<div class='tiles'>" + tile(playStreak(), "Day streak") + tile(td.n, "Today") + tile(dayAvg(td), "Today's avg") + tile(total, "All answers") + tile(S.best, "Best run") + tile(dailyStreak(), "Daily 5 streak") + "</div>" +
     (mh.length ? "<h4>Matches</h4><div class='tiles'>" + tile(mh.length, "Played") + tile(Math.round(mh.slice(-10).reduce((a, h) => a + h.t, 0) / Math.min(10, mh.length)), "Last 10 avg") + tile(Math.max(...mh.map(h => h.t)), "Best") + "</div>" + (mh.length > 1 ? "<div class='chart' style='margin-top:12px'>" + mh.slice(-14).map((h, i) => "<i title='" + h.t + " out of 1,000' style='height:" + Math.max(5, h.t / 10) + "%;animation-delay:" + i * 18 + "ms;background:" + scoreCol(h.t / 10) + "'></i>").join("") + "</div><div class='chartx'><span>Older</span><span>Latest</span></div>" : "") : "") +
     (seen.length ? "<h4>Your memory right now</h4><div class='tiles'>" + tile(pct(known / seen.length), "Remembered") + tile(seen.filter(r => isDue(r, now)).length, "Due now") + tile(week, "Due this week") + "</div>" +
       "<h4>Reviews coming up</h4><div class='chart'>" + coming.map((n, i) => "<i title='" + plural(n, "review") + " " + (i ? inDays(i) : "today") + "' style='height:" + Math.max(5, 100 * n / maxC) + "%;animation-delay:" + i * 18 + "ms;background:" + (n ? "var(--blue)" : "var(--fill2)") + "'></i>").join("") + "</div><div class='chartx'><span>Today</span><span>In 2 weeks</span></div>" : "") +
-    "<h4>Last 14 days</h4><div class='chart'>" + bars.map((b, i) => "<i title='" + b.n + " answers" + (b.n ? ", average " + Math.round(b.sum / b.n) : "") + "' style='height:" + Math.max(5, 100 * b.n / maxN) + "%;animation-delay:" + i * 18 + "ms;background:" + (b.n ? scoreCol(b.sum / b.n) : "var(--fill2)") + "'></i>").join("") + "</div><div class='chartx'><span>2 weeks ago</span><span>Today</span></div>" +
+    "<h4>Last 14 days</h4><div class='chart'>" + bars.map((b, i) => "<i title='" + b.n + " answers" + (b.n ? ", " + pct((b.ok || 0) / b.n) + " right" : "") + "' style='height:" + Math.max(5, 100 * b.n / maxN) + "%;animation-delay:" + i * 18 + "ms;background:" + (b.n ? scoreCol(b.sum / b.n) : "var(--fill2)") + "'></i>").join("") + "</div><div class='chartx'><span>2 weeks ago</span><span>Today</span></div>" +
     "<h4>Weakest places</h4>" + (weak.length ? "<div class='group'>" + weak.map(it => { const r = rec(it.id); return "<button class='prow' data-study='" + esc(it.id) + "'><span class='nm'>" + esc(it.n) + "<small>" + (it.kind === "country" ? "Country" : esc(it.co)) + "</small></span><em>" + r.c + " of " + r.s + " right</em></button>"; }).join("") + "</div><div class='btnrow'><button class='go' id='drillWeak'>Review now</button></div>" : emptyHtml("Nothing missed yet.")) +
     (natRows.length ? "<h4>Nature</h4><div class='group'>" + natRows.map(o => "<button class='prow' data-nat='" + o.g + "'><span class='nm'>" + esc(o.co) + "<span class='minibar'><i style='width:" + Math.round(100 * o.m / o.n) + "%'></i></span></span><em>" + o.m + " of " + o.n + "</em></button>").join("") + "</div>" : "") +
     "<h4>By country</h4>" + (coRows.length ? "<div class='group'>" + coRows.map(o => "<button class='prow' data-co='" + esc(o.co) + "'><span class='nm'>" + esc(o.co) + "<span class='minibar'><i style='width:" + Math.round(100 * o.m / o.n) + "%'></i></span></span><em>" + o.m + " of " + o.n + "</em></button>").join("") + "</div>" + emptyHtml("Tap a country to practice just that country.") : emptyHtml("Play a few rounds and your countries show up here."));
@@ -1218,9 +1222,9 @@ function intro() {
 function dailySummary() {
   const ds = S.daily[today()]; if (!ds || ds.sc.length < 5) return;
   const items = dailyItems(today()), total = ds.sc.reduce((a, b) => a + b, 0);
-  const emo = ds.sc.map(s => s >= 90 ? "🟩" : s >= 70 ? "🟢" : s >= 40 ? "🟨" : "🟥").join("");
+  const emo = ds.sc.map(s => s >= 95 ? "🟩" : s >= 80 ? "🟢" : s >= 50 ? "🟨" : "🟥").join("");
   const share = "Wayfinder Daily 5 · " + new Date().toLocaleDateString(undefined, { month: "short", day: "numeric" }) + "\n" + emo + " " + total + "/500\n" + location.href.split(/[?#]/)[0];
-  modal("<div class='hero'><b>" + total + "</b><span>out of 500 in today's Daily 5</span></div><div class='rounds'>" + ds.sc.map((s, i) => "<i style='background:" + scoreCol(s) + ";animation-delay:" + i * 90 + "ms'></i>").join("") + "</div><p>" + (total >= 450 ? "Outstanding." : total >= 350 ? "Strong round." : total >= 250 ? "Solid. The misses are queued for review." : "The misses are queued in Review.") + " Daily streak: <strong>" + dailyStreak() + "</strong>.</p>" +
+  modal("<div class='hero'><b>" + total + "</b><span>out of 500 in today's Daily 5</span></div><div class='rounds'>" + ds.sc.map((s, i) => "<i style='background:" + scoreCol(s) + ";animation-delay:" + i * 90 + "ms'></i>").join("") + "</div><p>" + (total >= 475 ? "Outstanding." : total >= 440 ? "Strong round." : total >= 375 ? "Solid. The misses are queued for review." : "The misses are queued in Review.") + " Daily streak: <strong>" + dailyStreak() + "</strong>.</p>" +
     "<table class='dsum'>" + items.map((it, i) => "<tr><td>" + esc(it.n) + " <span class='muted'>" + esc(it.co) + "</span></td><td style='color:" + scoreCol(ds.sc[i]) + "'>" + ds.sc[i] + "</td></tr>").join("") + "</table>" +
     "<p class='muted'>New places at midnight.</p><div class='btnrow'><button class='ghost' id='shareBtn'>Share</button><button class='go' data-close id='keepBtn'>Keep playing</button></div>");
   $("shareBtn").onclick = () => shareText(share);

@@ -17,7 +17,8 @@ Guided courses for every country's states/provinces and their main cities. Each 
 - **Recall**: no outlines, with a few places from earlier groups mixed in. Misses come back two questions later.
 - **Map test**: every state of a country in random order; the map fills in as you go. 90% on the first try is the target.
 - **Mix-ups**: places you confuse (in lessons or Endless) are tracked and drilled side by side.
-- City lessons place each city inside its state and relative to a bigger city nearby.
+- City lessons come after the map test and hang cities on the states: Meet shows each city with a small map of its state, "Which state" asks for the state before Find and Recall ask for the city, and every state with a city in our data gets one (`pickCities`).
+- **City map test**: the same test for all of a country's lesson cities, once its city lessons are done.
 Hand-written memory hooks for 15 countries live in `learn-data.js`; other countries get generated groups and directions. Lesson results feed the same spaced review as Endless, and a miss in Endless shows the hook with a link to the right lesson. Landmark tips (`spot-data.js`) show in Meet, after a miss and in landmark tours, with teal markers on the map. Name clues (`names-data.js`) explain what a state or city name means when the meaning gives its position away (Uttar Pradesh = Northern Province, Hebei = North of the River); they show in Meet, after every guess on that place, in a per-country "What the names mean" tour and in Name decoder tours that teach recurring word parts.
 
 ## Learning

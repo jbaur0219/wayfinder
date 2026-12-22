@@ -105,6 +105,12 @@ body:has(#cardX:not([hidden])) #menuBtn{display:none}
 #sres button:hover,#sres button.kb{background:var(--raise)}
 #sres small{color:var(--dim);font-size:13px}
 
+/* ---------- where a city sits in its state (Meet close-ups) ---------- */
+#where{position:fixed;z-index:15;left:calc(16px + env(safe-area-inset-left));top:calc(78px + env(safe-area-inset-top));width:132px;padding:10px 10px 9px;border-radius:20px;text-align:center;pointer-events:none;animation:rise .5s var(--ease) both}
+#where svg{display:block;width:100%}#where path{fill:rgba(255,255,255,.16);stroke:#fff;stroke-width:1.4;stroke-linejoin:round}#where circle{fill:#5cc8ff;stroke:#0b0b0d;stroke-width:1.5}
+#where span{display:block;margin-top:5px;font-size:13px;font-weight:600;line-height:1.25;overflow-wrap:anywhere}
+@media (max-width:700px){#where{width:92px;padding:7px 7px 6px;border-radius:17px;top:calc(68px + env(safe-area-inset-top))}}
+
 /* ---------- the dock ---------- */
 #bar{position:fixed;z-index:20;left:50%;transform:translateX(-50%);bottom:calc(20px + var(--sb));display:flex;align-items:center;gap:14px;border-radius:26px;padding:10px;max-width:calc(100vw - 32px);min-width:min(520px,calc(100vw - 32px));transition:opacity .25s,transform .4s var(--ease)}
 #bar .msg{flex:1;min-width:0;font-size:15px;color:var(--dim);padding-left:4px}
@@ -206,6 +212,8 @@ body:has(#cardX:not([hidden])) #menuBtn{display:none}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;border-radius:18px;overflow:hidden}
 .tile{background:var(--fill);padding:13px 14px 12px;min-width:0}
 .tile b{display:block;font-weight:650;font-size:24px;line-height:1.15;letter-spacing:-.03em}.tile span{font-size:13px;color:var(--dim)}
+.ctab{display:grid;grid-template-columns:minmax(0,1.5fr) repeat(3,minmax(0,1fr));gap:12px 8px;align-items:baseline;background:var(--fill);border-radius:18px;padding:13px 16px 15px}
+.ctab i{font-style:normal;font-size:13px;color:var(--dim)}.ctab b{font-weight:600;font-size:15px;overflow:hidden;text-overflow:ellipsis}.ctab span{font-weight:650;font-size:18px;letter-spacing:-.02em}
 .hero{padding:6px 6px 0}
 .hero b{display:block;font-weight:650;font-stretch:108%;font-size:60px;line-height:1;letter-spacing:-.045em}
 .hero span{display:block;color:var(--dim);font-size:15px;margin-top:5px}
@@ -297,7 +305,9 @@ body:has(#cardX:not([hidden])) #menuBtn{display:none}
 .lesson .lb button{flex:1;height:42px;border-radius:21px;font-size:14px;font-weight:600;background:var(--fill);display:inline-flex;align-items:center;justify-content:center;gap:7px;transition:background .2s,transform .25s var(--ease)}
 .lesson .lb button:hover{background:var(--raise)}.lesson .lb button:active{transform:scale(.96)}
 .lesson .lb button.pri{background:#fff;color:#0b0b0d}
-.lesson .lb em{font-style:normal;font-size:13px;font-weight:500;opacity:.66}
+.lesson .lb em.ok{color:var(--good);opacity:1}.lesson .lb button.pri em.ok{color:inherit}
+.lesson .lb em:not(.ok){opacity:.66}
+.lesson .lb em{font-style:normal;font-size:13px;font-weight:500}
 .key{flex:none;width:10px;height:10px;margin:0 6px;border-radius:50%;background:var(--name)}
 .key.sp{background:var(--spot);border-radius:2px;transform:rotate(45deg)}
 
@@ -428,6 +438,7 @@ body:has(#cardX:not([hidden])) #menuBtn{display:none}
   <button class="go" id="goBtn" disabled>Guess</button>
 </div>
 
+<div id="where" class="glass" hidden></div>
 <div id="stats" hidden></div>
 
 <div id="scrim"></div>
@@ -455,6 +466,6 @@ body:has(#cardX:not([hidden])) #menuBtn{display:none}
 <script src="spot-data.js?v=1"></script>
 <script src="names-data.js?v=3"></script>
 <script src="fsrs.js?v=1"></script>
-<script src="app.js?v=20"></script>
+<script src="app.js?v=21"></script>
 </body>
 </html>

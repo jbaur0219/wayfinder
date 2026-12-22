@@ -34,6 +34,9 @@ Review timing is adaptive: each place has its own FSRS-7 memory model ([ts-fsrs]
 ## 3D mountains
 The mountain button (T) tilts the map and raises the terrain. It only exists when nothing is left to guess: after a guess, in Meet and on the Study map. Opening a question flattens the globe first, and no elevation loads while guessing, so relief can't hint and guess taps are plain flat-map taps. Elevation tiles: [Mapterhorn](https://mapterhorn.com/attribution) (open data, credit required, no key), zoom 0 to 12, drawn 1.6 times taller than real. If they can't load, the map just tilts.
 
+## Names in redrawn countries
+Esri's names layer is a picture that still has the old provinces and their borders in it. Where a country in `REDRAWN` (`app.js`) is in view at region zoom, `ownNames` hides that picture and names provinces and cities from our own data instead.
+
 ## Controls
 Menu (top left): modes, what to quiz (cities, states, countries, city depth, continents or individual countries), progress and settings.
 Layers (top right): satellite or plain map, country borders and state lines (off / after guess / always; Learn and the Study map show them), place names (after guess / always / off), study map dots and progress coloring.
@@ -48,8 +51,9 @@ The Earth is the only colorful thing on screen; the interface is neutral graphit
 - `data/geo.json`: borders, regions and 2,600 cities, built by `tools/build_data.js` from `tools/src` (Natural Earth derived).
 - `tools/src/city_fixes.js`: corrections to Natural Earth's city list (wrong provinces, false capitals, misplaced cities). `tools/check_cities.js` compares every city with GeoNames.
 - `tools/src/borders.json`: countries and states in one shared 1:10m topology, built by `tools/build_borders.js` from Natural Earth 10m files and the curated names in `tools/src/orig/` (run with `PCT=16`).
+- `tools/src/new_regions.json`: current provinces for the countries that changed after Natural Earth was drawn: Vietnam (34 provinces, 2025), Morocco (12 regions, 2015), DR Congo (26 provinces, 2015), Norway (15 counties, 2024), Kazakhstan (Abai, Jetisu and Ulytau, 2022) and Ethiopia (Southern Nations split in four, 2020-2023). `tools/fetch_new_regions.py` gets them from Overture Maps and `tools/redraw_regions.js` cuts them into `borders.json`. Ivory Coast has no drawn regions, so its 14 districts are only names on its cities (`city_fixes.js`).
 
-Imagery and labels: Esri World Imagery, World Dark Gray Base and World Boundaries and Places. Borders and places: Natural Earth (public domain). Terrain: Mapterhorn. Globe: MapLibre GL JS.
+Imagery and labels: Esri World Imagery, World Dark Gray Base and World Boundaries and Places. Borders and places: Natural Earth (public domain). Provinces of Vietnam, Morocco, DR Congo, Norway, Kazakhstan and Ethiopia: © OpenStreetMap contributors, Overture Maps Foundation, under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/), so the borders in `data/geo.json`, `tools/src/borders.json` and `tools/src/new_regions.json` are shared under the ODbL too. Terrain: Mapterhorn. Globe: MapLibre GL JS.
 
 ## iPhone app (TestFlight)
 The `ios/` folder is a Capacitor shell that opens the live site (`server.url` in `capacitor.config.json`), so every merge to `main` reaches the app as soon as GitHub Pages deploys, with no new TestFlight build. Opening the app on an out-of-date copy reloads it at once, and coming back to it picks up new versions too. With no connection it shows a friendly offline screen (`tools/app/offline.html`) that reconnects on its own. Progress in the app is separate from Safari's.

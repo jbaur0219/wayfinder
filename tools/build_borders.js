@@ -4,7 +4,7 @@
 // border is the very same line, and lines never cross or double up.
 // Usage: NODE_PATH=<dir with mapshaper, d3-geo, topojson-client> node tools/build_borders.js \
 //          <ne_10m_admin_0_countries.geojson> <ne_10m_admin_1_states_provinces.geojson>
-// Then run tools/build_data.js to refresh data/geo.json.
+// Then run tools/redraw_regions.js (puts the newer provinces back) and tools/build_data.js to refresh data/geo.json.
 const fs = require("fs"), path = require("path"), os = require("os");
 const d3 = require("d3-geo"), topo = require("topojson-client"), mapshaper = require("mapshaper");
 const SRC = path.join(__dirname, "src");

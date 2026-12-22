@@ -17,7 +17,7 @@ decoders: [
     places: [["Japan", "Tokyo"], ["Japan", "Kyōto Prefecture"], ["Japan", "Hokkaidō"], ["Japan", "Hiroshima Prefecture"], ["Japan", "Nagasaki Prefecture"], ["Japan", "Yamaguchi Prefecture"], ["Japan", "Kagoshima Prefecture"], ["South Korea", "Gyeonggi"], ["South Korea", "North Gyeongsang"], ["South Korea", "South Jeolla"], ["South Korea", "North Chungcheong"], ["South Korea", "Gangwon"]] },
   { t: "Thailand and Vietnam", lang: "Thai and Vietnamese",
     parts: [["Samut", "sea"], ["Buri", "town"], ["Nakhon", "city"], ["Chiang", "walled city (north)"], ["Thani", "city"], ["Hà", "river"], ["Bắc", "north"], ["Nam", "south"], ["Tây", "west"]],
-    places: [["Thailand", "Samut Prakan"], ["Thailand", "Samut Sakhon"], ["Thailand", "Samut Songkhram"], ["Thailand", "Chiang Mai"], ["Thailand", "Chiang Rai"], ["Thailand", "Nakhon Ratchasima"], ["Thailand", "Kanchanaburi"], ["Vietnam", "Hanoi"], ["Vietnam", "Tây Ninh"], ["Vietnam", "Hà Giang"], ["Vietnam", "Bắc Ninh"]] },
+    places: [["Thailand", "Samut Prakan"], ["Thailand", "Samut Sakhon"], ["Thailand", "Samut Songkhram"], ["Thailand", "Chiang Mai"], ["Thailand", "Chiang Rai"], ["Thailand", "Nakhon Ratchasima"], ["Thailand", "Kanchanaburi"], ["Vietnam", "Hanoi"], ["Vietnam", "Tây Ninh"], ["Vietnam", "Bắc Ninh"], ["Vietnam", "Haiphong"]] },
   { t: "Mongolia: east Gobi, south Gobi", lang: "Mongolian",
     parts: [["Dornod / Dorno-", "east"], ["Ömnö- / Övör-", "south (the front)"], ["Ar-", "north (the back)"], ["Dund-", "middle"], ["Govi", "the Gobi desert"], ["Khangai", "the Khangai mountains"], ["Ulaan", "red"], ["Baatar", "hero"]],
     places: [["Mongolia", "Dornod"], ["Mongolia", "Dornogovi"], ["Mongolia", "Ömnögovi"], ["Mongolia", "Dundgovi"], ["Mongolia", "Govi-Altai"], ["Mongolia", "Övörkhangai"], ["Mongolia", "Arkhangai"], ["Mongolia", "Ulaanbaatar"]] },
@@ -28,8 +28,8 @@ decoders: [
     parts: [["Norte / Sur / Sul", "north / south"], ["Río / Rio", "river"], ["Grande", "big"], ["Baja", "lower"], ["Nuevo", "new"], ["Mato Grosso", "thick forest"], ["Entre", "between"], ["Los Lagos", "the lakes"], ["Tierra", "land"]],
     places: [["Brazil", "Rio Grande do Sul"], ["Brazil", "Rio Grande do Norte"], ["Brazil", "Mato Grosso"], ["Brazil", "Mato Grosso do Sul"], ["Brazil", "Minas Gerais"], ["Mexico", "Baja California"], ["Mexico", "Baja California Sur"], ["Mexico", "Aguascalientes"], ["Argentina", "Entre Ríos"], ["Argentina", "Río Negro"], ["Argentina", "Tierra del Fuego"], ["Chile", "Los Lagos"], ["Chile", "Los Ríos"], ["Colombia", "Norte de Santander"]] },
   { t: "Lower means downstream", lang: "German, Dutch and Scandinavian",
-    parts: [["Nieder / Lower", "downstream, toward the sea"], ["Ober / Upper", "upstream, toward the mountains"], ["Nord / Norr", "north"], ["Sør / Söder", "south"], ["Väster / Vest", "west"], ["Öster / Aust", "east"], ["-botten", "the bottom (head) of the Gulf of Bothnia"], ["Zee / Sjø", "sea"]],
-    places: [["Germany", "Lower Saxony"], ["Austria", "Lower Austria"], ["Austria", "Upper Austria"], ["Netherlands", "Zeeland"], ["Sweden", "Norrbotten"], ["Sweden", "Västerbotten"], ["Sweden", "Västra Götaland"], ["Sweden", "Östergötland"], ["Norway", "Nordland"], ["Norway", "Sør-Trøndelag"], ["Norway", "Vest-Agder"], ["Norway", "Aust-Agder"], ["France", "Hauts-de-France"]] },
+    parts: [["Nieder / Lower", "downstream, toward the sea"], ["Ober / Upper", "upstream, toward the mountains"], ["Nord / Norr", "north"], ["Sør / Söder", "south"], ["Väster / Vest", "west"], ["Öster / Øst", "east"], ["-botten", "the bottom (head) of the Gulf of Bothnia"], ["Zee / Sjø", "sea"]],
+    places: [["Germany", "Lower Saxony"], ["Austria", "Lower Austria"], ["Austria", "Upper Austria"], ["Netherlands", "Zeeland"], ["Sweden", "Norrbotten"], ["Sweden", "Västerbotten"], ["Sweden", "Västra Götaland"], ["Sweden", "Östergötland"], ["Sweden", "Södermanland"], ["Norway", "Nordland"], ["Norway", "Vestland"], ["Norway", "Østfold"], ["Norway", "Vestfold"], ["France", "Hauts-de-France"]] },
   { t: "Slavic: beyond, by the sea, lower", lang: "Russian, Ukrainian and Polish",
     parts: [["Za-", "beyond"], ["Po-", "along, by"], ["Primorsky", "by the sea"], ["Nizhny", "lower"], ["Novo- / Nov-", "new"], ["-grad / -gorod", "town"], ["more", "sea"]],
     places: [["Russia", "Zabaykalsky Krai"], ["Russia", "Primorsky Krai"], ["Russia", "Nizhny Novgorod"], ["Russia", "Novgorod"], ["Russia", "Novosibirsk"], ["Russia", "Kaliningrad"], ["Ukraine", "Zakarpattia"], ["Ukraine", "Zaporizhzhia"], ["Poland", "Pomeranian Voivodeship"], ["Poland", "West Pomeranian Voivodeship"], ["Poland", "Lesser Poland Voivodeship"], ["Poland", "Greater Poland Voivodeship"]] },
@@ -131,15 +131,12 @@ regions: {
 },
 "Vietnam": {
   "Hanoi": "'Hà' = river, 'nội' = inside: Inside the River, in a bend of the Red River.",
-  "Tây Ninh": "'Tây' = west, 'Ninh' = peace: Pacified West. It's the bulge north-west of Ho Chi Minh City, against Cambodia.",
-  "Bắc Ninh": "'Bắc' = north. A small province just north-east of Hanoi.",
-  "Hà Giang": "'Hà' = river, 'Giang' = river. The very northern tip, on China.",
+  "Tây Ninh": "'Tây' = west, 'Ninh' = peace: Pacified West. It lies west of Ho Chi Minh City, along the Cambodian border.",
+  "Bắc Ninh": "'Bắc' = north. Just north-east of Hanoi.",
   "Quảng Ninh": "'Broad peace'. The north-east coast, with Ha Long Bay.",
   "Ho Chi Minh": "Named in 1976 for the revolutionary leader. Before that, Saigon. The big city near the Mekong delta.",
-  "Da Nang": "Probably from the Cham word 'da nak', river mouth. The middle of the coast.",
-  "Haiphong": "'Hải' = sea, 'phòng' = defense: Sea Defense. Hanoi's port, on the coast to the east.",
-  "Hà Nam": "'Hà' = river, 'Nam' = south: South of the River (the Red River), just below Hanoi.",
-  "Nam Định": "'Nam' = south. In the Red River delta, south-east of Hanoi."
+  "Da Nang": "Probably from the Cham word 'da nak', river mouth. The middle of the coast, just south of Hue.",
+  "Haiphong": "'Hải' = sea, 'phòng' = defense: Sea Defense. Hanoi's port, on the coast to the east."
 },
 "Thailand": {
   "Samut Prakan": "'Samut' = sea, 'prakan' = wall: Sea Fortress. Every 'Samut' province is on the coast, at the top of the Gulf of Thailand.",
@@ -220,7 +217,10 @@ regions: {
   "Kyzylorda": "'Kyzyl' = red, 'orda' = camp or capital: Red Capital. On the Syr Darya river.",
   "Aktobe": "'Ak' = white, 'tobe' = hill: White Hill. In the north-west.",
   "Karaganda": "Named for the 'karagan' shrub (pea tree) that grows on the steppe there. The big middle province.",
-  "Nur-Sultan": "The capital. Its name has changed often: Astana simply means 'capital' in Kazakh."
+  "Astana": "Simply 'capital' in Kazakh. It was called Nur-Sultan from 2019 to 2022.",
+  "Jetisu": "'Jeti' = seven, 'su' = water: Seven Rivers, the streams that run down to Lake Balkhash. The south-east, on China.",
+  "Ulytau": "'Uly' = great, 'tau' = mountain: Great Mountain, after a range on the steppe. The very middle of the country.",
+  "Abai": "For Abai Kunanbaiuly, Kazakhstan's national poet, who was born there. The east, around Semey, just before East Kazakhstan."
 },
 "Turkey": {
   "Eskişehir": "'Eski' = old, 'şehir' = city: Old City. Halfway between Istanbul and Ankara.",
@@ -380,15 +380,14 @@ regions: {
 "Norway": {
   "Nordland": "'North land'. The long coastal stretch north of Trøndelag.",
   "Finnmark": "'Land of the Finns' (meaning the Sámi). The very top of Norway.",
-  "Sør-Trøndelag": "'Sør' = south. Nord-Trøndelag is just above it.",
-  "Nord-Trøndelag": "'Nord' = north. Directly above Sør-Trøndelag.",
-  "Vest-Agder": "'Vest' = west. The southern tip of Norway, west half.",
-  "Aust-Agder": "'Aust' = east. The southern coast, east of Vest-Agder.",
+  "Trøndelag": "The land under the law ('lag') of the Trønder people. Norway's narrow middle, around Trondheim.",
+  "Innlandet": "'The inland'. The big county in the east with no coast at all, along the Swedish border.",
+  "Vestland": "'West land'. The fjord coast around Bergen, home to the Sognefjord, Norway's longest fjord.",
   "Østfold": "'Øst' = east. Across the Oslofjord on the east side.",
-  "Vestfold": "'Vest' = west. Across the Oslofjord on the west side.",
-  "Sogn og Fjordane": "Sogn and the fjords: home to the Sognefjord, Norway's longest fjord."
+  "Vestfold": "'Vest' = west. Across the Oslofjord on the west side."
 },
 "Sweden": {
+  "Södermanland": "'Söder' = south: the land of the people south of Lake Mälaren. Just south-west of Stockholm.",
   "Norrbotten": "'Norr' = north, 'botten' = the bottom (head) of the Gulf of Bothnia: the far north.",
   "Västerbotten": "'Väster' = west: the west side of the Gulf of Bothnia, just below Norrbotten.",
   "Västra Götaland": "'Västra' = western, Götaland = land of the Geats: the west coast with Gothenburg.",
@@ -573,7 +572,10 @@ regions: {
 },
 "Ethiopia": {
   "Addis Ababa": "Amharic 'new flower'.",
-  "Southern Nations": "Short for Southern Nations, Nationalities and Peoples, the many groups of the south.",
+  "Sidama": "Land of the Sidama people, who voted for their own region in 2019. Small, in the south, around Hawassa.",
+  "South West Ethiopia": "Exactly what it says: the forested south-west corner, toward South Sudan. Split off in 2021.",
+  "Central Ethiopia": "Just south-west of Addis Ababa. Until 2023 it was the northern part of the old Southern Nations region.",
+  "South Ethiopia": "The far south, down to Kenya. Until 2023 it was the southern part of the old Southern Nations region.",
   "Somali": "Where the Somali people live, in the east on Somalia.",
   "Afar": "Land of the Afar people, around the Danakil depression in the north-east."
 },
@@ -584,15 +586,29 @@ regions: {
 },
 "DR Congo": {
   "Équateur": "'Equator': the equator really runs through it.",
-  "Orientale": "'Eastern'. The north-east.",
-  "Kasaï-Occidental": "Western Kasai, for the Kasai River.",
-  "Kasaï-Oriental": "Eastern Kasai.",
+  "Kasaï": "For the Kasai River, which runs through it. The westernmost of the three Kasaïs, on Angola.",
+  "Kasaï-Central": "The middle one of the three Kasaïs, around Kananga.",
+  "Kasaï-Oriental": "Eastern Kasai: the tiny one, little more than the diamond city of Mbuji-Mayi.",
+  "Haut-Uélé": "'Haut' = upper: the upper Uele River, before it reaches Bas-Uélé. The far north-east corner.",
+  "Bas-Uélé": "'Bas' = lower: the lower Uele River, downstream (west) of Haut-Uélé. On the northern border.",
+  "Nord-Ubangi": "'Nord' = north. On the Ubangi River, the border with the Central African Republic.",
+  "Sud-Ubangi": "'Sud' = south: further down the Ubangi River than Nord-Ubangi. The north-west corner.",
+  "Mai-Ndombe": "'Black water', after its big dark lake. In the west, north-east of Kinshasa.",
+  "Tanganyika": "For Lake Tanganyika, its whole eastern edge.",
+  "Haut-Katanga": "'Haut' = upper: Upper Katanga, the far south-east corner around Lubumbashi, poking into Zambia.",
+  "Haut-Lomami": "'Haut' = upper: where the Lomami River begins, south of the province called Lomami.",
+  "Lualaba": "For the Lualaba River, the start of the Congo. The south, on Angola and Zambia.",
   "Kongo Central": "The only strip on the Atlantic, at the Congo mouth.",
   "North Kivu": "For Lake Kivu on the Rwanda border."
 },
 "Morocco": {
   "Oriental": "'Eastern'. The north-east, on Algeria.",
-  "Grand Casablanca": "Spanish/Portuguese 'white house'."
+  "Casablanca-Settat": "Its two main cities. Casablanca is 'white house' in Spanish. On the Atlantic, south of Rabat.",
+  "Marrakesh-Safi": "Its two main cities: Marrakesh under the High Atlas, Safi on the Atlantic.",
+  "Fez-Meknes": "Its two old imperial cities. Inland in the north.",
+  "Drâa-Tafilalet": "The Drâa valley and the Tafilalet oasis: the desert side of the Atlas, on Algeria.",
+  "Souss-Massa": "The Souss and Massa rivers, which reach the Atlantic near Agadir.",
+  "Dakhla-Oued Ed-Dahab": "'Oued Ed-Dahab' = river of gold (Río de Oro in Spanish). The far south, in Western Sahara."
 },
 "Saudi Arabia": {
   "Riyadh": "Arabic 'gardens', for oases.",

@@ -64,17 +64,29 @@ const NAT_GROUP_OF = { Sea: "water", Gulf: "water", Bay: "water", Strait: "strai
 /* ================= saved state (this browser) ================= */
 const LS = "wayfinder_sat_v1";
 const DEF = () => ({
-  v: 4, q: 0, items: {}, days: {}, daily: {}, best: 0, intro: false, mode: "endless",
+  v: 5, q: 0, items: {}, days: {}, daily: {}, best: 0, intro: false, mode: "endless",
   set: { kinds: ["city", "region"], countries: [], depth: "all", nat: [] },
   opt: { base: "sat", borders: "quiz", states: "quiz", labels: "auto", line: true, auto: false, colorStudy: true, dots: true, motion: true },
   learn: { les: {}, test: {}, conf: {}, cur: null }
 });
 // States whose names were corrected in the data (tools/src/city_fixes.js), and a city moved to its real country: old id to new id.
 const RENAMED = {
-  "r-Vietnam-ong-Nam-Bo": "r-Vietnam-ong-Nai", "r-Vietnam-Northeast-Vietnam": "r-Vietnam-Bac-Kan", "r-Vietnam-Red-River-Delta": "r-Vietnam-Hung-Yen",
-  "r-Peru-Cusco-Departament": "r-Peru-Cusco", "r-Philippines-Dinagat-Islands": "r-Philippines-Caraga", "r-Morocco-Fes-meknas-boulmane": "r-Morocco-Fes-Boulemane", "c-Mauritania-Saint-Louis": "c-Senegal-Saint-Louis"
+  "r-Vietnam-ong-Nam-Bo": "r-Vietnam-ong-Nai", "r-Vietnam-Red-River-Delta": "r-Vietnam-Hung-Yen",
+  "r-Peru-Cusco-Departament": "r-Peru-Cusco", "r-Philippines-Dinagat-Islands": "r-Philippines-Caraga", "c-Mauritania-Saint-Louis": "c-Senegal-Saint-Louis",
+  // Provinces redrawn in 2026: the ones that live on under a new name, or as the core of a bigger region named after them.
+  "r-Vietnam-Thua-Thien-Hue": "r-Vietnam-Hue", "r-Kazakhstan-Nur-Sultan": "r-Kazakhstan-Astana", "r-Norway-S-r-Tr-ndelag": "r-Norway-Tr-ndelag", "r-Norway-Nord-Tr-ndelag": "r-Norway-Tr-ndelag",
+  "r-Morocco-Fes-meknas-boulmane": "r-Morocco-Fez-Meknes", "r-Morocco-Fes-Boulemane": "r-Morocco-Fez-Meknes", "r-Morocco-Grand-Casablanca": "r-Morocco-Casablanca-Settat",
+  "r-Morocco-Tangier-Tetouan": "r-Morocco-Tangier-Tetouan-Al-Hoceima", "r-Morocco-Rabat-Sale-Zemmour-Zaer": "r-Morocco-Rabat-Sale-Kenitra", "r-Morocco-Marrakesh-Tensift-El-Haouz": "r-Morocco-Marrakesh-Safi",
+  "r-Morocco-Suss-Massa-Draa": "r-Morocco-Souss-Massa", "r-Morocco-Tadla-Azilal": "r-Morocco-Beni-Mellal-Khenifra", "r-Morocco-Guelmim-Es-Semara": "r-Morocco-Guelmim-Oued-Noun",
+  "r-Morocco-Laayoune-Boujdour-Sakia-El-Hamra": "r-Morocco-Laayoune-Sakia-El-Hamra", "r-Morocco-Oued-Ed-Dahab": "r-Morocco-Dakhla-Oued-Ed-Dahab",
+  "c-Kazakhstan-Nur-Sultan": "c-Kazakhstan-Astana", "c-Kazakhstan-Mangyshlak": "c-Kazakhstan-Aktau", "c-Kazakhstan-Oostanay": "c-Kazakhstan-Kostanay", "c-Vietnam-Lao-Chi": "c-Vietnam-Lao-Cai",
+  "c-Vietnam-Truc-Giang": "c-Vietnam-Ben-Tre", "c-Vietnam-Hong-Gai": "c-Vietnam-Ha-Long", "c-Ethiopia-Awasa": "c-Ethiopia-Hawassa", "c-Ethiopia-Nazret": "c-Ethiopia-Adama"
 };
 function renameKeys(o) { for (const a in RENAMED) if (o[a]) { if (!o[RENAMED[a]]) o[RENAMED[a]] = o[a]; delete o[a]; } }
+// These countries got new provinces (state v5), so their lessons are grouped differently: a finished lesson or map test there
+// was about the old map. Those marks are cleared once; what is known about each place that still exists is kept.
+const REDRAWN = /^(Vietnam|Morocco|DR Congo|Norway|Kazakhstan|Ethiopia)(\||$)/;
+const oldLessons = raw => (raw.v || 0) < 5 && raw.learn ? ["les", "test"].flatMap(k => Object.keys(raw.learn[k] || {}).filter(x => REDRAWN.test(x)).map(x => [k, x])) : [];
 let S = DEF();
 function loadState(raw) {
   const s = DEF();
@@ -103,7 +115,8 @@ function loadState(raw) {
     if (s.opt.labels === "always") s.opt.labels = "auto";
   }
   if (raw.learn && typeof raw.learn === "object") for (const k of ["les", "test", "conf"]) if (raw.learn[k] && typeof raw.learn[k] === "object") s.learn[k] = raw.learn[k];
-  renameKeys(s.learn.conf); for (const id in s.learn.conf) renameKeys(s.learn.conf[id]);
+  renameKeys(s.learn.conf); for (const id in s.learn.conf) { renameKeys(s.learn.conf[id]); delete s.learn.conf[id][id]; }
+  for (const [k, x] of oldLessons(raw)) delete s.learn[k][x];
   if (raw.learn && raw.learn.cur) s.learn.cur = raw.learn.cur;
   return s;
 }
@@ -111,6 +124,7 @@ try {
   const raw = localStorage.getItem(LS), old = JSON.parse(raw);
   // Keep one untouched copy of the progress from before adaptive review timing.
   if (old && old.items && Object.values(old.items).some(r => r.s && !r.st)) try { localStorage.setItem(LS + "_before_fsrs", raw); } catch (e) {}
+  if (old && oldLessons(old).length) try { localStorage.setItem(LS + "_before_redraw", raw); } catch (e) {}
   S = loadState(old);
 } catch (e) { console.error(e); }
 let saveT = 0;
@@ -356,18 +370,59 @@ function applyBase(names) {
 function applyLayers() {
   if (!map.getLayer("states")) return;
   relief.sync();
-  if (mode === "learn") return lLayers();
+  if (mode === "learn") { ownNames.show(false); return lLayers(); }
   const open = mode === "study" || !Q || Q.done; // nothing left to give away: borders may show
   vis("countries", S.opt.borders === "all" || (S.opt.borders === "quiz" && open));
   const st = S.opt.states, co = mode === "study" ? null : Q && Q.done && Q.item.kind !== "country" && Q.item.kind !== "nature" ? Q.item.co : null;
   if (st === "off" || (st === "quiz" && mode !== "study" && !co)) vis("states", false);
   else { vis("states", true); filt("states", st === "quiz" && mode !== "study" ? ["==", ["get", "co"], co] : null); }
-  const showNames = S.opt.labels === "always" || (S.opt.labels === "auto" && (mode === "study" || (Q && Q.done)));
-  vis("ref", showNames && !relief.on); applyBase(showNames); // in 3D the names stand upright instead (relief.names)
+  applyNames();
   const study = mode === "study";
-  vis("dots", study && S.opt.dots);
   vis("prog-region", study && S.opt.colorStudy); vis("prog-country", study && S.opt.colorStudy && S.set.kinds.includes("country"));
 }
+
+function applyNames() {
+  const showNames = S.opt.labels === "always" || (S.opt.labels === "auto" && (mode === "study" || (Q && Q.done)));
+  const own = showNames && !relief.on && ownNames.wanted();
+  vis("ref", showNames && !relief.on && !own); applyBase(showNames); // in 3D the names stand upright instead (relief.names)
+  ownNames.show(own);
+  vis("dots", mode === "study" ? S.opt.dots : own);
+}
+
+/* ================= names for redrawn countries ================= */
+// Esri's names are a picture with the old provinces and their borders still in it, which would argue with our lines. So where
+// a redrawn country is in view its provinces and cities are named by us. Far out Esri shows no provinces yet, and close in its
+// town and street names are worth more, so there Esri's picture stays.
+const ownNames = {
+  marks: [], on: false,
+  wanted() {
+    const z = map.getZoom(); if (z < 3.6 || z > 9.6) return false;
+    if (mode !== "study" && Q && Q.done && REDRAWN.test(Q.item.co) && map.getBounds().contains(ptOf(Q.item))) return true;
+    const w = innerWidth, h = innerHeight, steps = [0.5, 0.35, 0.65, 0.2, 0.8];
+    return steps.some(x => steps.some(y => { const p = map.unproject([w * x, h * y]).wrap().toArray(), f = countryAt(p); return f && REDRAWN.test(f.properties.n); }));
+  },
+  show(on) {
+    if (!on && !this.on) return;
+    this.on = on; this.marks.forEach(m => m.remove()); this.marks = [];
+    if (!on) return;
+    const w = innerWidth, h = innerHeight, card = $("card").hidden ? 0 : $("card").getBoundingClientRect().bottom + 8, top = Math.max(card, isPhone() ? G.pad().top : 80), low = h - G.pad().bottom, bnd = map.getBounds(), taken = [], answer = mode !== "study" && Q && Q.done ? Q.item : null;
+    if (answer) { const q = map.project(ptOf(answer)); taken.push([q.x - 90, q.y - 45, q.x + 90, q.y + 20]); } // the answer has its own tag
+    const put = (it, ll, cls, wide, up) => {
+      const q = map.project(ll), y = q.y - (up ? 16 : 0), box = [q.x - wide / 2, y - 9, q.x + wide / 2, y + 9];
+      if (box[0] < 6 || box[2] > w - 6 || box[1] < top || box[3] > low || taken.some(t => box[0] < t[2] + 6 && box[2] > t[0] - 6 && box[1] < t[3] + 3 && box[3] > t[1] - 3)) return;
+      taken.push(box);
+      this.marks.push(new maplibregl.Marker({ element: mkEl(cls, esc(it.n)), anchor: up ? "bottom" : "center", offset: [0, up ? -7 : 0] }).setLngLat(ll).addTo(map));
+    };
+    const inView = ll => bnd.contains(ll);
+    ITEMS.filter(i => i.kind === "region" && i !== answer && i.t !== "city" && REDRAWN.test(i.co) && inView(labelPt(i))).sort((a, b) => areaOf(b) - areaOf(a)).forEach(i => {
+      const a = map.project([i.box[0], labelPt(i)[1]]), b = map.project([i.box[2], labelPt(i)[1]]), wide = i.n.length * 8.4;
+      if (i === studySel || Math.abs(b.x - a.x) > wide * 0.8) put(i, labelPt(i), "lbl rg", wide);
+    });
+    let left = isPhone() ? 9 : 22;
+    for (const i of ITEMS.filter(i => i.kind === "city" && i !== answer && inView([i.lon, i.lat])).sort((a, b) => b.pop - a.pop)) { const n = this.marks.length; put(i, [i.lon, i.lat], "lbl", i.n.length * 7.6, true); if (this.marks.length > n && --left <= 0) break; }
+  }
+};
+map.on("moveend", () => { if (mode !== "learn" && map.getLayer("states") && countryFeatures.length) applyNames(); });
 
 /* ================= 3D mountains ================= */
 // The map is only ever tilted when there is nothing left to guess: after a guess, on the Study map and while
@@ -1015,7 +1070,7 @@ function renderSettings() {
     "<h4>Your data</h4><p class='muted' style='margin-top:0'>Progress is saved in this browser. Export it to move to another device.</p>" +
     "<div class='btnrow'><button class='ghost' id='expBtn'>Export</button><button class='ghost' id='impBtn'>Import</button><button class='ghost danger' id='resetBtn'>" + (Date.now() - resetArm < 4000 ? "Tap to erase" : "Reset") + "</button></div><input type='file' id='impFile' accept='application/json,.json' hidden>" +
     "<h4>About</h4><p class='muted'>Every place has its own review schedule, set by how close and how quick your answers are and how long you remembered it. It comes back when you have about a 90% chance of still knowing it: easy places wait weeks or months, tricky ones return the next day, misses return within a few questions. A place is mastered once it can wait 3 weeks or more. Timing by FSRS.</p>" +
-    "<p class='muted'>Imagery and names © Esri, Maxar, Earthstar Geographics. Borders and places from Natural Earth. 3D mountains from <a href='https://mapterhorn.com/attribution' target='_blank' rel='noopener'>Mapterhorn</a>. Globe by MapLibre.</p>" +
+    "<p class='muted'>Imagery and names © Esri, Maxar, Earthstar Geographics. Borders and places from Natural Earth, with provinces of six countries © <a href='https://www.openstreetmap.org/copyright' target='_blank' rel='noopener'>OpenStreetMap contributors</a>, <a href='https://overturemaps.org' target='_blank' rel='noopener'>Overture Maps Foundation</a>. 3D mountains from <a href='https://mapterhorn.com/attribution' target='_blank' rel='noopener'>Mapterhorn</a>. Globe by MapLibre.</p>" +
     "<div class='btnrow'><button class='ghost' id='introBtn'>Show the welcome tips</button></div>";
 }
 $("pane-settings").addEventListener("click", e => {
@@ -1234,7 +1289,10 @@ function course(co) {
     g.cities.sort((a, b) => b.pop - a.pop);
   }
   const n = regs.length, sizes = groups.map(g => g.items.length);
-  const intro = H ? H.intro : co + " has " + n + " " + pl(tw) + ". Instead of all " + n + " at once, you'll learn " + groups.length + " groups of " + Math.min(...sizes) + " to " + Math.max(...sizes) + " neighbors, starting " + (groups[0].items.some(i => ITEMS.some(c => c.kind === "city" && c.cap === 1 && c.co === co && c.a1 === i.n)) ? "around the capital" : "with the biggest") + ". Learn each " + tw + " by what it touches and where it sits: a place you can describe (\"west of X, on the coast\") is a place you can find.";
+  // "17 regions and 3 cities": the redrawn countries have clean types, the others don't.
+  const other = REDRAWN.test(co) ? regs.filter(r => r.t !== tw) : [];
+  const has = other.length ? (n - other.length) + " " + pl(tw) + " and " + plural(other.length, other[0].t) : n + " " + pl(tw);
+  const intro = H ? H.intro : co + " has " + has + ". Instead of all " + n + " at once, you'll learn " + groups.length + " groups of " + Math.min(...sizes) + " to " + Math.max(...sizes) + " neighbors, starting " + (groups[0].items.some(i => ITEMS.some(c => c.kind === "city" && c.cap === 1 && c.co === co && c.a1 === i.n)) ? "around the capital" : "with the biggest") + ". Learn each " + tw + " by what it touches and where it sits: a place you can describe (\"west of X, on the coast\") is a place you can find.";
   const C = { co, hand: !!H, intro, tw, groups, hooks, order, n };
   COURSES.set(co, C); return C;
 }
@@ -1968,7 +2026,7 @@ setTimeout(bootDone, 12000);
 // Phone controls and toasts float just above the dock, however tall its message makes it.
 if (window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty("--dock", $("bar").offsetHeight + "px")).observe($("bar"));
 const natP = fetch("data/nature.json?v=1").then(r => r.ok ? r.json() : null).catch(() => null); // the app works without it
-const dataP = fetch("data/geo.json?v=5").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+const dataP = fetch("data/geo.json?v=6").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
 Promise.all([dataP, mapReady, natP]).then(([D, , N]) => {
   const { cityFeats } = buildData(D);
   if (N) buildNature(N);

@@ -11,8 +11,8 @@ const REGION = {
   "Indonesia|Bekasi": "West Java", "Russia|Abakan": "Republic of Khakassia", "Russia|Podolsk": "Moscow Oblast", "Russia|Sevastopol": "Sevastopol",
   "Venezuela|Los Teques": "Miranda", "Vietnam|Can Tho": "Cần Thơ", "Myanmar|Naypyidaw": "Naypyidaw Union Territory",
   "Philippines|Tacloban": "Eastern Visayas", "New Zealand|Wellington": "Wellington", "Peru|Callao": "Callao",
-  "Japan|Hakodate": "Hokkaidō", "Egypt|Hurghada": "Red Sea", "Morocco|Ad Dakhla": "Oued Ed-Dahab", "France|Cayenne": "French Guiana",
-  "Colombia|San Andrés": "San Andrés y Providencia",
+  "Japan|Hakodate": "Hokkaidō", "Egypt|Hurghada": "Red Sea", "Morocco|Ad Dakhla": "Dakhla-Oued Ed-Dahab", "France|Cayenne": "French Guiana",
+  "Colombia|San Andrés": "San Andrés y Providencia", "DR Congo|Goma": "North Kivu",
   // Everywhere else: wrong region.
   "Nepal|Kathmandu": "Bagmati", "Nepal|Lalitpur": "Bagmati", "Nepal|Pokhara": "Gandaki", "Nepal|Biratnagar": "Koshi", "Nepal|Nepalganj": "Lumbini",
   "Nepal|Dhangarhi": "Sudurpashchim", "Romania|Tulcea": "Tulcea", "Albania|Tirana": "Tirana", "Tunisia|L'Ariana": "Ariana", "Vatican|Vatican City": "",
@@ -33,6 +33,10 @@ const REGION = {
   "Madagascar|Fianarantsoa": "Haute Matsiatra", "Madagascar|Mahajanga": "Boeny", "Madagascar|Toliara": "Atsimo-Andrefana",
   "Tajikistan|Khujand": "Sughd", "Tajikistan|Konibodom": "Sughd", "Turkmenistan|Türkmenabat": "Lebap", "Turkmenistan|Daşoguz": "Daşoguz",
   "Iraq|Kirkuk": "Kirkuk", "Kuwait|Kuwait City": "Al Asimah", "Cuba|Havana": "La Habana",
+  // Ivory Coast's 14 districts (since 2011) in place of the 19 old regions.
+  "Ivory Coast|Bouaflé": "Sassandra-Marahoué", "Ivory Coast|Daloa": "Sassandra-Marahoué", "Ivory Coast|Divo": "Gôh-Djiboua", "Ivory Coast|Gagnoa": "Gôh-Djiboua",
+  "Ivory Coast|Man": "Montagnes", "Ivory Coast|Séguéla": "Woroba", "Ivory Coast|Agboville": "Lagunes", "Ivory Coast|Dimbokro": "Lacs",
+  "Ivory Coast|Abengourou": "Comoé", "Ivory Coast|Yamoussoukro": "Yamoussoukro", "Ivory Coast|Abidjan": "Abidjan",
   // Garbled, misspelled or missing in the source.
   "Tunisia|Medenine": "Medenine", "Tunisia|Kasserine": "Kasserine", "Algeria|Tébessa": "Tébessa", "Algeria|Sétif": "Sétif", "Algeria|Tamanrasset": "Tamanrasset",
   "Azerbaijan|Ganca": "Ganja", "Azerbaijan|Saki": "Shaki", "Palestine|Al Khalil": "West Bank", "Palestine|Gaza City": "Gaza Strip",
@@ -44,18 +48,22 @@ const REGION = {
 // Marked "Admin-1 capital" in the source, but the region's capital is another city.
 const NOT_CAPITAL = [
   "Afghanistan|Baghlan", "Bangladesh|Jamalpur", "Botswana|Francistown", "Botswana|Lobatse", "Brazil|Niterói", "Brazil|Timon", "Chile|San Fernando",
-  "China|Fushun", "China|Zhaotang", "Cuba|Manzanillo", "DR Congo|Kolwezi", "DR Congo|Mwene-Ditu", "DR Congo|Uvira",
+  "China|Fushun", "China|Zhaotang", "Cuba|Manzanillo", "DR Congo|Mwene-Ditu", "DR Congo|Uvira",
   "Ethiopia|Arba Minch", "Ethiopia|Asela", "Ethiopia|Debre Markos", "Ethiopia|Dese", "Ethiopia|Gondar", "Ethiopia|Jima", "Ethiopia|Nekemte",
   "France|Metz", "Greece|Alexandroupoli", "Greece|Chalkida", "Greece|Hania", "Greece|Kalamata", "Greece|Katerini", "Greece|Kavala", "Greece|Rodos",
   "Greece|Seres", "Greece|Volos", "Greece|Xanthi", "Guinea|Gueckedou", "Guinea|Kissidougou", "Guinea|Siguiri", "Indonesia|Sumenep", "Indonesia|Tuban",
-  "Iraq|Samarra", "Ivory Coast|Soubré", "Japan|Kitakyūshū", "Japan|Tomakomai", "Kazakhstan|Semey", "Kazakhstan|Shymkent", "Kazakhstan|Zhezqazghan",
-  "Malaysia|Kelang", "Mozambique|Maxixe", "Nepal|Bhairawa", "Nepal|Dhangarhi", "Nepal|Nepalganj", "New Zealand|Hastings", "New Zealand|Tauranga",
-  "Nigeria|Gashua", "Nigeria|Onitsha", "Norway|Bærum", "Poland|Elbląg", "Russia|Komsomolsk na Amure", "Russia|Sevastopol",
+  "Iraq|Samarra", "Ivory Coast|Agboville", "Ivory Coast|Bouaflé", "Ivory Coast|Divo", "Ivory Coast|Soubré", "Japan|Kitakyūshū", "Japan|Tomakomai", "Kazakhstan|Shymkent",
+  "Malaysia|Kelang", "Morocco|Kenitra", "Morocco|Meknes", "Morocco|Safi", "Morocco|Settat", "Morocco|Taza", "Mozambique|Maxixe", "Nepal|Bhairawa", "Nepal|Dhangarhi", "Nepal|Nepalganj", "New Zealand|Hastings", "New Zealand|Tauranga",
+  "Nigeria|Gashua", "Nigeria|Onitsha", "Norway|Bærum", "Norway|Trondheim", "Poland|Elbląg", "Russia|Komsomolsk na Amure", "Russia|Sevastopol",
   "Rwanda|Butare", "Rwanda|Gisenyi", "Rwanda|Gitarama", "Rwanda|Ruhengeri", "South Sudan|Yei", "Sudan|El Manaqil", "Sudan|Kosti", "Sudan|Omdurman",
   "Tajikistan|Kulob", "Togo|Bassar", "Togo|Kpalimé", "Turkmenistan|Türkmenbaşy", "Uganda|Entebbe", "Uruguay|Punta del Este",
-  "Vietnam|Châu Đốc", "Vietnam|Quảng Trị", "Vietnam|Vung Tau", "Zambia|Livingstone"
+  "Vietnam|Châu Đốc", "Vietnam|Quảng Trị", "Vietnam|Vung Tau",
+  // capitals of provinces merged away in 2025, or whose new province is run from another city
+  "Vietnam|Bạc Liêu", "Vietnam|Bến Tre", "Vietnam|Cao Lãnh", "Vietnam|Hai Duong", "Vietnam|Hoa Binh", "Vietnam|Kon Tum", "Vietnam|Lào Cai", "Vietnam|Long Xuyen",
+  "Vietnam|Phan Rang", "Vietnam|Phan Thiet", "Vietnam|Play Ku", "Vietnam|Sóc Trăng", "Vietnam|Tây Ninh", "Vietnam|Thái Bình", "Vietnam|Thu Dau Mot", "Vietnam|Tra Vinh", "Vietnam|Tuy Hòa",
+  "Zambia|Livingstone"
 ];
-const CAPITAL = ["France|Strasbourg", "Japan|Fukuoka", "Japan|Sapporo"];
+const CAPITAL = ["DR Congo|Kolwezi", "DR Congo|Tshikapa", "France|Strasbourg", "Japan|Fukuoka", "Japan|Sapporo"];
 
 // Ghosts and strays: the whole row is replaced, or dropped when null. Columns as in cities.json.
 const ROW = {
@@ -64,10 +72,43 @@ const ROW = {
   "Mexico|Mazatlán": ["Mazatlán", "Mexico", "Sinaloa", 23.222, -106.419, 368204, 4, 0],
   "Niger|Niamey": ["Niamey", "Niger", "Niamey", 13.514, 2.11, 915000, 2, 1],
   "Mauritania|Saint-Louis": ["Saint-Louis", "Senegal", "Saint-Louis", 16.018, -16.49, 220792, 4, 2],
+  // Old, renamed or garbled city names. app.js moves saved progress to the new names (RENAMED).
+  "Kazakhstan|Nur-Sultan": ["Astana", "Kazakhstan", "Astana", 51.181, 71.428, 345604, 2, 1],
+  "Kazakhstan|Mangyshlak": ["Aktau", "Kazakhstan", "Mangystau", 43.65, 51.167, 147443, 4, 2],
+  "Kazakhstan|Oostanay": ["Kostanay", "Kazakhstan", "Kostanay", 53.221, 63.628, 236901, 4, 2],
+  "Vietnam|Lao Chi": ["Lào Cai", "Vietnam", "Lào Cai", 22.486, 103.971, 67206, 4, 0],
+  "Vietnam|Truc Giang": ["Bến Tre", "Vietnam", "Vĩnh Long", 10.241, 106.376, 59442, 4, 0],
+  "Vietnam|Hong Gai": ["Hạ Long", "Vietnam", "Quảng Ninh", 20.95, 107.073, 172915, 4, 2],
+  "Ethiopia|Awasa": ["Hawassa", "Ethiopia", "Sidama", 7.06, 38.477, 133097, 4, 2],
+  "Ethiopia|Nazret": ["Adama", "Ethiopia", "Oromia", 8.55, 39.27, 476892, 4, 0],
   "Algeria|Arak": null, // a desert hamlet carrying the population of Arak, Iran
   "Saudi Arabia|Al Hillah": null // a village carrying the population of Al Hillah, Iraq
 };
-const ADD = [["Maradi", "Niger", "Maradi", 13.5, 7.102, 232555, 4, 2]]; // was hidden behind the ghost Niamey
+const ADD = [
+  ["Maradi", "Niger", "Maradi", 13.5, 7.102, 232555, 4, 2], // was hidden behind the ghost Niamey
+  // Capitals missing from the source, for the countries redrawn in 2026 (positions and populations from GeoNames, 0 = unknown).
+  ["Cao Bằng", "Vietnam", "Cao Bằng", 22.666, 106.258, 41112, 4, 2], ["Lai Châu", "Vietnam", "Lai Châu", 22.396, 103.458, 0, 4, 2],
+  ["Điện Biên Phủ", "Vietnam", "Điện Biên", 21.386, 103.023, 40282, 4, 2], ["Sơn La", "Vietnam", "Sơn La", 21.326, 103.919, 19054, 4, 2],
+  ["Hưng Yên", "Vietnam", "Hưng Yên", 20.646, 106.051, 40273, 4, 2], ["Tuyên Quang", "Vietnam", "Tuyên Quang", 21.824, 105.214, 36430, 4, 2],
+  ["Béni Mellal", "Morocco", "Béni Mellal-Khénifra", 32.337, -6.35, 166399, 4, 2], ["Errachidia", "Morocco", "Drâa-Tafilalet", 31.931, -4.427, 92374, 4, 2],
+  ["Laâyoune", "Morocco", "Laâyoune-Sakia El Hamra", 27.142, -13.188, 196331, 4, 2],
+  ["Kenge", "DR Congo", "Kwango", -4.806, 17.042, 0, 4, 2], ["Inongo", "DR Congo", "Mai-Ndombe", -1.928, 18.288, 40113, 4, 2],
+  ["Kabinda", "DR Congo", "Lomami", -6.138, 24.482, 59004, 4, 2], ["Lusambo", "DR Congo", "Sankuru", -4.975, 23.444, 41416, 4, 2],
+  ["Bunia", "DR Congo", "Ituri", 1.559, 30.252, 96764, 4, 2], ["Isiro", "DR Congo", "Haut-Uélé", 2.774, 27.616, 127076, 4, 2],
+  ["Buta", "DR Congo", "Bas-Uélé", 2.786, 24.73, 50130, 4, 2], ["Gbadolite", "DR Congo", "Nord-Ubangi", 4.279, 21.003, 50493, 4, 2],
+  ["Lisala", "DR Congo", "Mongala", 2.151, 21.517, 70087, 4, 2], ["Gemena", "DR Congo", "Sud-Ubangi", 3.257, 19.772, 117639, 4, 2],
+  ["Boende", "DR Congo", "Tshuapa", -0.282, 20.881, 32091, 4, 2], ["Kalemie", "DR Congo", "Tanganyika", -5.947, 29.195, 146974, 4, 2],
+  ["Kamina", "DR Congo", "Haut-Lomami", -8.735, 24.998, 73557, 4, 2],
+  ["Bodø", "Norway", "Nordland", 67.28, 14.405, 34073, 4, 2], ["Hamar", "Norway", "Innlandet", 60.795, 11.068, 29479, 4, 2],
+  ["Molde", "Norway", "Møre og Romsdal", 62.738, 7.159, 18594, 4, 2], ["Sarpsborg", "Norway", "Østfold", 59.284, 11.11, 52159, 4, 2],
+  ["Steinkjer", "Norway", "Trøndelag", 64.015, 11.495, 20000, 4, 2], ["Tønsberg", "Norway", "Vestfold", 59.268, 10.408, 38914, 4, 2],
+  ["Vadsø", "Norway", "Finnmark", 70.073, 29.749, 5139, 4, 2],
+  ["Qonaev", "Kazakhstan", "Almaty Region", 43.867, 77.063, 42167, 4, 2], ["Turkistan", "Kazakhstan", "Turkistan", 43.297, 68.252, 97360, 4, 2],
+  ["Asosa", "Ethiopia", "Benishangul-Gumuz", 10.067, 34.533, 30512, 4, 2], ["Bahir Dar", "Ethiopia", "Amhara", 11.594, 37.391, 168899, 4, 2],
+  ["Bonga", "Ethiopia", "South West Ethiopia", 7.283, 36.233, 18973, 4, 2], ["Gambela", "Ethiopia", "Gambela", 8.25, 34.583, 42366, 4, 2],
+  ["Hosaena", "Ethiopia", "Central Ethiopia", 7.55, 37.854, 75963, 4, 2], ["Semera", "Ethiopia", "Afar", 11.793, 41.006, 0, 4, 2],
+  ["Wolaita Sodo", "Ethiopia", "South Ethiopia", 6.86, 37.762, 86050, 4, 2]
+];
 
 // Dots more than 12 km from the city itself, moved to the GeoNames position [lat, lon].
 // (Left alone: Xinxiang, Xuzhou and Yining, where GeoNames points at the county of the same name.)
@@ -79,8 +120,7 @@ const MOVE = {
 
 // Region names that are wrong or misspelled in borders.json. Key "Country|Old name". app.js moves saved progress to the new names (RENAMED).
 const REGION_NAME = {
-  "Vietnam|Đông Nam Bộ": "Đồng Nai", "Vietnam|Northeast Vietnam": "Bắc Kạn", "Vietnam|Red River Delta": "Hưng Yên", // named after multi-province areas
-  "Peru|Cusco Departament": "Cusco", "Morocco|Fès-méknas-boulmane": "Fès-Boulemane", "Czechia|Plzeň-": "Plzeň",
+  "Peru|Cusco Departament": "Cusco", "Czechia|Plzeň-": "Plzeň",
   "Ecuador|Napo": "Tungurahua", "Ecuador|Tungurahua": "Napo", // the two outlines had each other's name
   "Philippines|Dinagat Islands": "Caraga" // the outline is the whole region
 };

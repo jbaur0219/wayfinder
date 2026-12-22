@@ -48,7 +48,8 @@ The mountain button (T) tilts the map and raises the terrain. It only exists whe
 Esri's names layer is a picture that still has the old provinces and their borders in it. Where a country in `REDRAWN` (`app.js`) is in view at region zoom, `ownNames` hides that picture and names provinces and cities from our own data instead.
 
 ## Controls
-Menu (top left): modes, what to quiz (cities, states, countries, city depth, continents or individual countries), progress and settings.
+Menu (top left): modes, where to play, which kinds of places, progress and settings.
+Where: nothing is ticked while the whole world or a whole continent is playing, so the first tap on a country picks just that one, more taps add to it, and Clear goes back. Kinds of places: tick any, or tap Only.
 Layers (top right): satellite or plain map, country borders and state lines (off / after guess / always; Learn and the Study map show them), place names (after guess / always / off), study map dots and progress coloring.
 Keyboard: Enter guess/next · H hint · S show answer · R recenter · L layers · T 3D mountains · M menu · 1-5 modes · / search.
 

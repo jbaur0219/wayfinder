@@ -6,7 +6,8 @@ const src = p => JSON.parse(fs.readFileSync(path.join(__dirname, "src", p), "utf
 // borders.json is one topology with two objects (countries, regions) made by tools/build_borders.js.
 const borders = src("borders.json"), countries = borders, regions = borders, cities = src("cities.json");
 const ne = JSON.parse(fs.readFileSync(process.argv[2], "utf8")).features;
-const ALIAS = { "Guinea Bissau": "Africa", "DR Congo": "Africa", "Congo (Brazzaville)": "Africa", "Macau S.A.R": "Asia" };
+// Overseas parts share their country's SOVEREIGNT and can come first in the file, so the UK and Denmark need naming.
+const ALIAS = { "United Kingdom": "Europe", "Denmark": "Europe", "Guinea Bissau": "Africa", "DR Congo": "Africa", "Congo (Brazzaville)": "Africa", "Macau S.A.R": "Asia" };
 const contOf = {};
 for (const f of ne) { const p = f.properties; let c = p.CONTINENT; if (c === "Seven seas (open ocean)") c = p.REGION_UN === "Americas" ? "South America" : p.REGION_UN; if (c === "Antarctica") c = "Antarctica";
   for (const k of ["NAME","NAME_LONG","ADMIN","NAME_EN","SOVEREIGNT","NAME_SORT","BRK_NAME","GEOUNIT"]) if (p[k] && !(p[k] in contOf)) contOf[p[k]] = c; }

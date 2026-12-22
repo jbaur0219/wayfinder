@@ -112,6 +112,7 @@ function loadState(raw) {
     else if (raw.set.kind) s.set.kinds = raw.set.kind === "both" ? ["city", "region"] : [raw.set.kind];
     if (!s.set.kinds.length) s.set.kinds = ["city", "region"];
     if (Array.isArray(raw.set.countries)) s.set.countries = raw.set.countries;
+    if (raw.set.v) s.set.v = raw.set.v;
     if (raw.set.depth) s.set.depth = raw.set.depth;
     if (Array.isArray(raw.set.nat)) s.set.nat = raw.set.nat.filter(g => NAT_GROUPS.some(([k]) => k === g));
   }
@@ -1047,6 +1048,7 @@ const ICON = {
   study: '<svg class="ic" viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2ZM9 4v14M15 6v14"/></svg>',
   learn: '<svg class="ic" viewBox="0 0 24 24"><path d="M2 8l10-5 10 5-10 5L2 8Z"/><path d="M6 10.5V16c0 1.7 2.7 3 6 3s6-1.3 6-3v-5.5M22 8v6"/></svg>',
   chev: '<svg class="ic chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>',
+  x: '<svg class="ic" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg>',
   back: '<svg class="ic" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',
   find: '<svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
   tune: '<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9s1.3-6.4 3.8-9Z"/></svg>',
@@ -1072,38 +1074,80 @@ function renderPlay() {
   const kindCount = k => k === "nature" ? ITEMS.filter(it => it.kind === k && (!S.set.nat.length || S.set.nat.includes(it.g))).length : ITEMS.filter(it => it.kind === k && (k !== "city" || it.tier <= DEPTH[S.set.depth || "all"]) && (!S.set.countries.length || S.set.countries.includes(it.co))).length;
   const counts = countsByCountry();
   const sel = new Set(S.set.countries);
-  const contOn = c => { const all = [...counts.keys()].filter(co => COUNTRY.get(co) && COUNTRY.get(co).cont === c); return all.length && all.length === sel.size && all.every(co => sel.has(co)); };
   const scopeN = ITEMS.filter(inScope).length, P = $("pane-play"), td = S.days[today()] || { n: 0, sum: 0 };
-  if (playPage !== "scope") {
+  if (!playPage) {
     P.innerHTML = "<div class='group'>" +
       mbtn("endless", "Endless", "New places, one after another", "") +
       mbtn("match", "Match", matchOn ? "Round " + (S.match.cur.sc.length + 1) + " of 5 is waiting" : "Five rounds, out of 1,000", mh.length ? "<em>Best " + Math.max(...mh.map(h => h.t)) + "</em>" : "") +
       mbtn("review", "Review", dueN ? "Bring back what's slipping" : weakN ? "Nothing due. Drill your weak spots" : "Places come back just before you'd forget", dueN ? "<em class='pill'>" + dueN + "</em>" : weakN ? "<em>" + weakN + "</em>" : "") +
       mbtn("daily", "Daily 5", dd ? "Done for today" : "The same five places for everyone", dd ? "<em>" + ds.sc.reduce((a, b) => a + b, 0) + " / 500</em>" : "") +
       mbtn("study", "Study map", "Explore with names on", "") + "</div>" +
-      "<h4>What you're quizzed on</h4><div class='group'><button class='item' id='scopeBtn'>" + ICON.tune + "<span class='nm'>" + esc(scopeWhere()) + "<small>" + esc(scopeKinds()) + "</small></span><em>" + scopeN.toLocaleString() + "</em>" + ICON.chev + "</button></div>" +
+      "<h4>What you're quizzed on</h4><div class='group'>" +
+      "<button class='item' data-page='where'" + (natOnly() ? " disabled" : "") + ">" + ICON.tune + "<span class='nm'>Where<small>" + (natOnly() ? "Nature is always the whole world" : esc(scopeWhere())) + "</small></span>" + (natOnly() ? "" : ICON.chev) + "</button>" +
+      "<button class='item' data-page='kinds'>" + ICON.tap + "<span class='nm'>Kinds of places<small>" + esc(scopeKinds()) + "</small></span><em>" + scopeN.toLocaleString() + "</em>" + ICON.chev + "</button></div>" +
       "<h4>Today</h4><div class='tiles'>" + tile(td.n, "Answered") + tile(dayAvg(td), "Average") + tile(playStreak(), "Day streak") + "</div>";
     return;
   }
-  const list = [...counts].filter(([co]) => norm(co).includes(norm(cfilter))).sort((a, b) => (sel.has(b[0]) - sel.has(a[0])) || b[1].n - a[1].n);
-  P.innerHTML = "<button class='back' id='pBack'>" + ICON.back + "Play</button>" +
-    "<h4>Kinds of places</h4><div class='toggles' id='kindTogs'>" +
-    ["city", "region", "country"].concat(ITEMS.some(i => i.kind === "site") ? "site" : [], NAT_SETS.length ? "nature" : []).map(k => "<button class='tog" + (S.set.kinds.includes(k) ? " on" : "") + "' aria-pressed='" + S.set.kinds.includes(k) + "' data-k='" + k + "'>" + { city: "Cities", region: "States & provinces", country: "Countries", site: "Landmarks", nature: "Nature" }[k] + " <small>" + kindCount(k).toLocaleString() + "</small></button>").join("") + "</div>" +
-    (S.set.kinds.includes("city") ? "<h4>City size</h4><div class='seg' id='depthSeg'>" + [["major", "Major"], ["large", "Large"], ["all", "All sizes"]].map(([v, l]) => "<button data-v='" + v + "'" + ((S.set.depth || "all") === v ? " class='on'" : "") + ">" + l + "</button>").join("") + "</div>" : "") +
-    (S.set.kinds.includes("nature") && NAT_SETS.length ? "<h4>Nature to include</h4><div class='toggles' id='natTogs'>" + [["*", "All"]].concat(NAT_GROUPS).map(([g, l]) => { const on = g === "*" ? !S.set.nat.length : S.set.nat.includes(g); return "<button class='tog" + (on ? " on" : "") + "' aria-pressed='" + on + "' data-g='" + g + "'>" + esc(l) + "</button>"; }).join("") + "</div>" + (sel.size && S.set.kinds.length > 1 ? "<p class='muted'>Nature is left out while specific countries are picked below.</p>" : "") : "") +
-    (natOnly() ? "" : "<h4>Where</h4><div class='toggles' id='contTogs'><button class='tog" + (!sel.size ? " on" : "") + "' data-c='*'>Whole world</button>" +
-    CONTINENTS.map(([c]) => "<button class='tog" + (contOn(c) ? " on" : "") + "' data-c='" + c + "'>" + c + "</button>").join("") + "</div>" +
-    "<label class='field' style='margin-top:14px'>" + ICON.find + "<input id='cfilter' type='search' placeholder='Or pick countries' aria-label='Find a country' value='" + esc(cfilter) + "' autocomplete='off'></label>" +
-    (list.length ? "<div class='clist' id='clist'>" + list.map(([co, o]) => "<button class='citem" + (sel.has(co) ? " on" : "") + "' aria-pressed='" + sel.has(co) + "' data-co='" + esc(co) + "'><span class='ck'></span><span class='nm'>" + esc(co) + (o.mastered ? "<span class='minibar'><i style='width:" + Math.round(100 * o.mastered / o.n) + "%'></i></span>" : "") + "</span><span class='ct'>" + o.n + "</span></button>").join("") + "</div>" : emptyHtml("No country matches that."))) +
-    "<div class='foot'><button class='go big' id='playBtn'" + (scopeN ? "" : " disabled") + ">" + (scopeN ? "Play " + plural(scopeN, "place") : "Nothing matches") + "</button></div>";
-  const cf = $("cfilter"); if (cf) cf.addEventListener("input", () => { cfilter = cf.value; const pos = cf.selectionStart, y = P.scrollTop; renderPlay(); P.scrollTop = y; const n = $("cfilter"); n.focus({ preventScroll: true }); n.setSelectionRange(pos, pos); });
+  const back = "<button class='back' id='pBack'>" + ICON.back + "Play</button>", reviewing = mode === "review" && (dueN || weakN), playN = reviewing || scopeN;
+  const foot = "<div class='foot'><button class='go big' id='playBtn'" + (scopeN ? "" : " disabled") + ">" + (scopeN ? "<span>" + (reviewing ? "Review " : "Play ") + esc(sel.size ? scopeWhere() : "the whole world") + "</span><small>" + plural(playN, "place") + "</small>" : "Nothing matches") + "</button></div>";
+  if (playPage === "kinds") {
+    const ks = S.set.kinds;
+    P.innerHTML = back + "<h4>Kinds of places</h4><div class='clist' id='kindList'>" +
+      KINDS.filter(k => ITEMS.some(i => i.kind === k)).map(k => "<div class='pickrow'>" + pickRow(ks.includes(k), "data-k='" + k + "'", KIND_LABEL[k], kindCount(k)) + "<button class='only' data-only='" + k + "' aria-label='Only " + KIND_LABEL[k].toLowerCase() + "'" + (ks.length === 1 && ks[0] === k ? " disabled" : "") + ">Only</button></div>").join("") + "</div>" +
+      (ks.includes("city") ? "<h4>City size</h4><div class='seg' id='depthSeg'>" + [["major", "Major"], ["large", "Large"], ["all", "All sizes"]].map(([v, l]) => "<button data-v='" + v + "'" + ((S.set.depth || "all") === v ? " class='on'" : "") + ">" + l + "</button>").join("") + "</div>" : "") +
+      (ks.includes("nature") && NAT_SETS.length ? "<h4>Nature to include</h4><div class='toggles' id='natTogs'>" + [["*", "All"]].concat(NAT_GROUPS).map(([g, l]) => { const on = g === "*" ? !S.set.nat.length : S.set.nat.includes(g); return "<button class='tog" + (on ? " on" : "") + "' aria-pressed='" + on + "' data-g='" + g + "'>" + esc(l) + "</button>"; }).join("") + "</div>" + (sel.size && ks.length > 1 ? "<p class='muted'>Nature is left out unless you play the whole world.</p>" : "") : "") + foot;
+    return;
+  }
+  // Where: nothing is ticked while a whole continent (or the world) is playing, so the first tap on a country picks just that one.
+  const whole = wholeScope(), q = cfilter.trim(), n = whole === "*" ? counts.size : [...counts.keys()].filter(co => contOf(co) === whole).length;
+  const big = [...counts].sort((a, b) => b[1].n - a[1].n), list = q ? findCountries(big.map(x => x[0]), q).map(co => [co, counts.get(co)]) : big.filter(([co]) => !whereCont || contOf(co) === whereCont);
+  const cont = (c, l) => "<button class='tog" + (whole === c ? " on" : (whereCont || "*") === c ? " in" : "") + "' aria-pressed='" + (whole === c) + "' data-c='" + c + "'>" + l + "</button>";
+  const none = () => { const co = findCountries([...COUNTRY.keys()], q)[0]; return co ? esc(co) + " has none of the kinds of places you've picked." : "No country matches that."; };
+  P.innerHTML = back + "<label class='field'>" + ICON.find + "<input id='cfilter' type='search' placeholder='Find a country' aria-label='Find a country' value='" + esc(cfilter) + "' autocomplete='off' autocorrect='off' enterkeyhint='done'></label>" +
+    (q ? "" : "<div class='toggles' id='contTogs'>" + cont("*", "Whole world") + CONTINENTS.map(([c, l]) => cont(c, l)).join("") + "</div>" +
+      "<div class='picked'>" + (whole ? "<span class='all'><b>" + (whole === "*" ? "Whole world" : "All of " + whole) + "</b><small>Tap a country to play just that one</small></span><em>" + plural(n, "country") + "</em>" :
+        (sel.size > 8 ? "<span class='all'><b>" + plural(sel.size, "country") + " picked</b></span>" : "<div class='chips'>" + [...sel].reverse().map(co => "<button class='chip' data-drop='" + esc(co) + "' aria-label='Remove " + esc(co) + "'>" + esc(co) + ICON.x + "</button>").join("") + "</div>") + "<button class='link' id='clearCos'>Clear" + (sel.size > 1 ? " all" : "") + "</button>") + "</div>") +
+    (list.length ? "<div class='clist' id='clist'>" + list.map(([co, o]) => pickRow(!whole && sel.has(co), "data-co='" + esc(co) + "'", esc(co) + (o.mastered ? "<span class='minibar'><i style='width:" + Math.round(100 * o.mastered / o.n) + "%'></i></span>" : ""), o.n)).join("") + "</div>" : emptyHtml(none())) + (q ? "" : foot);
+  const cf = $("cfilter");
+  cf.addEventListener("input", () => { cfilter = cf.value; const pos = cf.selectionStart; renderPlay(); P.scrollTop = 0; const n = $("cfilter"); n.focus({ preventScroll: true }); n.setSelectionRange(pos, pos); });
+  cf.addEventListener("keydown", e => { if (e.key !== "Enter") return; e.preventDefault(); if (q && list.length) tapCountry(list[0][0], true); else cf.blur(); });
+}
+const KINDS = ["city", "region", "country", "site", "nature"], KIND_LABEL = { city: "Cities", region: "States and provinces", country: "Countries", site: "Landmarks", nature: "Nature" };
+const pickRow = (on, attrs, label, n) => "<button class='citem" + (on ? " on" : "") + "' aria-pressed='" + on + "' " + attrs + "><span class='ck'></span><span class='nm'>" + label + "</span><span class='ct'>" + n.toLocaleString() + "</span></button>";
+const contOf = co => (COUNTRY.get(co) || {}).cont, countriesIn = c => [...COUNTRY.keys()].filter(co => contOf(co) === c);
+let whereCont = null; // the continent the country list is narrowed to
+// "*" for the whole world, a continent's name when all of it is picked, null when single countries are.
+function wholeScope() {
+  const l = S.set.countries; if (!l.length) return "*";
+  const c = contOf(l[0]), all = countriesIn(c);
+  return all.length === l.length && all.every(co => l.includes(co)) ? c : null;
+}
+// A continent used to be saved as only the countries that had something to ask then. Fill in the ones added since, once.
+function fillContinent() {
+  if (S.set.v) return; S.set.v = 1;
+  const moved = ["United Kingdom", "Denmark"], l = S.set.countries.filter(co => !moved.includes(co)), c = l.length > 1 && contOf(l[0]); // these two used to be filed under the Americas
+  if (c && l.every(co => contOf(co) === c) && [...countsByCountry()].every(([co, o]) => contOf(co) !== c || o.n < 4 || l.includes(co) || moved.includes(co))) S.set.countries = countriesIn(c);
+}
+function tapCountry(co, only) { // only: add, never remove
+  const l = S.set.countries;
+  if (wholeScope()) S.set.countries = [co];
+  else if (!l.includes(co)) l.push(co);
+  else if (!only) { l.splice(l.indexOf(co), 1); if (!l.length) return clearCountries(); }
+  if (cfilter.trim()) { cfilter = ""; whereCont = null; $("pane-play").scrollTop = 0; }
+  scopeChanged();
+}
+function clearCountries() { S.set.countries = whereCont ? countriesIn(whereCont) : []; scopeChanged(); }
+const ALSO = { "United States": "usa us america", "United Kingdom": "uk britain england scotland wales", "United Arab Emirates": "uae emirates", "Turkey": "turkiye", "Myanmar": "burma", "Netherlands": "holland", "Czechia": "czech republic", "eSwatini": "swaziland", "Ivory Coast": "cote d'ivoire", "DR Congo": "drc democratic republic zaire", "North Macedonia": "macedonia", "Cape Verde": "cabo verde", "Sri Lanka": "ceylon" };
+// Countries matching what was typed, names that start with it first.
+function findCountries(cos, q) {
+  const qn = norm(q.trim()), sc = co => { const n = norm(co), also = ALSO[co] || ""; return also.split(" ").includes(qn) ? 4 : n.startsWith(qn) ? 3 : n.includes(" " + qn) || (" " + also).includes(" " + qn) ? 2 : n.includes(qn) ? 1 : 0; };
+  return cos.map(co => [co, sc(co)]).filter(x => x[1]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
 }
 const natOnly = () => S.set.kinds.length === 1 && S.set.kinds[0] === "nature"; // nature has no countries to pick from
 const listWords = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
 function scopeWhere() {
   const c = S.set.countries; if (!c.length || natOnly()) return "Whole world";
-  const all = [...countsByCountry().keys()], cont = CONTINENTS.find(([x]) => { const m = all.filter(co => COUNTRY.get(co) && COUNTRY.get(co).cont === x); return m.length === c.length && m.every(co => c.includes(co)); });
-  return cont ? cont[0] : c.length <= 2 ? listWords(c) : plural(c.length, "country");
+  return wholeScope() || (c.length <= 2 ? listWords(c) : plural(c.length, "country"));
 }
 function scopeKinds() {
   const d = S.set.depth || "all", w = { city: d === "all" ? "cities" : d + " cities", region: "states and provinces", country: "countries", site: "landmarks", nature: S.set.nat.length === 1 ? NAT_GROUPS.find(x => x[0] === S.set.nat[0])[1].toLowerCase() : "nature" };
@@ -1113,15 +1157,22 @@ function scopeKinds() {
 const mbtn = (m, t, d, end) => "<button class='item mode" + (mode === m ? " on" : "") + "' data-m='" + m + "'" + (mode === m ? " aria-current='true'" : "") + ">" + ICON[m] + "<span class='nm'>" + t + "<small>" + d + "</small></span>" + end + (mode === m ? "<i class='now' title='Playing now'></i>" : "") + "</button>";
 $("pane-play").addEventListener("click", e => {
   const t = e.target;
-  if (t.closest("#scopeBtn")) { playPage = "scope"; cfilter = ""; renderPlay(); animPane("push"); return; }
+  const pg = t.closest("[data-page]"); if (pg) { const w = wholeScope(); playPage = pg.dataset.page; cfilter = ""; whereCont = w && w !== "*" ? w : null; renderPlay(); animPane("push"); return; }
   if (t.closest("#pBack")) { playPage = null; renderPlay(); animPane("pop"); return; }
   const mb = t.closest(".mode"); if (mb) { const m = mb.dataset.m; if (m === mode && !dirtyScope && m !== "daily") return closeSheet(); dirtyScope = false; closeSheet(); setMode(m); return; }
-  const kb = t.closest("#kindTogs .tog"); if (kb) { const k = kb.dataset.k, ks = S.set.kinds; const i = ks.indexOf(k); if (i >= 0) { if (ks.length > 1) ks.splice(i, 1); else return toast("Pick at least one"); } else ks.push(k); scopeChanged(); return; }
+  const ob = t.closest("[data-only]"); if (ob) { S.set.kinds = [ob.dataset.only]; scopeChanged(); return; }
+  const kb = t.closest("#kindList .citem"); if (kb) { const k = kb.dataset.k, ks = S.set.kinds, i = ks.indexOf(k); if (i < 0) ks.push(k); else if (ks.length > 1) ks.splice(i, 1); else return toast("Pick at least one"); scopeChanged(); return; }
   const nb = t.closest("#natTogs .tog"); if (nb) { const g = nb.dataset.g, l = S.set.nat, i = l.indexOf(g); if (g === "*") S.set.nat = []; else if (i >= 0) l.splice(i, 1); else l.push(g); scopeChanged(); return; }
   const db = t.closest("#depthSeg button"); if (db) { S.set.depth = db.dataset.v; scopeChanged(); return; }
-  const cb = t.closest("#contTogs .tog"); if (cb) { const c = cb.dataset.c; if (c === "*") S.set.countries = []; else { const counts = countsByCountry(); S.set.countries = [...counts.keys()].filter(co => COUNTRY.get(co) && COUNTRY.get(co).cont === c); } scopeChanged(); return; }
-  const ci = t.closest(".citem"); if (ci) { const co = ci.dataset.co, l = S.set.countries, i = l.indexOf(co); if (i >= 0) l.splice(i, 1); else l.push(co); scopeChanged(); return; }
-  if (t.closest("#playBtn")) { closeSheet(); if (mode === "study" || mode === "daily" || mode === "match") setMode("endless"); return; }
+  const cb = t.closest("#contTogs .tog"); if (cb) { whereCont = cb.dataset.c === "*" ? null : cb.dataset.c; clearCountries(); return; }
+  if (t.closest("#clearCos")) return clearCountries();
+  const dr = t.closest("[data-drop]"); if (dr) return tapCountry(dr.dataset.drop);
+  const ci = t.closest("#clist .citem"); if (ci) return tapCountry(ci.dataset.co, !!cfilter.trim());
+  if (t.closest("#playBtn")) {
+    const now = Date.now(), idle = mode === "review" && !ITEMS.some(it => inReview(it) && (isDue(rec(it.id), now) || weakReady(it, now)));
+    if (idle || mode === "study" || mode === "daily" || mode === "match" || mode === "learn") { dirtyScope = false; closeSheet(); setMode("endless"); } else closeSheet();
+    return;
+  }
 });
 function scopeChanged() { save(); dirtyScope = true; const P = $("pane-play"), y = P.scrollTop; renderPlay(); P.scrollTop = y; hud(); }
 
@@ -1190,7 +1241,7 @@ $("pane-settings").addEventListener("click", e => {
 });
 $("pane-settings").addEventListener("change", e => {
   if (e.target.id !== "impFile" || !e.target.files[0]) return;
-  e.target.files[0].text().then(t => { const raw = JSON.parse(t); if (!raw || !raw.items) throw 0; S = loadState(raw); save(); toast("Progress imported: " + Object.keys(S.items).length + " places"); renderSettings(); hud(); applyLayers(); })
+  e.target.files[0].text().then(t => { const raw = JSON.parse(t); if (!raw || !raw.items) throw 0; S = loadState(raw); fillContinent(); save(); toast("Progress imported: " + Object.keys(S.items).length + " places"); renderSettings(); hud(); applyLayers(); })
     .catch(() => toast("That file isn't a Wayfinder export"));
 });
 
@@ -1570,7 +1621,8 @@ function renderLearn() {
   const masteredIn = co => { const rs = regionsOf(co); return [rs.filter(r => status(rec(r.id)) === "mastered").length, rs.length]; };
   const started = co => Object.keys(S.learn.les).some(k => k.startsWith(co + "|")) || S.learn.test[co];
   cos.forEach(co => course(co));
-  const list = cos.filter(co => norm(co).includes(norm(learnFilter))).sort((a, b) => (!!started(b) - !!started(a)) || (!!LEARN[b] - !!LEARN[a]) || (REGION_TIER1.has(b) - REGION_TIER1.has(a)) || regionsOf(b).length - regionsOf(a).length);
+  cos.sort((a, b) => (!!started(b) - !!started(a)) || (!!LEARN[b] - !!LEARN[a]) || (REGION_TIER1.has(b) - REGION_TIER1.has(a)) || regionsOf(b).length - regionsOf(a).length);
+  const list = learnFilter.trim() ? findCountries(cos, learnFilter) : cos;
   P._nx = nx;
   if (learnPage) {
     const [title, body] = { nature: ["Rivers, seas and mountains", natSection], spots: ["Landmark tours", spotSection], names: ["Name decoder", nameSection], mix: ["Your mix-ups", mixSection], method: ["How to memorize places", methodSection] }[learnPage];
@@ -2217,6 +2269,8 @@ function resume() {
     if (v.sheet) {
       openSheet(v.sheet.tab);
       ({ learnCo, learnPage, playPage, dirtyScope } = v.sheet);
+      if (playPage && playPage !== "kinds") playPage = natOnly() ? null : "where";
+      whereCont = wholeScope(); if (whereCont === "*") whereCont = null;
       renderTabs();
     }
     return true;
@@ -2314,7 +2368,7 @@ setTimeout(bootDone, 12000);
 if (window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty("--dock", $("bar").offsetHeight + "px")).observe($("bar"));
 const natP = fetch("data/nature.json?v=1").then(r => r.ok ? r.json() : null).catch(() => null); // the app works without it
 const placeP = fetch("data/places.json?v=1").then(r => r.ok ? r.json() : null).catch(() => null); // small towns and landmarks
-const dataP = fetch("data/geo.json?v=8").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+const dataP = fetch("data/geo.json?v=9").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
 Promise.all([dataP, mapReady, natP, placeP]).then(([D, , N, P]) => {
   if (P) D.cities.push(...P.towns);
   const { cityFeats } = buildData(D);
@@ -2330,7 +2384,7 @@ Promise.all([dataP, mapReady, natP, placeP]).then(([D, , N, P]) => {
   landT = D.borders || D.countries;
   DATA_OK = true;
   bootDone();
-  S.set.countries = S.set.countries.filter(co => COUNTRY.has(co));
+  S.set.countries = S.set.countries.filter(co => COUNTRY.has(co)); fillContinent();
   if (S.mode === "weak") S.mode = "review";
   const params = new URLSearchParams(location.search), pm = params.get("mode") === "weak" ? "review" : params.get("mode");
   if (MODE_NAME[pm] || !resume()) setMode(MODE_NAME[pm] ? pm : MODE_NAME[S.mode] && S.mode !== "daily" ? S.mode : "endless");

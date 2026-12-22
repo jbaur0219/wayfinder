@@ -63,7 +63,11 @@ const NOT_CAPITAL = [
   "Vietnam|Phan Rang", "Vietnam|Phan Thiet", "Vietnam|Play Ku", "Vietnam|Sóc Trăng", "Vietnam|Tây Ninh", "Vietnam|Thái Bình", "Vietnam|Thu Dau Mot", "Vietnam|Tra Vinh", "Vietnam|Tuy Hòa",
   "Zambia|Livingstone"
 ];
-const CAPITAL = ["DR Congo|Kolwezi", "DR Congo|Tshikapa", "France|Strasbourg", "Japan|Fukuoka", "Japan|Sapporo"];
+const CAPITAL = [
+  "DR Congo|Kolwezi", "DR Congo|Tshikapa", "France|Strasbourg", "Indonesia|Gorontalo", "Japan|Fukuoka", "Japan|Sapporo",
+  // regional centers. Bacolod shares Negros with Dumaguete; Bangsamoro is still run from Cotabato while its new seat in Parang is built (August 2026).
+  "Philippines|Bacolod", "Philippines|Baguio", "Philippines|Cagayan de Oro", "Philippines|Cebu", "Philippines|Cotabato", "Philippines|Davao", "Philippines|Iloilo", "Philippines|Legazpi", "Philippines|Tacloban"
+];
 
 // Ghosts and strays: the whole row is replaced, or dropped when null. Columns as in cities.json.
 const ROW = {
@@ -81,6 +85,12 @@ const ROW = {
   "Vietnam|Hong Gai": ["Hạ Long", "Vietnam", "Quảng Ninh", 20.95, 107.073, 172915, 4, 2],
   "Ethiopia|Awasa": ["Hawassa", "Ethiopia", "Sidama", 7.06, 38.477, 133097, 4, 2],
   "Ethiopia|Nazret": ["Adama", "Ethiopia", "Oromia", 8.55, 39.27, 476892, 4, 0],
+  "Indonesia|Bandjarmasin": ["Banjarmasin", "Indonesia", "South Kalimantan", -3.33, 114.58, 603576, 3, 2],
+  "Indonesia|Pakalongan": ["Pekalongan", "Indonesia", "Central Java", -6.88, 109.67, 272000, 4, 0],
+  "Indonesia|Palangkaraya": ["Palangka Raya", "Indonesia", "Central Kalimantan", -2.21, 113.91, 148289, 4, 2],
+  "Pakistan|Sheikhu Pura": ["Sheikhupura", "Pakistan", "Punjab", 31.72, 73.99, 361303, 4, 0],
+  "Pakistan|Sialkote": ["Sialkot", "Pakistan", "Punjab", 32.52, 74.56, 477396, 4, 0],
+  "Pakistan|Saidu": ["Mingora", "Pakistan", "Khyber Pakhtunkhwa", 34.78, 72.363, 279914, 4, 0], // the big city beside Saidu Sharif, which had the whole Swat district's population
   "Algeria|Arak": null, // a desert hamlet carrying the population of Arak, Iran
   "Saudi Arabia|Al Hillah": null // a village carrying the population of Al Hillah, Iraq
 };
@@ -107,7 +117,19 @@ const ADD = [
   ["Asosa", "Ethiopia", "Benishangul-Gumuz", 10.067, 34.533, 30512, 4, 2], ["Bahir Dar", "Ethiopia", "Amhara", 11.594, 37.391, 168899, 4, 2],
   ["Bonga", "Ethiopia", "South West Ethiopia", 7.283, 36.233, 18973, 4, 2], ["Gambela", "Ethiopia", "Gambela", 8.25, 34.583, 42366, 4, 2],
   ["Hosaena", "Ethiopia", "Central Ethiopia", 7.55, 37.854, 75963, 4, 2], ["Semera", "Ethiopia", "Afar", 11.793, 41.006, 0, 4, 2],
-  ["Wolaita Sodo", "Ethiopia", "South Ethiopia", 6.86, 37.762, 86050, 4, 2]
+  ["Wolaita Sodo", "Ethiopia", "South Ethiopia", 6.86, 37.762, 86050, 4, 2],
+  ["Tanjungpinang", "Indonesia", "Riau Islands", 0.917, 104.458, 192493, 4, 2], ["Pangkalpinang", "Indonesia", "Bangka Belitung Islands", -2.129, 106.114, 125933, 4, 2],
+  ["Serang", "Indonesia", "Banten", -6.115, 106.154, 164767, 4, 2], ["Mamuju", "Indonesia", "West Sulawesi", -2.681, 118.886, 15000, 4, 2],
+  ["Sofifi", "Indonesia", "North Maluku", 0.737, 127.559, 36197, 4, 2], ["Tanjung Selor", "Indonesia", "North Kalimantan", 2.838, 117.365, 0, 4, 2],
+  ["Manokwari", "Indonesia", "West Papua", -0.863, 134.064, 53190, 4, 2], ["Sorong", "Indonesia", "Southwest Papua", -0.88, 131.261, 125535, 4, 2],
+  ["Nabire", "Indonesia", "Central Papua", -3.36, 135.501, 43898, 4, 2], ["Wamena", "Indonesia", "Highland Papua", -4.096, 138.948, 0, 4, 2],
+  ["Merauke", "Indonesia", "South Papua", -8.5, 140.406, 0, 4, 2],
+  ["Muzaffarabad", "Pakistan", "Azad Kashmir", 34.37, 73.471, 0, 4, 2],
+  ["San Fernando (La Union)", "Philippines", "Ilocos", 16.616, 120.317, 83003, 4, 2], ["San Fernando (Pampanga)", "Philippines", "Central Luzon", 15.034, 120.684, 251248, 4, 2],
+  ["Tuguegarao", "Philippines", "Cagayan Valley", 17.616, 121.723, 115105, 4, 2], ["Calamba", "Philippines", "CALABARZON", 14.212, 121.165, 316612, 4, 2],
+  ["Calapan", "Philippines", "MIMAROPA", 13.412, 121.18, 66008, 4, 2], ["Pagadian", "Philippines", "Zamboanga Peninsula", 7.826, 123.437, 186852, 4, 2],
+  ["Koronadal", "Philippines", "SOCCSKSARGEN", 6.503, 124.847, 125502, 4, 2], ["Butuan", "Philippines", "Caraga", 8.949, 125.544, 309709, 4, 2],
+  ["Dumaguete", "Philippines", "Negros Island Region", 9.306, 123.308, 113541, 4, 2]
 ];
 
 // Dots more than 12 km from the city itself, moved to the GeoNames position [lat, lon].
@@ -121,7 +143,6 @@ const MOVE = {
 // Region names that are wrong or misspelled in borders.json. Key "Country|Old name". app.js moves saved progress to the new names (RENAMED).
 const REGION_NAME = {
   "Peru|Cusco Departament": "Cusco", "Czechia|Plzeň-": "Plzeň",
-  "Ecuador|Napo": "Tungurahua", "Ecuador|Tungurahua": "Napo", // the two outlines had each other's name
-  "Philippines|Dinagat Islands": "Caraga" // the outline is the whole region
+  "Ecuador|Napo": "Tungurahua", "Ecuador|Tungurahua": "Napo" // the two outlines had each other's name
 };
 module.exports = { REGION, NOT_CAPITAL, CAPITAL, ROW, ADD, MOVE, REGION_NAME };

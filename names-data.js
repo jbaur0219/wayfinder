@@ -68,9 +68,10 @@ regions: {
   "Punjab": "Persian 'panj' = five, 'ab' = waters: Land of Five Rivers. The rivers come down from Kashmir and meet the Indus here.",
   "Sindh": "From 'Sindhu', the old name of the Indus River (which also gives us 'India' and 'Hindu'). It's the province at the Indus mouth.",
   "Balochistan": "'Land of the Baloch' people. The huge, dry south-west, against Iran and Afghanistan.",
-  "Khyber Pakhtunkhwa": "'Pakhtunkhwa' = land of the Pashtuns; the Khyber Pass to Afghanistan is in it. The north-west province.",
+  "Khyber Pakhtunkhwa": "'Pakhtunkhwa' = land of the Pashtuns; the Khyber Pass to Afghanistan is in it. The north-west province, and since 2018 the former Tribal Areas along the Afghan border too.",
   "Islamabad Capital Territory": "'Islamabad' = City of Islam ('-abad' = town). A planned capital built in the 1960s, beside Rawalpindi.",
-  "Gilgit-Baltistan": "Named for the Gilgit valley and the land of the Balti people. The far north, with K2."
+  "Gilgit-Baltistan": "Named for the Gilgit valley and the land of the Balti people. The far north, with K2.",
+  "Azad Kashmir": "'Azad' = free: Free Kashmir. The thin strip on the edge of Indian-run Kashmir, north-east of Islamabad."
 },
 "China": {
   "Hebei": ["'He' = the (Yellow) River, 'bei' = north: North of the River. It wraps around Beijing.", [[114.4, 35.0, "Yellow River"]]],
@@ -166,13 +167,22 @@ regions: {
   "East Nusa Tenggara": "'Nusa' = islands, 'tenggara' = southeast: the South-East Islands, the chain east of Bali ending at Timor.",
   "West Nusa Tenggara": "'Nusa Tenggara' = south-east islands. This is the west end: Lombok and Sumbawa, right after Bali.",
   "Jakarta": "From Jayakarta, 'victorious city'. On Java's north-west coast.",
-  "East Kalimantan": "Kalimantan is the Indonesian name for Borneo, probably from 'kali' = river, for the island's great rivers.",
+  "East Kalimantan": "Kalimantan is the Indonesian name for Borneo, probably from 'kali' = river, for the island's great rivers. The planned new capital, Nusantara, is being built on this coast.",
+  "North Kalimantan": "Kalimantan is the Indonesian name for Borneo. This is the top of Indonesia's part, against Malaysia, split from East Kalimantan in 2012.",
   "West Kalimantan": "Kalimantan is the Indonesian name for Borneo, probably from 'kali' = river, for the island's great rivers.",
   "Central Kalimantan": "Kalimantan is the Indonesian name for Borneo, probably from 'kali' = river, for the island's great rivers.",
   "South Kalimantan": "Kalimantan is the Indonesian name for Borneo, probably from 'kali' = river, for the island's great rivers.",
   "North Sumatra": "Sumatra probably comes from Samudra ('ocean'), an old port kingdom on its north tip.",
   "West Sumatra": "Sumatra probably comes from Samudra ('ocean'), an old port kingdom on its north tip.",
-  "South Sumatra": "Sumatra probably comes from Samudra ('ocean'), an old port kingdom on its north tip."
+  "South Sumatra": "Sumatra probably comes from Samudra ('ocean'), an old port kingdom on its north tip.",
+  "Riau Islands": "The islands right below Singapore. Riau without 'Islands' is the province across the water on Sumatra.",
+  "Bangka Belitung Islands": "Named for its two big islands, Bangka and Belitung, off the south-east coast of Sumatra.",
+  "Papua": "Only the north coast now, up to the Papua New Guinea border. Three provinces were cut out of it in 2022: Central, Highland and South Papua.",
+  "Central Papua": "'Tengah' = middle: Papua Tengah. The middle of Indonesian New Guinea, from the bay in the north to the south coast. Split from Papua in 2022.",
+  "Highland Papua": "'Pegunungan' = mountains: Papua Pegunungan. The mountain spine of New Guinea, and Indonesia's only province with no coast.",
+  "South Papua": "'Selatan' = south: Papua Selatan. The wide flat lowland at the bottom, against Papua New Guinea.",
+  "West Papua": "'Barat' = west: Papua Barat. The neck and the east side of the Bird's Head, the peninsula at New Guinea's west end.",
+  "Southwest Papua": "'Barat Daya' = southwest, but the name misleads: it's the far western tip of the Bird's Head with the Raja Ampat islands, north-west of most of Papua. Split from West Papua in 2022."
 },
 "Malaysia": {
   "Negeri Sembilan": "'Sembilan' = nine: Nine States, a union of nine small chiefdoms. Just south of Kuala Lumpur.",
@@ -185,8 +195,17 @@ regions: {
 "Philippines": {
   "Ilocos": "From 'i-looc', people of the bays. The north-west coast of Luzon.",
   "Cagayan Valley": "The valley of the Cagayan, the longest river in the Philippines, in north-east Luzon.",
+  "Cordillera Administrative Region": "'Cordillera' is Spanish for mountain range: the mountains between Ilocos and the Cagayan Valley, the country's only region with no coast.",
   "Central Luzon": "Luzon probably comes from 'lusong', the wooden mortar used to pound rice.",
-  "Western Visayas": "Visayas is the middle band of islands between Luzon and Mindanao."
+  "CALABARZON": "Its five provinces: CAvite, LAguna, BAtangas, Rizal and QueZON. They wrap around the south and east of Manila.",
+  "MIMAROPA": "Its island provinces: MIndoro, MArinduque, ROmblon and PAlawan. The islands south-west of Luzon.",
+  "Western Visayas": "Visayas is the middle band of islands between Luzon and Mindanao. The west is Panay Island, with Iloilo.",
+  "Negros Island Region": "Spanish 'negros' = black, for the dark-skinned Ati people the Spanish met there. The boot-shaped island between Panay and Cebu, plus little Siquijor. A region of its own since 2024.",
+  "Central Visayas": "Visayas is the middle band of islands between Luzon and Mindanao. The center is long thin Cebu and round Bohol.",
+  "Eastern Visayas": "Visayas is the middle band of islands between Luzon and Mindanao. The east is Samar and Leyte, facing the open Pacific.",
+  "Northern Mindanao": "Mindanao probably comes from 'danao' = lake. The middle of the island's north coast.",
+  "SOCCSKSARGEN": "Its parts: SOuth Cotabato, Cotabato, Sultan Kudarat, SARangani and GENeral Santos. The south of Mindanao.",
+  "Bangsamoro": "'Bangsa' = nation, 'Moro' = the Muslim peoples of the south: the Moro Nation. Western Mindanao around Cotabato, plus the islands of Basilan and Tawi-Tawi. It replaced the old Muslim Mindanao region in 2019."
 },
 "Myanmar": {
   "Ayeyarwady": "Named for the Ayeyarwady (Irrawaddy) River, whose delta it covers.",

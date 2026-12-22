@@ -477,5 +477,55 @@ window.WF_LEARN = {
       ["Limpopo", "The far north, on Zimbabwe and Botswana."],
       ["Mpumalanga", "The east, on Mozambique and Eswatini. Kruger Park."]]]
   ]
+},
+"Indonesia": {
+  intro: "Don't learn 38 provinces. Learn the islands, west to east: Sumatra (the long diagonal), Java (the thin crowded strip), the small islands east of it, Borneo (called Kalimantan here), Sulawesi (the letter K) and New Guinea's western half (Papua). Most names are just a direction plus the island: once you know the island, North, South, East and West do the rest.",
+  groups: [
+    ["Java", "The long thin island with the capital, west to east: Banten, Jakarta, West Java, Central Java with little Yogyakarta under it, East Java.", [
+      ["Jakarta", "The capital: a tiny province on the north coast, near Java's west end."],
+      ["Banten", "The western tip of Java, facing Sumatra across the Sunda Strait. Capital Serang."],
+      ["West Java", "Wraps around the south and east of Jakarta. Bandung, up in the hills, is the capital."],
+      ["Central Java", "The middle of the island. Semarang is on its north coast."],
+      ["Yogyakarta", "The small bite out of Central Java's south coast, still ruled by a sultan. Borobudur is just over its border."],
+      ["East Java", "The wide east end plus Madura island. Surabaya; Bali is right across the water."]]],
+    ["Bali and the south-east chain", "Keep going east from Java: Bali, then West Nusa Tenggara, then East Nusa Tenggara, ending at Timor.", [
+      ["Bali", "The small island touching distance from Java's east end. Denpasar."],
+      ["West Nusa Tenggara", "The next two islands after Bali: Lombok and Sumbawa. Mataram."],
+      ["East Nusa Tenggara", "The far end of the chain: Flores, Sumba and the west half of Timor. Kupang is on Timor."]]],
+    ["North half of Sumatra", "Down the diagonal from the top: Aceh, North Sumatra, then West Sumatra on the ocean side and Riau on the Malaysia side.", [
+      ["North Sumatra", "Right below Aceh, coast to coast. Lake Toba is in the middle and Medan in the north-east."],
+      ["Aceh", "The north-western tip of Sumatra and of all Indonesia. Hit hardest by the 2004 tsunami. Banda Aceh."],
+      ["West Sumatra", "The Indian Ocean side, about halfway down. Padang."],
+      ["Riau", "The other side of the island from West Sumatra, facing Malaysia and Singapore. Pekanbaru."],
+      ["Riau Islands", "The scatter of islands just south of Singapore, and on out into the South China Sea."]]],
+    ["South half of Sumatra", "Carry on down: Jambi, South Sumatra, Lampung at the bottom, with Bengkulu as the thin strip on the ocean side.", [
+      ["South Sumatra", "The big lowland of the south-east. Palembang, on the Musi River."],
+      ["Jambi", "Just north of South Sumatra, below Riau."],
+      ["Bengkulu", "The long thin strip on the Indian Ocean side."],
+      ["Lampung", "The bottom tip of Sumatra, where the ferries cross to Java."],
+      ["Bangka Belitung Islands", "The two big islands off South Sumatra's coast."]]],
+    ["Borneo (Kalimantan)", "Indonesia has the southern three quarters of Borneo. Its five provinces are named by the compass, and they really are where the names say.", [
+      ["Central Kalimantan", "The middle of the south, a big lowland of rivers and peat swamp. Palangka Raya."],
+      ["West Kalimantan", "The west side, under Malaysia's Sarawak. Pontianak sits right on the equator."],
+      ["South Kalimantan", "The small south-east corner. Banjarmasin."],
+      ["East Kalimantan", "The east coast, with Samarinda and Balikpapan. The planned new capital, Nusantara, is between them."],
+      ["North Kalimantan", "The top of the east coast, against Malaysia's Sabah. The newest one here, split from East Kalimantan in 2012."]]],
+    ["Sulawesi", "The letter K. The long top arm bends east (Gorontalo, then North Sulawesi at the tip), Central is the joint, and the two bottom legs are South and Southeast.", [
+      ["Central Sulawesi", "The joint of the K, where all the arms meet. Palu."],
+      ["South Sulawesi", "The left leg. Makassar, the biggest city in eastern Indonesia, is at its foot."],
+      ["Southeast Sulawesi", "The right leg, with the islands of Buton and Muna below it. Kendari."],
+      ["West Sulawesi", "The thin strip on the west coast, above South Sulawesi. Mamuju."],
+      ["Gorontalo", "The middle of the long top arm."],
+      ["North Sulawesi", "The tip of the top arm, reaching toward the Philippines. Manado."]]],
+    ["Maluku and Papua", "First the Spice Islands (North Maluku, Maluku), then New Guinea's western half: the Bird's Head peninsula has two provinces, the wide body has four.", [
+      ["Papua", "The north coast, up to the Papua New Guinea border. Jayapura is right at that border."],
+      ["Highland Papua", "The mountains in the middle, with no coast at all. Wamena, in the Baliem Valley."],
+      ["South Papua", "The flat bottom of the island. Merauke is in the far south-east corner of Indonesia."],
+      ["Central Papua", "West of the highlands, coast to coast. Nabire on the north coast; Puncak Jaya, the country's highest peak."],
+      ["West Papua", "The neck and the east side of the Bird's Head. Manokwari."],
+      ["Southwest Papua", "The beak: the west end of the Bird's Head and the Raja Ampat islands. Sorong. Not in the south-west of the island, whatever the name says."],
+      ["Maluku", "The southern Spice Islands: Seram, Buru, and a long tail toward Australia. Ambon."],
+      ["North Maluku", "The northern Spice Islands around Halmahera, which looks like a mini Sulawesi. Sofifi."]]]
+  ]
 }
 };

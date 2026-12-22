@@ -2,7 +2,8 @@
 tools/src/new_regions.json for tools/redraw_regions.js.
 
 Source: Overture Maps divisions (OpenStreetMap, ODbL; Esri Community Maps, CC BY 4.0), public S3 bucket, no key.
-Usage: pip install pyarrow requests "shapely>=2.1" && python3 tools/fetch_new_regions.py [release, e.g. 2026-12-16.0]
+Usage: pip install pyarrow requests "shapely>=2.1" && python3 tools/fetch_new_regions.py [release, e.g. 2026-12-16.0] [country ...]
+With countries named, only those are fetched and the others keep the shapes already in new_regions.json.
 Names are ours (NAMES below); a region that appears or disappears upstream stops the script so it can be looked at.
 """
 import io, json, os, sys, time
@@ -41,6 +42,17 @@ NAMES = {
     "Ethiopia": ("ET", "Region", {
         "South West Ethiopia Peoples": "South West Ethiopia", "South Ethiopia Regional State": "South Ethiopia", "Central Ethiopia Regional State": "Central Ethiopia", "Harar": "Harari",
         **{n: n for n in ("Addis Ababa", "Afar", "Amhara", "Benishangul-Gumuz", "Dire Dawa", "Gambela", "Oromia", "Sidama", "Somali", "Tigray")}}),
+    "Indonesia": ("ID", "Province", {
+        "Special Capital Region of Jakarta": "Jakarta", "Special Region of Yogyakarta": "Yogyakarta", "Bangka-Belitung Islands": "Bangka Belitung Islands",
+        **{n: n for n in ("Aceh", "North Sumatra", "West Sumatra", "Riau", "Riau Islands", "Jambi", "South Sumatra", "Bengkulu", "Lampung", "Banten", "West Java", "Central Java", "East Java",
+                          "Bali", "West Nusa Tenggara", "East Nusa Tenggara", "West Kalimantan", "Central Kalimantan", "South Kalimantan", "East Kalimantan", "North Kalimantan",
+                          "North Sulawesi", "Gorontalo", "Central Sulawesi", "West Sulawesi", "South Sulawesi", "Southeast Sulawesi", "Maluku", "North Maluku",
+                          "Papua", "West Papua", "Southwest Papua", "Central Papua", "Highland Papua", "South Papua")}}),
+    "Philippines": ("PH", "Region", {
+        "Metro Manila": "National Capital Region", "Cordillera Administrative": "Cordillera Administrative Region", "Calabarzon": "CALABARZON", "Mimaropa": "MIMAROPA",
+        "Soccsksargen": "SOCCSKSARGEN", "Negros Island": "Negros Island Region",
+        **{n: n for n in ("Ilocos", "Cagayan Valley", "Central Luzon", "Bicol", "Western Visayas", "Central Visayas", "Eastern Visayas", "Zamboanga Peninsula", "Northern Mindanao",
+                          "Davao", "Caraga", "Bangsamoro")}}),
 }
 # Cities with the rank of a region: Vietnam's nine centrally run municipalities (since September 2026), Kazakhstan's cities of republican significance...
 CITY = {"Vietnam": {"Hanoi", "Haiphong", "Hue", "Da Nang", "Ho Chi Minh", "Cần Thơ", "Đồng Nai", "Quảng Ninh", "Bắc Ninh"},
@@ -120,7 +132,9 @@ def grow(shapes):
 
 
 def main():
-    codes = [c for c, _, _ in NAMES.values()]
+    only = sys.argv[2:] or list(NAMES)
+    if set(only) - set(NAMES): sys.exit("not in NAMES: " + ", ".join(set(only) - set(NAMES)))
+    codes = [NAMES[co][0] for co in only]
     prefix = f"release/{RELEASE}/theme=divisions/type=division_area/"
     xml = requests.get(BUCKET, params={"list-type": 2, "prefix": prefix}, timeout=60)
     xml.raise_for_status()
@@ -128,7 +142,10 @@ def main():
     if not keys: sys.exit("no such Overture release: " + RELEASE)
     with ThreadPoolExecutor(8) as pool: found = [r for part in pool.map(lambda k: list(rows(k, codes)), keys) for r in part]
     features = []
-    for co, (code, word, names) in NAMES.items():
+    if len(only) < len(NAMES):
+        with open(OUT) as f: features = [x for x in json.load(f)["features"] if x["properties"]["co"] not in only]
+    for co in only:
+        code, word, names = NAMES[co]
         got = {upstream_name(r): r for r in found if r["country"] == code and (code, upstream_name(r)) not in IGNORE}
         if set(got) != set(names): sys.exit(f"{co}: new upstream {set(got) - set(names)}, missing {set(names) - set(got)}")
         order = sorted(names, key=lambda n: names[n])

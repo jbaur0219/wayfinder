@@ -11,7 +11,9 @@ const plural = (n, w) => n.toLocaleString() + " " + (n === 1 ? w : w.endsWith("y
 const reduceMotion = () => S.opt.motion === false || matchMedia("(prefers-reduced-motion: reduce)").matches;
 let still = false; // true while a saved spot is being put back, so nothing flies
 const dur = ms => still || reduceMotion() ? 0 : ms;
-const isPhone = () => innerWidth <= 700;
+// Wide screens put the words on the left and the globe on the right; the rest stack them. The same query is in index.html's styles.
+const WIDE = matchMedia("(min-width:900px),(min-width:640px) and (max-height:500px)"), isPhone = () => !WIDE.matches;
+const stageLeft = () => isPhone() ? 0 : Math.round($("col").getBoundingClientRect().right);
 
 /* ================= review timing (FSRS) ================= */
 // Each place carries its own memory model (fsrs.js, FSRS-7): st + sf = how long the memory lasts, d = how hard it is for you.
@@ -159,6 +161,7 @@ const ZL = (a, b, c, d) => ["interpolate", ["exponential", 1.4], ["zoom"], 1, a,
 const FADE = (o, far) => ["interpolate", ["linear"], ["zoom"], 9, o, 12.5, far];
 const LINE_LAYOUT = { "line-join": "round", "line-cap": "round" };
 const STATUS_COLOR = ["match", ["feature-state", "st"], "mastered", "#43d39a", "learning", "#ffc23d", "struggling", "#ff6b57", "rgba(0,0,0,0)"];
+const LIGHTS = [0, 1, 2, 3]; // the lights come on in four waves
 const map = new maplibregl.Map({
   container: "map", center: [-20, 20], zoom: isPhone() ? 0.5 : 1.3, maxZoom: 18.5,
   pixelRatio: Math.min(devicePixelRatio || 1, 2), attributionControl: false, fadeDuration: 120,
@@ -181,7 +184,8 @@ const map = new maplibregl.Map({
       hl: { type: "geojson", data: EMPTY },
       lrn: { type: "geojson", data: EMPTY },
       line: { type: "geojson", data: EMPTY },
-      spot: { type: "geojson", data: EMPTY }
+      spot: { type: "geojson", data: EMPTY },
+      lights: { type: "geojson", data: EMPTY }
     },
     layers: [
       { id: "sat", type: "raster", source: "sat", layout: { visibility: S.opt.base === "sat" ? "visible" : "none" } },
@@ -190,6 +194,8 @@ const map = new maplibregl.Map({
       // plain map is drawn from our own coastlines in the same colors.
       { id: "plain-sea", type: "background", layout: { visibility: S.opt.base === "dark" ? "visible" : "none" }, paint: { "background-color": "#222327" } },
       { id: "plain-land", type: "fill", source: "land", layout: { visibility: "none" }, paint: { "fill-color": "#3f3f41" } },
+      { id: "night", type: "background", paint: { "background-color": "#0b2150", "background-opacity": 0 } },
+      { id: "lit-region", type: "fill", source: "regions", layout: { visibility: "none" }, paint: { "fill-antialias": false, "fill-color": ["interpolate", ["linear"], ["zoom"], 1.5, ["rgba", 255, 180, 90, ["*", 0.55, ["coalesce", ["feature-state", "b"], 0]]], 4, ["rgba", 255, 196, 110, ["coalesce", ["feature-state", "b"], 0]]], "fill-opacity": 0 } },
       { id: "prog-region", type: "fill", source: "regions", layout: { visibility: "none" }, paint: { "fill-color": STATUS_COLOR, "fill-opacity": 0.26 } },
       { id: "prog-country", type: "fill", source: "countries", layout: { visibility: "none" }, paint: { "fill-color": STATUS_COLOR, "fill-opacity": 0.22 } },
       // Borders are drawn as shared-edge meshes: each line once, no coastlines (the imagery shows those),
@@ -205,6 +211,10 @@ const map = new maplibregl.Map({
       { id: "hl-fill", type: "fill", source: "hl", filter: ["in", ["geometry-type"], ["literal", ["Polygon", "MultiPolygon"]]], paint: { "fill-color": ["get", "c"], "fill-opacity": 0.2 } },
       { id: "hl-line", type: "line", source: "hl", layout: LINE_LAYOUT, paint: { "line-color": ["get", "c"], "line-width": ZW(["*", 2, ["get", "w"]], ["*", 2.6, ["get", "w"]], ["*", 3.4, ["get", "w"]]) } },
       { id: "ref", type: "raster", source: "ref", layout: { visibility: "none" } },
+      ...LIGHTS.flatMap(n => [
+        { id: "glow" + n, type: "circle", source: "lights", filter: ["==", ["get", "n"], n], layout: { visibility: "none" }, paint: { "circle-opacity": 0, "circle-blur": 1, "circle-color": ["rgba", 255, 190, 96, ["*", 0.62, ["get", "b"]]], "circle-radius": ["interpolate", ["linear"], ["zoom"], 0.5, ["+", 2, ["*", 5, ["get", "b"]]], 3, ["+", 4, ["*", 9, ["get", "b"]]], 7, ["+", 8, ["*", 18, ["get", "b"]]]] } },
+        { id: "core" + n, type: "circle", source: "lights", filter: ["==", ["get", "n"], n], layout: { visibility: "none" }, paint: { "circle-opacity": 0, "circle-blur": 0.35, "circle-color": ["rgba", 255, 244, 222, ["+", 0.3, ["*", 0.7, ["get", "b"]]]], "circle-radius": ["interpolate", ["linear"], ["zoom"], 0.5, ["+", 0.7, ["*", 0.6, ["get", "b"]]], 3, ["+", 1.1, ["*", 1.2, ["get", "b"]]], 7, ["+", 2, ["*", 2.4, ["get", "b"]]]] } }
+      ]),
       { id: "line", type: "line", source: "line", layout: { "line-cap": "round" }, paint: { "line-color": "#fff", "line-width": 2.2, "line-dasharray": [1.5, 2] } },
       { id: "dots", type: "circle", source: "cities", layout: { visibility: "none" }, paint: {
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 1, ["case", ["<=", ["get", "tier"], 1], 2.6, 1.4], 5, ["case", ["<=", ["get", "tier"], 2], 4.5, 3], 10, 6],
@@ -213,9 +223,8 @@ const map = new maplibregl.Map({
     ]
   }
 });
+map.setPadding({ left: stageLeft(), top: 0, right: 0, bottom: 0 }); // the globe sits beside the words, never under them
 map.addControl(new maplibregl.AttributionControl({ compact: true }), isPhone() ? "bottom-left" : "bottom-right");
-$("zoomIn").addEventListener("click", () => map.zoomIn({ duration: dur(350) }));
-$("zoomOut").addEventListener("click", () => map.zoomOut({ duration: dur(350) }));
 (() => { // a faint, fixed field of stars behind the globe, painted once
   const c = document.createElement("canvas"), w = c.width = Math.min(2400, screen.width * 2), h = c.height = Math.min(2400, screen.height * 2), g = c.getContext("2d");
   for (let i = 0; i < w * h / 9000; i++) {
@@ -344,7 +353,8 @@ const PIN_SVG = '<svg viewBox="0 0 34 46" width="34" height="46"><path d="M17 44
 const G = {
   pin: null, marks: [],
   src(id, data) { const s = map.getSource(id); if (s) s.setData(data); },
-  clear() { if (this.pin) this.pin.remove(); this.pin = null; this.marks.forEach(m => m.remove()); this.marks = []; this.src("hl", EMPTY); this.src("line", EMPTY); },
+  clear() { if (this.pin) this.pin.remove(); this.pin = null; this.marks.forEach(m => m.remove()); this.marks = []; this.src("hl", EMPTY); this.noLine(); },
+  lineRaf: 0, noLine() { cancelAnimationFrame(this.lineRaf); this.src("line", EMPTY); },
   setPin(ll) {
     if (this.pin) { this.pin.setLngLat(ll); return; }
     this.pin = new maplibregl.Marker({ element: mkEl("pin", PIN_SVG), anchor: "bottom", draggable: true }).setLngLat(ll).addTo(map);
@@ -352,15 +362,25 @@ const G = {
   },
   mark(ll, label, hint) {
     const el = mkEl("ans", "<span class='dot" + (hint ? " hint" : "") + "'></span>" + (label ? "<span class='tip'>" + esc(label) + "</span>" : ""));
-    this.marks.push(new maplibregl.Marker({ element: el, anchor: "left", offset: [-11, 0] }).setLngLat(ll).addTo(map));
+    this.marks.push(new maplibregl.Marker({ opacityWhenCovered: "0", element: el, anchor: "left", offset: [-8, 0] }).setLngLat(ll).addTo(map));
   },
   shapes(list) { this.src("hl", { type: "FeatureCollection", features: list.map(([f, c]) => ({ type: "Feature", geometry: f.geometry, properties: { c, w: f.geometry.type === "MultiLineString" ? 1.7 : 1 } })) }); }, // rivers need a bolder line
-  line(a, b) {
+  line(a, b) { // draws itself from your pin to the answer
     if (!S.opt.line) return;
     const ip = d3.geoInterpolate(a, b), pts = []; for (let i = 0; i <= 64; i++) pts.push(ip(i / 64));
-    this.src("line", { type: "Feature", geometry: { type: "LineString", coordinates: pts } });
+    const draw = n => this.src("line", { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: pts.slice(0, n) } });
+    cancelAnimationFrame(this.lineRaf);
+    const T = dur(900), t0 = performance.now(); if (!T) return draw(65);
+    const step = t => { const k = Math.min(1, Math.max(0, (t - t0) / T)); draw(Math.max(2, Math.round(65 * (1 - Math.pow(1 - k, 3))))); if (k < 1) this.lineRaf = requestAnimationFrame(step); };
+    this.lineRaf = requestAnimationFrame(step);
   },
-  pad() { const p = isPhone(); const top = $("top").getBoundingClientRect().bottom + 16, bot = $("bar").offsetHeight + 36; return { top: Math.max(top, 60), bottom: Math.max(bot, 60), left: p ? 20 : 40, right: p ? 20 : 70 }; },
+  pad() { // room to leave around whatever the camera frames, on top of the map's own left padding
+    if (!isPhone()) return { top: 95, bottom: 85, left: 60, right: 100 };
+    if (mode === "home") { const up = -new DOMMatrix(getComputedStyle($("map")).transform).m42 || 0; return { top: 70 + up, bottom: Math.max(60, innerHeight - $("home").getBoundingClientRect().top + 14 - up), left: 26, right: 26 }; }
+    const top = Math.max($("card").hidden ? 0 : $("card").getBoundingClientRect().bottom, $("homeBtn").getBoundingClientRect().bottom) + 14;
+    const tall = Q && Q.done && Q.guess && innerHeight > 600 ? 24 : 0; // the pin stands above its point, and the mountain button sits at the right
+    return { top: Math.max(top, 60) + tall, bottom: Math.max($("bar").offsetHeight + 32, 60), left: 22, right: Q && Q.done ? 54 : 22 };
+  },
   fitLL(b, ms = 1300, maxZoom = 16, padOver = null) {
     // On the globe, fitBounds ignores maxZoom, so clamp it here and center the bounds in the open area.
     try {
@@ -393,6 +413,7 @@ function applyBase(names) {
 function applyLayers() {
   if (!map.getLayer("states")) return;
   relief.sync();
+  if (mode === "home") return homeLayers();
   if (mode === "learn") { ownNames.show(false); return lLayers(); }
   const open = mode === "study" || !Q || Q.done; // nothing left to give away: borders may show
   vis("countries", S.opt.borders === "all" || (S.opt.borders === "quiz" && open));
@@ -421,20 +442,20 @@ const ownNames = {
   wanted() {
     const z = map.getZoom(); if (z < 3.6 || z > 9.6) return false;
     if (mode !== "study" && Q && Q.done && REDRAWN.test(Q.item.co) && map.getBounds().contains(ptOf(Q.item))) return true;
-    const w = innerWidth, h = innerHeight, steps = [0.5, 0.35, 0.65, 0.2, 0.8];
-    return steps.some(x => steps.some(y => { const p = map.unproject([w * x, h * y]).wrap().toArray(), f = countryAt(p); return f && REDRAWN.test(f.properties.n); }));
+    const l = stageLeft(), w = innerWidth - l, h = innerHeight, steps = [0.5, 0.35, 0.65, 0.2, 0.8];
+    return steps.some(x => steps.some(y => { const p = map.unproject([l + w * x, h * y]).wrap().toArray(), f = countryAt(p); return f && REDRAWN.test(f.properties.n); }));
   },
   show(on) {
     if (!on && !this.on) return;
     this.on = on; this.marks.forEach(m => m.remove()); this.marks = [];
     if (!on) return;
-    const w = innerWidth, h = innerHeight, card = $("card").hidden ? 0 : $("card").getBoundingClientRect().bottom + 8, top = Math.max(card, isPhone() ? G.pad().top : 80), low = h - G.pad().bottom, bnd = map.getBounds(), taken = [], answer = mode !== "study" && Q && Q.done ? Q.item : null;
+    const w = innerWidth, h = innerHeight, card = $("card").hidden || !isPhone() ? 0 : $("card").getBoundingClientRect().bottom + 8, left0 = stageLeft(), top = Math.max(card, isPhone() ? G.pad().top : 60), low = h - G.pad().bottom, bnd = map.getBounds(), taken = [], answer = mode !== "study" && Q && Q.done ? Q.item : null;
     if (answer) { const q = map.project(ptOf(answer)); taken.push([q.x - 90, q.y - 45, q.x + 90, q.y + 20]); } // the answer has its own tag
     const put = (it, ll, cls, wide, up) => {
       const q = map.project(ll), y = q.y - (up ? 16 : 0), box = [q.x - wide / 2, y - 9, q.x + wide / 2, y + 9];
-      if (box[0] < 6 || box[2] > w - 6 || box[1] < top || box[3] > low || taken.some(t => box[0] < t[2] + 6 && box[2] > t[0] - 6 && box[1] < t[3] + 3 && box[3] > t[1] - 3)) return;
+      if (box[0] < left0 + 6 || box[2] > w - 6 || box[1] < top || box[3] > low || taken.some(t => box[0] < t[2] + 6 && box[2] > t[0] - 6 && box[1] < t[3] + 3 && box[3] > t[1] - 3)) return;
       taken.push(box);
-      this.marks.push(new maplibregl.Marker({ element: mkEl(cls, esc(it.n)), anchor: up ? "bottom" : "center", offset: [0, up ? -7 : 0] }).setLngLat(ll).addTo(map));
+      this.marks.push(new maplibregl.Marker({ opacityWhenCovered: "0", element: mkEl(cls, esc(it.n)), anchor: up ? "bottom" : "center", offset: [0, up ? -7 : 0] }).setLngLat(ll).addTo(map));
     };
     const inView = ll => bnd.contains(ll);
     ITEMS.filter(i => i.kind === "region" && i !== answer && i.t !== "city" && REDRAWN.test(i.co) && inView(labelPt(i))).sort((a, b) => areaOf(b) - areaOf(a)).forEach(i => {
@@ -445,7 +466,7 @@ const ownNames = {
     for (const i of ITEMS.filter(i => i.kind === "city" && i !== answer && inView([i.lon, i.lat])).sort((a, b) => b.pop - a.pop)) { const n = this.marks.length; put(i, [i.lon, i.lat], "lbl", i.n.length * 7.6, true); if (this.marks.length > n && --left <= 0) break; }
   }
 };
-map.on("moveend", () => { if (mode !== "learn" && map.getLayer("states") && countryFeatures.length) applyNames(); });
+map.on("moveend", () => { if (mode !== "learn" && mode !== "home" && map.getLayer("states") && countryFeatures.length) applyNames(); });
 
 /* ================= 3D mountains ================= */
 // The map is only ever tilted when there is nothing left to guess: after a guess, on the Study map and while
@@ -480,9 +501,9 @@ const relief = {
     for (const it of near) {
       if (this.marks.length >= (isPhone() ? 7 : 14)) break;
       const q = map.project([it.lon, it.lat]);
-      if (q.x < 50 || q.x > w - 90 || q.y < top || q.y > h - 130 || used.some(u => Math.abs(u.x - q.x) < 130 && Math.abs(u.y - q.y) < 30)) continue;
+      if (q.x < stageLeft() + 50 || q.x > w - 90 || q.y < top || q.y > h - 130 || used.some(u => Math.abs(u.x - q.x) < 130 && Math.abs(u.y - q.y) < 30)) continue;
       used.push(q);
-      this.marks.push(new maplibregl.Marker({ element: mkEl("lbl", esc(it.n)), anchor: "bottom", offset: [0, -7] }).setLngLat([it.lon, it.lat]).addTo(map));
+      this.marks.push(new maplibregl.Marker({ opacityWhenCovered: "0", element: mkEl("lbl", esc(it.n)), anchor: "bottom", offset: [0, -7] }).setLngLat([it.lon, it.lat]).addTo(map));
     }
   },
   leave() { // tilt back to flat, then drop the elevation
@@ -515,6 +536,7 @@ function paintProgress() {
 /* ================= learning engine ================= */
 const rec = id => S.items[id];
 const isDue = (r, now) => r && ((r.dq != null && S.q >= r.dq) || (r.dt && now >= r.dt));
+const isLit = r => !!r && r.s > 0 && r.ls >= 70; // a light is on: the last answer was right
 function status(r) { if (!r || !r.s) return "new"; if (r.iv >= MASTERED_DAYS) return "mastered"; if (r.ls < 40) return "struggling"; return "learning"; }
 const DEPTH = { major: 2, large: 3, all: 9 };
 function inScope(it) {
@@ -642,20 +664,21 @@ function matchSummary() {
     "<table class='dsum'>" + m.ids.map((id, i) => { const it = BYID.get(id) || { n: "", co: "" }; return "<tr><td>" + esc(bareName(it)) + " <span class='muted'>" + (m.km[i] == null ? "no guess" : m.km[i] < 1 ? "right on it" : fmtKm(m.km[i]) + " off") + "</span></td><td><span class='muted'>" + (WEIGHT[i] > 1 ? m.sc[i] + " × " + WEIGHT[i] + "</span> " : "</span>") + "<span style='color:" + scoreCol(m.sc[i]) + "'>" + m.sc[i] * WEIGHT[i] + "</span></td></tr>"; }).join("") + "</table>" +
     "<div class='btnrow'><button class='ghost' id='shareBtn'>Share</button><button class='go' id='againBtn'>Play again</button></div>");
   $("shareBtn").onclick = () => shareText(share);
-  $("againBtn").onclick = () => { closeModal(); newMatch(); nextQuestion(); };
+  $("againBtn").onclick = () => { closeModal(); setMode("match"); };
 }
 async function shareText(text) { try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast("Copied to clipboard"); } } catch (e) {} }
 
 /* ================= game ================= */
 let mode = "endless", reviewWhy = "due", Q = null, session = { n: 0, sum: 0, streak: 0 }, autoT = 0, DATA_OK = false, dirtyScope = false;
-const MODE_NAME = { endless: "Endless", match: "Match", review: "Review", daily: "Daily 5", study: "Study map", learn: "Learn" };
+const MODE_NAME = { home: "Home", endless: "Endless", match: "Match", review: "Review", daily: "Daily 5", study: "Study map", learn: "Learn" };
+mode = "home";
 const KIND_WORD = { city: "City", region: "State / province", country: "Country", site: "Landmark", nature: "Nature" };
 // The camera must never hint at the answer while a question is open: each new
 // question returns to the same fixed whole-globe view. It never depends on the
 // answer, or on the last answer (which is often in the same country).
 const HOME = [15, 20];
 // As big as the globe can be while the whole of it stays clear of the question and the dock.
-const WORLD_ZOOM = () => { const d = Math.min(innerWidth * 0.9, (innerHeight - (isPhone() ? 260 : 250)) * 0.98); return Math.max(0.6, Math.min(2.6, 1.6 + Math.log2(d / 446))); };
+const WORLD_ZOOM = () => { const d = isPhone() ? Math.min(innerWidth * 0.9, innerHeight - 255) : Math.min((innerWidth - stageLeft()) * 0.86, innerHeight * 0.84); return Math.max(0.6, Math.min(2.6, 1.6 + Math.log2(d / 446))); };
 function neutralView(ms) {
   const z = WORLD_ZOOM(), c = map.getCenter();
   if (Math.abs(map.getZoom() - z) < 0.05 && Math.abs(c.lat - HOME[1]) < 0.5 && Math.abs(((c.lng - HOME[0] + 540) % 360) - 180) < 0.5) return;
@@ -673,37 +696,22 @@ function answerPts(it) {
   if (isPt(it)) return [[it.lon, it.lat]];
   const [[w, s], [e, n]] = boundsLL(it.box); return [[w, s], [e, n]];
 }
-// Long, multi-part messages (lesson hooks, facts, memory tips) get a stacked layout on phones:
-// text across the full width, buttons in a row underneath, and the text capped at a few lines with
-// a "More" toggle so the map stays visible. The open/closed choice sticks across screens.
+// The answer in a line or two, then the tips that help you remember it. On phones only the first tip shows, with a
+// "More" button for the rest, so the map stays visible. The open/closed choice sticks across screens.
 let msgOpen = false;
 function setMsg(html) {
-  const m = $("msg"), bar = $("bar");
-  m.innerHTML = html;
-  bar.classList.toggle("rich", /class='(hook|facts|tipq|spot|spotq|nmq)'/.test(html) || m.textContent.length > 90);
-  bar.classList.toggle("long", m.textContent.length > 150);
+  const m = $("msg"), t = $("tips");
+  m.innerHTML = html; t.innerHTML = "";
+  m.querySelectorAll(":scope > .tipq, :scope > .spot, :scope > .nmq, :scope > .facts").forEach(el => t.append(el));
+  $("tall").scrollTop = 0;
   fitMsg();
 }
 function fitMsg() {
-  const m = $("msg"), bar = $("bar");
-  m.querySelector(".more")?.remove(); m.querySelector(".lastv")?.classList.remove("lastv"); m.removeAttribute("aria-expanded");
-  bar.classList.remove("clip", "fold");
-  if (!isPhone() || !bar.classList.contains("rich")) return;
-  // Folded: the memory hook stays whole, each line of facts shrinks to one line.
-  bar.classList.add("fold");
-  // With a "Spot it" tip, the facts hide entirely until More.
-  const over = el => el.scrollHeight > el.clientHeight + 2;
-  if (!over(m) && !m.querySelector(".spot ~ .facts, .nmq ~ .facts") && ![...m.querySelectorAll(".facts")].some(over)) { bar.classList.remove("fold"); return; }
-  bar.classList.add("clip");
-  if (msgOpen) bar.classList.remove("fold");
-  // The toggle sits inline after the last visible line, so it never costs a line of its own.
-  const vis = [...m.children].filter(el => el.offsetParent !== null && el.tagName !== "BUTTON");
-  // A folded line of facts would clip it, so there it pins to the line's right end instead.
-  const last = vis[vis.length - 1] || m, pin = !msgOpen && (last.classList.contains("facts") || over(m));
-  if (pin && last.classList.contains("facts")) last.classList.add("lastv");
-  (pin ? m : last).insertAdjacentHTML("beforeend", " <span class='more" + (pin ? " pin" : "") + "'>" + (msgOpen ? "Less" : "More") + "</span>");
-  m.setAttribute("aria-expanded", msgOpen);
+  const bar = $("bar"), more = t => t.children.length > 1 || (t.children.length === 1 && t.firstChild.className === "facts" && !!$("msg").querySelector(".hook"));
+  bar.classList.toggle("clip", isPhone() && more($("tips"))); bar.classList.toggle("fold", !msgOpen);
+  $("moreBtn").textContent = msgOpen ? "Less" : "More"; $("moreBtn").setAttribute("aria-expanded", msgOpen);
 }
+$("moreBtn").addEventListener("click", () => { msgOpen = !msgOpen; fitMsg(); });
 let countRaf = 0;
 function countUp(el, to) {
   cancelAnimationFrame(countRaf);
@@ -712,27 +720,29 @@ function countUp(el, to) {
   const step = t => { const k = Math.min(1, Math.max(0, (t - t0) / T)); el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) countRaf = requestAnimationFrame(step); };
   el.textContent = 0; countRaf = requestAnimationFrame(step);
 }
-function setBar({ msg, go, goOn = true, hint = false, skip = false, score = null }) {
+// ask: a question is open, so only the buttons show and the globe stays clear.
+function setBar({ msg, go, goOn = true, hint = false, skip = false, score = null, unit = "", ask = false }) {
   keep(); // every screen of a game or lesson goes through here
+  $("bar").classList.toggle("ask", ask); $("bar").classList.remove("said");
+  $("score").hidden = score == null;
+  if (score != null) { countUp($("scoreN"), score); $("scoreN").style.color = scoreCol(score); $("scoreU").textContent = unit; }
   setMsg(msg);
   $("goBtn").textContent = go; $("goBtn").disabled = !goOn; $("goBtn").hidden = !go;
   $("hintBtn").hidden = !hint; $("hintBtn").disabled = Q && Q.hint;
   $("skipBtn").hidden = !skip;
-  if (score == null) $("score").hidden = true;
-  else {
-    $("score").hidden = false; countUp($("scoreN"), score);
-    const col = score >= 70 ? "var(--good)" : score >= 40 ? "var(--mid)" : "var(--bad)";
-    const ring = $("ring"); ring.style.stroke = col; ring.style.strokeDashoffset = 157.1;
-    requestAnimationFrame(() => requestAnimationFrame(() => { ring.style.strokeDashoffset = 157.1 * (1 - score / 100); }));
-  }
+  stray(false);
 }
+// Recenter only shows once you have moved the map yourself.
+function stray(on) { $("recenterBtn").hidden = !on; }
+map.on("movestart", e => { if (e.originalEvent && mode !== "home") stray(true); });
 // The question sits straight on the sky, no box: what kind of round, the name, then what it is and where.
 function setCard(name, sub, tag, cls, extra) {
   const c = $("card"), changed = c.hidden || $("qname").textContent !== name;
   c.hidden = false; $("searchWrap").hidden = true;
+  document.body.classList.toggle("match", mode === "match");
   $("qtag").textContent = tag; $("qtag").className = "tag " + cls; $("qtag").hidden = !tag;
   $("qkind").textContent = extra || ""; $("qkind").hidden = !extra;
-  $("qname").textContent = name; $("qname").className = name.length > 17 ? "long" : "";
+  $("qname").textContent = name; $("qname").className = name.length > 15 || name.split(/[ -]/).some(w => w.length > 11) ? "long" : "";
   $("qsub").textContent = sub;
   if (changed) { c.classList.remove("in"); void c.offsetWidth; c.classList.add("in"); }
 }
@@ -742,8 +752,14 @@ const inState = it => it.kind === "city" && (it.tier === 5 || mode === "match") 
 function showCard(it, tagText, tagCls) {
   setCard(inState(it) ? bareName(it) : it.n, kindWord(it) + (it.kind === "nature" ? ", anywhere in the world" : " in " + (it.kind === "country" ? COUNTRY.get(it.n).cont : inState(it) + it.co)), tagText, tagCls);
   const dd = $("dailyDots");
-  if (mode === "daily" || mode === "match") { const ds = mode === "match" ? S.match.cur : dailyState(); dd.hidden = false; dd.innerHTML = [0, 1, 2, 3, 4].map(i => "<i" + (i < ds.sc.length ? " style='background:" + scoreCol(ds.sc[i]) + "'" : i === ds.sc.length ? " class='cur'" : "") + "></i>").join(""); }
+  if (mode === "daily" || mode === "match") { const ds = mode === "match" ? S.match.cur : dailyState(); dd.hidden = false; paintSteps([0, 1, 2, 3, 4].map(i => i < ds.sc.length ? [1, scoreCol(ds.sc[i])] : [0])); }
   else dd.hidden = true;
+}
+// The rounds of a match or the steps of a lesson: [how full, color]. Bars that stay keep their element, so they fill smoothly.
+function paintSteps(l) {
+  const dd = $("dailyDots"); dd.hidden = false;
+  if (dd.children.length !== l.length) dd.innerHTML = l.map(() => "<i></i>").join("");
+  l.forEach(([p, c], i) => { const st = dd.children[i].style; st.setProperty("--p", p); st.setProperty("--c", c || "#fff"); });
 }
 const pct = p => Math.round(100 * p) + "%";
 const scoreCol = s => s >= 70 ? "var(--good)" : s >= 40 ? "var(--mid)" : "var(--bad)";
@@ -752,12 +768,10 @@ function nextQuestion() {
   G.clear(); spotHide();
   let it;
   if (mode === "daily") {
-    const ds = dailyState();
-    if (ds.sc.length >= 5) { Q = null; applyLayers(); $("card").hidden = true; setBar({ msg: "<strong>Today's Daily 5 is done.</strong> " + ds.sc.reduce((a, b) => a + b, 0) + " / 500. A new set unlocks at midnight.", go: "See results" }); hud(); return; }
+    const ds = dailyState(); if (ds.sc.length >= 5) return showSummary("daily");
     it = dailyItems(today())[ds.sc.length];
   } else if (mode === "match") {
-    const m = S.match.cur;
-    if (matchDone()) { Q = null; applyLayers(); $("card").hidden = true; setBar({ msg: "<strong>Match finished.</strong> " + matchTotal(m.sc) + " out of 1,000.", go: "New match" }); hud(); return; }
+    const m = S.match.cur; if (matchDone()) return showSummary("match");
     it = BYID.get(m.ids[m.sc.length]);
   } else if (mode === "review") { const p = pickReview(); it = p && p.it; if (p) reviewWhy = p.why; }
   else it = pickEndless();
@@ -765,19 +779,20 @@ function nextQuestion() {
     Q = null; $("card").hidden = true; applyLayers();
     setBar(mode === "review"
       ? { msg: "<strong>All caught up.</strong> Nothing is due for review here." + nextUp(), go: "Play Endless" }
-      : { msg: "<strong>Nothing to quiz with these settings.</strong> Open the menu to pick what to play.", go: "Open menu" });
+      : { msg: "<strong>Nothing to ask with these settings.</strong> Pick more kinds of places.", go: "Choose kinds" });
     hud(); return;
   }
   const r = rec(it.id), i = mode === "match" ? S.match.cur.sc.length : mode === "daily" ? dailyState().sc.length : 0;
   ask(it, mode === "match" ? ["Round " + (i + 1) + " of 5" + WORTH[i], "daily"]
     : mode === "daily" ? ["Round " + (i + 1) + " of 5", "daily"]
     : mode === "review" ? (r.ls < 70 ? ["Missed last time", "miss"] : [reviewWhy === "weak" ? "Weak spot" : "Review", "rev"])
-    : [!r ? "New place" : "Endless", "new"]);
+    : ["", "new"]);
+  if (mode === "match" && i) { $("qkind").textContent = plural(matchTotal(S.match.cur.sc), "point"); $("qkind").hidden = false; }
 }
 function ask(it, tag) {
   Q = { item: it, guess: null, done: false, hint: false, t0: Date.now(), tag };
   showCard(it, ...tag);
-  setBar({ msg: isPhone() ? "Tap the globe to drop your pin" : "Click the globe to drop your pin", go: "Guess", goOn: false, hint: mode !== "match", skip: true });
+  setBar({ msg: session.n ? "" : isPhone() ? "Tap the globe to drop your pin" : "Click the globe to drop your pin.", go: "Guess", goOn: false, hint: mode !== "match", skip: true, ask: true });
   applyLayers();
   neutralView(1100);
   hud();
@@ -792,7 +807,8 @@ function placePin(ll) {
   G.setPin([ll.lng, ll.lat]);
   $("goBtn").disabled = false;
   keep();
-  setMsg(isPhone() ? "Drag or tap again to adjust" : "Drag the pin or click again to adjust it.");
+  $("bar").classList.remove("said");
+  setMsg(session.n ? "" : isPhone() ? "Drag the pin or tap again to adjust it" : "Drag the pin or click again to adjust it. Enter guesses.");
 }
 function scoreFor(it, g) {
   if (it.kind === "nature") { const dist = natDist(it, g), over = dist - natTol(it), K = Math.max(220, Math.min(500, Math.sqrt(it.area) * 0.4)); return { dist, inside: over <= 0, score: over <= 0 ? 100 : Math.round(90 * Math.exp(-over / K)) }; }
@@ -852,16 +868,17 @@ function reveal(it, g, res, again) { // again: the same answer put back on scree
   const r = rec(it.id);
   const inRev = mode === "review";
   const next = res.score >= 70 ? "Next review " + inDays(r.iv) + "." : res.pts >= 70 ? "Still a miss, so it " + (inRev ? "comes back soon." : "goes to Review.") : inRev ? "Comes back in a few questions." : "Added to Review.";
-  const capped = Q.hint ? " Hint used, max 60." : "";
+  const capped = Q.hint ? " Hint used, 60 at most." : "";
   const mt = mode === "match", last = mode === "daily" ? dailyState().sc.length >= 5 : mt && matchDone();
   const w = mt ? WEIGHT[res.round] : 1;
-  const verdict = "<strong style='color:" + scoreCol(res.pts) + "'>" + (w > 1 ? res.pts + " × " + w + " = " + res.pts * w : res.pts) + (res.pts * w === 1 ? " point" : " points") + ".</strong> ";
+  if (!again && res.score >= 70) fresh.add(it.id);
   if (res.score < 70) pts.push(...spotShow(it));
-  setBar({ msg: head + ".<span class='sm'>" + verdict + (mode === "daily" ? "" : next) + capped + "</span>" + (res.score < 70 || it.kind === "nature" || it.kind === "site" ? quizTip(it) : "") + nameHtml(it), go: last ? "See results" : "Next", score: res.pts });
+  setBar({ msg: head + ".<span class='sm'>" + (mode === "daily" ? "" : next) + capped + "</span>" + (res.score < 70 || it.kind === "nature" || it.kind === "site" ? quizTip(it) : "") + nameHtml(it), go: last ? "See results" : "Next", score: res.pts * w, unit: w > 1 ? res.pts + " × " + w : res.pts === 1 ? "point" : "points" });
+  $("scoreN").style.color = scoreCol(res.pts);
   applyLayers();
   revealView(pts, it);
   hud();
-  $("goBtn").focus({ preventScroll: true });
+  $("goBtn").focus({ preventScroll: true, focusVisible: false });
   if (S.opt.auto && res.score >= 70 && mode !== "daily" && mode !== "match") autoT = setTimeout(() => { if (Q && Q.done) nextQuestion(); }, 1800);
 }
 function useHint() {
@@ -882,7 +899,7 @@ function useHint() {
     const nb = COUNTRY.get(it.n).nb.filter(n => n !== it.n);
     txt = nb.length ? "It borders <strong>" + nb.slice(0, 4).map(esc).join(", ") + "</strong>" + (nb.length > 4 ? " and " + (nb.length - 4) + " more" : "") + "." : "It's an <strong>island nation</strong> with no land borders.";
   }
-  setMsg("Hint: " + txt + "<span class='sm'>Max score is now 60.</span>");
+  setMsg("<strong>Hint</strong> " + txt + "<span class='sm'>This one is worth 60 at most now.</span>"); $("bar").classList.add("said");
 }
 function compass(p, c) {
   if (!c) return "middle";
@@ -895,27 +912,15 @@ function onGo() {
   if (mode === "learn") return lGo();
   if (mode === "study") { if (studySel) studySel.kind === "nature" ? practiceNature(studySel.g) : practiceCountry(studySel.co); return; }
   if (!Q) {
-    if (mode === "daily") return dailySummary();
-    if (mode === "match") { newMatch(); return nextQuestion(); }
     if (mode === "review") return setMode("endless");
-    return openSheet("play");
+    goHome(); return openSheet("play", "kinds");
   }
   if (!Q.done) { if (Q.guess) guess(false); return; }
-  if (mode === "match" && matchDone()) { nextQuestion(); G.clear(); matchSummary(); return; }
-  if (mode === "daily" && dailyState().sc.length >= 5) { Q = null; G.clear(); $("card").hidden = true; dailySummary(); nextQuestion(); return; }
   nextQuestion();
 }
 function hud() {
-  const now = Date.now(), pool = ITEMS.filter(inScope);
-  const due = dueList(now).length, mastered = pool.filter(it => status(rec(it.id)) === "mastered").length;
-  const st = $("streak");
-  if (session.streak >= 2 && mode !== "study") { st.hidden = false; st.innerHTML = '<svg viewBox="0 0 13 15"><path d="M6.8.4c.5 2.3 4.9 4.2 4.9 8.5a5.2 5.2 0 0 1-10.4 0c0-1.8.9-3 1.9-3.9.1 1.2.6 1.9 1.3 2.2C4.3 4.6 5 2 6.8.4Z" fill="#ff5a36"/></svg>' + session.streak; st.title = session.streak + " good answers in a row"; } else st.hidden = true;
-  $("modeName").textContent = MODE_NAME[mode];
-  const s = $("stats");
-  if (mode === "study" || mode === "learn" || !DATA_OK) { s.hidden = true; return; }
-  s.hidden = false;
-  if (mode === "match") { const m = S.match.cur, n = m.sc.length; s.innerHTML = "<b>" + matchTotal(m.sc) + "</b> of " + matchTotal([100, 100, 100, 100, 100].slice(0, n)).toLocaleString() + " points so far" + (S.match.hist.length ? "<br>Best match <b>" + Math.max(...S.match.hist.map(h => h.t)) + "</b>" : ""); return; }
-  s.innerHTML = "<b>" + session.n + "</b> answered" + (session.n ? ", average <b>" + Math.round(session.sum / session.n) + "</b>" : "") + "<br><b>" + due + "</b> due, <b>" + mastered.toLocaleString() + "</b> of " + pool.length.toLocaleString() + " mastered";
+  const st = $("streak"); st.hidden = !(session.streak >= 2 && mode !== "study" && mode !== "learn");
+  if (!st.hidden) st.innerHTML = "<i class='lamp'></i>" + session.streak + " in a row";
 }
 
 /* ================= study ================= */
@@ -939,23 +944,23 @@ function studyClick(e) {
 }
 function studySelect(it, fly) {
   studySel = it; G.clear();
-  if (!it) { setBar({ msg: "<strong>Explore.</strong> Tap any dot, state or country to see what it is, or search above.", go: "" }); return; }
+  if (!it) { setBar({ msg: (isPhone() ? "Tap" : "Click") + " any dot, state or country to see what it is.", go: "", ask: true }); return; }
   const r = rec(it.id), st = status(r);
-  let t = "<strong>" + esc(it.n) + "</strong> · ";
+  let t = "<strong class='pname" + (it.n.length > 15 ? " long" : "") + "'>" + esc(it.n) + "</strong>";
   if (it.kind === "site") {
-    t += esc(it.t.toLowerCase()) + " in " + esc(it.co) + ". " + esc(it.hook);
+    t += esc(it.t) + " in " + esc(it.co) + ". " + esc(it.hook);
     G.mark([it.lon, it.lat], null);
     if (fly) map.flyTo({ center: [it.lon, it.lat], zoom: 13, duration: dur(1800), essential: true });
   } else if (it.kind === "city") {
-    t += (it.cap === 1 ? "capital of " : "city in ") + esc(it.co) + (it.a1 && it.a1 !== it.n && bareName(it) === it.n ? ", " + esc(it.a1) : "") + (it.pop ? " · " + fmtPop(it.pop) + " people" : "");
+    t += (it.cap === 1 ? "Capital of " : "City in " + (it.a1 && it.a1 !== it.n && bareName(it) === it.n ? esc(it.a1) + ", " : "")) + esc(it.co) + (it.pop ? SEP + fmtPop(it.pop) + " people" : "");
     G.mark([it.lon, it.lat], null);
     if (fly) map.flyTo({ center: [it.lon, it.lat], zoom: 10, duration: dur(1800), essential: true });
   } else {
-    t += it.kind === "nature" ? esc(it.t.toLowerCase()) + ". " + esc(it.hook) : it.kind === "region" ? esc(it.t) + " of " + esc(it.co) : "country in " + esc(COUNTRY.get(it.n).cont);
+    t += it.kind === "nature" ? esc(it.t) + ". " + esc(it.hook) : it.kind === "region" ? esc(cap1(it.t)) + " of " + esc(it.co) : "Country in " + esc(COUNTRY.get(it.n).cont);
     G.shapes([[it.f, "#5cc8ff"]]); if (it.dot) G.mark(cenOf(it), null);
     if (fly) G.fitLL(boundsLL(it.box), 1400, 9);
   }
-  t += "<span class='sm'>" + (r && r.s ? "You: " + r.c + " of " + r.s + " right · " + st + " · " + pct(recall(r, Date.now())) + " likely to know it now · " + (isDue(r, Date.now()) ? "due for review" : r.ls < 70 ? "review soon" : "review " + inDays(Math.round((dayStart(r.dt, 0) - dayStart(Date.now(), 0)) / DAY))) : "Not quizzed yet") + "</span>";
+  t += "<span class='sm'>" + (r && r.s ? "You: " + r.c + " of " + r.s + " right" + SEP + st + SEP + pct(recall(r, Date.now())) + " likely to know it now" + SEP + (isDue(r, Date.now()) ? "due for review" : r.ls < 70 ? "review soon" : "review " + inDays(Math.round((dayStart(r.dt, 0) - dayStart(Date.now(), 0)) / DAY))) : "Not quizzed yet") + "</span>";
   setBar({ msg: t, go: "Quiz " + (it.kind === "nature" ? (it.g === "land" ? "nature" : it.co.toLowerCase()) : it.co.length > 14 ? "this country" : it.co) });
 }
 function searchItems(q, n = 7) {
@@ -977,18 +982,20 @@ $("search").addEventListener("keydown", e => {
   else if (e.key === "Escape") { $("search").value = ""; $("sres").innerHTML = ""; $("search").blur(); }
 });
 $("sres").addEventListener("click", e => { const b = e.target.closest("button"); if (b) pickSearch(b.dataset.id); });
-function practiceCountry(co) { S.set.countries = [co]; if (!S.set.kinds.some(k => k === "city" || k === "region")) S.set.kinds = ["city", "region"]; save(); setMode("endless"); toast("Practicing " + co); }
+function practiceCountry(co) { S.set.countries = [co]; if (!S.set.kinds.some(k => k === "city" || k === "region")) S.set.kinds = ["city", "region"]; save(); setMode("endless"); toast("Playing " + co); }
 
-function practiceNature(g) { S.set.kinds = ["nature"]; S.set.nat = g ? [g] : []; save(); setMode("endless"); toast("Practicing " + (g ? NAT_GROUPS.find(x => x[0] === g)[1].toLowerCase() : "nature")); }
+function practiceNature(g) { S.set.kinds = ["nature"]; S.set.nat = g ? [g] : []; save(); setMode("endless"); toast("Playing " + (g ? NAT_GROUPS.find(x => x[0] === g)[1].toLowerCase() : "nature")); }
 
 /* ================= modes ================= */
 function setMode(m) {
   if (!DATA_OK) return;
-  if (m === "learn") return openSheet("learn");
+  if (m === "learn" || m === "home") return goHome(m === "learn" ? m : null);
+  if (m === "daily" && dailyDone()) return showSummary("daily");
   clearTimeout(autoT);
   if (mode === "learn") lClear();
+  leaveHome();
   lDone = null; spotHide();
-  mode = m; S.mode = m === "daily" ? S.mode : m; save();
+  mode = S.mode = m; save();
   session = { n: 0, sum: 0, streak: 0 };
   if (m === "study") {
     Q = null; G.clear(); $("card").hidden = true; $("searchWrap").hidden = false; $("sres").innerHTML = "";
@@ -998,40 +1005,215 @@ function setMode(m) {
   $("searchWrap").hidden = true;
   if (m === "match" && (!S.match.cur || matchDone() || S.match.cur.ids.some(id => !BYID.has(id)))) newMatch();
   nextQuestion();
-  if (m === "daily" && dailyDone()) dailySummary();
 }
 
-/* ================= UI: sheet ================= */
+/* ================= home ================= */
+// The Earth at night. Every place you know is a light, and a light is as bright as the memory behind it is strong. Home is one
+// choice of where (tap a country, or the big name) and one of what (the strip); Play brings the day. Lights never show while a
+// question is open, and places that are due or missed are not marked here, so home gives no answers away.
+const STRIP = [["learn", "Learn"], ["endless", "Endless"], ["match", "Match"], ["review", "Review"], ["daily", "Daily"], ["study", "Study"]];
+const fresh = new Set(); // lights that came on since you were last here
+const courseCo = () => S.learn.cur && COUNTRY.has(S.learn.cur) ? S.learn.cur : "United States";
+const homeCos = () => S.mode === "learn" ? [courseCo()] : S.mode === "match" || S.mode === "daily" || natOnly() || wholeScope() === "*" ? [] : S.set.countries;
+const glow = r => 0.3 + 0.7 * Math.min(1, Math.log2(1 + (r.iv || 0)) / Math.log2(1 + MASTERED_DAYS));
+let lightsKey = "";
+function lightsUpdate() {
+  const lit = ITEMS.filter(it => isLit(rec(it.id))), key = lit.length + ":" + S.q;
+  if (key === lightsKey) return; lightsKey = key;
+  G.src("lights", { type: "FeatureCollection", features: lit.filter(it => isPt(it) || it.dot).map(it => ({ type: "Feature", geometry: { type: "Point", coordinates: ptOf(it) }, properties: { b: glow(rec(it.id)), n: Math.floor((spread(it.id) - 0.93) / 0.14 * 3.999) } })) });
+  map.removeFeatureState({ source: "regions" });
+  for (const it of lit) if (it.kind === "region") map.setFeatureState({ source: "regions", id: it.id }, { b: glow(rec(it.id)) * 0.34 });
+  paintProgress();
+}
+let nightOn = null, nightT = 0;
+function night(on, ms = dur(1300)) {
+  if (nightOn === on) return; nightOn = on; clearTimeout(nightT);
+  const set = (id, p, v, delay = 0) => { map.setPaintProperty(id, p + "-transition", { duration: ms, delay }); map.setPaintProperty(id, p, v); };
+  set("sat", "raster-brightness-max", on ? 0.36 : 1); set("sat", "raster-saturation", on ? -0.35 : 0); set("sat", "raster-contrast", on ? 0.16 : 0);
+  set("night", "background-opacity", on ? 0.36 : 0);
+  const ids = LIGHTS.flatMap(n => [["glow" + n, n], ["core" + n, n]]), show = v => [...ids.map(x => x[0]), "lit-region"].forEach(id => map.setLayoutProperty(id, "visibility", v ? "visible" : "none"));
+  if (on) show(true);
+  for (const [id, n] of ids) set(id, "circle-opacity", on ? 1 : 0, on && ms ? 500 + n * 380 : 0);
+  set("lit-region", "fill-opacity", on ? 1 : 0, on && ms ? 500 : 0);
+  if (!on) nightT = setTimeout(() => show(false), ms + 60);
+}
+function homeLayers() {
+  ["ref", "dots", "dark", "plain-sea", "plain-land", "prog-region", "prog-country", "countries"].forEach(id => vis(id, false));
+  vis("sat", true); vis("lrn-fill", true); vis("lrn-line", true); ownNames.show(false);
+  const cos = homeCos(); vis("states", cos.length > 0 && cos.length < 9); if (cos.length) filt("states", ["in", ["get", "co"], ["literal", cos]]);
+}
+function goHome(pick) {
+  if (!DATA_OK) return;
+  if (pick) S.mode = pick;
+  clearTimeout(autoT); clearTimeout(lTimer);
+  const last = Q && Q.done ? ptOf(Q.item) : null, was = mode;
+  if (relief.on) relief.flat();
+  if (mode === "learn") { L = null; lClear(); }
+  lDone = null; studySel = null; Q = null; G.clear(); spotHide();
+  mode = "home"; save();
+  document.body.classList.add("home"); $("homeSide").hidden = $("brand").hidden = false; $("homeBtn").hidden = $("gameSide").hidden = $("searchWrap").hidden = $("card").hidden = true;
+  closeLayers(); stray(false);
+  lightsUpdate(); night(true); renderHome();
+  if (was !== "home") { const h = $("home"); h.classList.remove("in"); void h.offsetWidth; h.classList.add("in"); setTimeout(() => h.classList.remove("in"), 1200); }
+  homeView(1500, last);
+  for (const id of [...fresh].slice(-14)) { const m = new maplibregl.Marker({ opacityWhenCovered: "0", element: mkEl("newlight") }).setLngLat(ptOf(BYID.get(id))).addTo(map); m.getElement().style.setProperty("--d", 1.3 + Math.random() * 0.9 + "s"); setTimeout(() => m.remove(), dur(4200)); }
+  fresh.clear();
+}
+function leaveHome() {
+  document.body.classList.remove("home"); $("homeSide").hidden = $("brand").hidden = true; $("homeBtn").hidden = $("gameSide").hidden = false;
+  drift.stop(); peek(null); lSetMarks([]); G.src("lrn", EMPTY); night(false); closeSheet(true);
+}
+// The whole Earth, or the country you picked with its states. In Learn, the states of the next lesson stand out.
+function homeView(ms, near) {
+  if (mode !== "home") return;
+  const cos = homeCos().filter(co => COUNTRY.has(co)), nx = S.mode === "learn" ? nextLesson(courseCo()) : null, shapes = cos.length < 40 ? cos.map(co => [COUNTRY.get(co), "#ffe4b5", 0, "#ffe4b5", 1.6, 0.9]) : [];
+  if (nx && nx.gi != null) for (const it of course(nx.co).groups[nx.gi].items) shapes.push([it, "#7cc4ff", 0.2, "#d6ecff", 1.5, 0.95]);
+  lShapes(shapes); homeLayers(); drift.stop();
+  if (cos.length) {
+    const lb = new maplibregl.LngLatBounds(); let ref = null;
+    for (const co of cos) { const [[w, s], [e, n]] = boundsLL(COUNTRY.get(co).main), k = ref == null ? 0 : 360 * Math.round((ref - (w + e) / 2) / 360); if (ref == null) ref = (w + e) / 2; lb.extend([w + k, s]).extend([e + k, n]); }
+    const wide = lb.getEast() - lb.getWest() > 120, c = lb.getCenter();
+    if (wide) map.flyTo({ center: [c.lng, Math.max(-35, Math.min(45, c.lat))], zoom: WORLD_ZOOM(), bearing: 0, pitch: 0, duration: dur(ms), essential: true });
+    else G.fitLL(lb, ms, 6.5);
+    return;
+  }
+  const z = isPhone() ? 1.6 + Math.log2(Math.min(innerWidth * 1.16, innerHeight * 0.62) / 446) : WORLD_ZOOM() + 0.06;
+  map.flyTo({ center: near ? [near[0], Math.max(-20, Math.min(35, near[1]))] : [map.getCenter().lng, 18], zoom: z, bearing: 0, pitch: 0, duration: dur(ms), essential: true });
+  if (dur(ms)) drift.start(ms + 200);
+}
+// The Earth turns slowly for a while when you arrive, then rests to save the battery.
+const drift = {
+  raf: 0, t: 0,
+  start(wait) { this.stop(); this.t = setTimeout(() => { let last = performance.now(); const end = last + 30000; const step = t => { const left = Math.min(1, (end - t) / 4000), c = map.getCenter(); if (left <= 0 || mode !== "home") return; map.jumpTo({ center: [c.lng + (t - last) / 1000 * 1.6 * left, c.lat] }); last = t; this.raf = requestAnimationFrame(step); }; this.raf = requestAnimationFrame(step); }, wait); },
+  stop() { clearTimeout(this.t); cancelAnimationFrame(this.raf); }
+};
+["pointerdown", "wheel"].forEach(ev => map.getContainer().addEventListener(ev, () => drift.stop(), { passive: true, capture: true }));
+
+const litLine = (pool, w) => { const n = pool.filter(it => isLit(rec(it.id))).length; if (!n) return "<i class='lamp off'></i><span>None of " + pool.length.toLocaleString() + " " + (w || "places") + " lit yet</span>"; return "<i class='lamp'></i><span><b>" + n.toLocaleString() + "</b> of " + pool.length.toLocaleString() + " " + (w || "places") + " lit</span>"; };
+const dueNow = () => { const now = Date.now(); return { due: dueList(now).length, weak: ITEMS.filter(it => inReview(it) && weakReady(it, now) && !isDue(rec(it.id), now)).length }; };
+function renderHome() {
+  const m = S.mode, cos = homeCos(), { due, weak } = dueNow(), worldOnly = m === "match" || m === "daily";
+  const name = m === "learn" ? courseCo() : cos.length ? scopeWhere() : "The world", W = $("whereBtn");
+  W.innerHTML = esc(name) + (worldOnly ? "" : ICON.down); W.disabled = worldOnly; W.className = name.length > 11 ? "long" : "";
+  const pool = m === "learn" ? ITEMS.filter(it => it.co === name && (it.kind === "region" || it.kind === "city" && it.tier < 5)) : worldOnly ? ITEMS : ITEMS.filter(inScope);
+  $("lit").innerHTML = litLine(pool) + (m === "endless" || m === "review" ? "<button class='link' id='kindsBtn'>" + esc(scopeKinds()) + "</button>" : "") + (cos.length && m !== "learn" ? "<button class='link' id='worldBtn'>Whole world</button>" : "");
+  $("strip").innerHTML = STRIP.map(([k, l]) => "<button role='tab' data-m='" + k + "' aria-selected='" + (k === m) + "'" + (k === m ? " class='on'" : "") + ">" + l + (k === "review" && due ? "<em aria-label='" + due + " due'>" + (due > 99 ? "99+" : due) + "</em>" : "") + "</button>").join("");
+  const mc = S.match.cur, mh = S.match.hist, on = mc && mc.sc.length > 0 && !matchDone(), nx = m === "learn" && nextLesson(name), C = m === "learn" && course(name), g = nx && nx.gi != null ? C.groups[nx.gi] : null, ds = S.daily[today()];
+  const [text, go, more] = {
+    learn: () => nx ? ["<b>" + esc(lessonLabel(nx)) + "</b>" + (nx.kind === "test" ? "Fill in all " + C.n + " " + pl(C.tw) + " from memory." : nx.kind === "ctest" ? "Place all " + citiesOf(name).length + " cities from memory." : nx.kind === "c" ? plural(g.cities.length, "city") + ", each placed inside its " + C.tw + "." : plural(g.items.length, C.tw) + ", about 3 minutes."), "Start lesson", "All lessons"] : ["<b>Course complete</b>Review keeps it fresh. Tap another country to start its course.", "", "All lessons"],
+    endless: () => pool.length ? ["New places, one after another, for as long as you like.", "Play"] : ["Nothing to ask with these settings. Pick more kinds of places.", ""],
+    match: () => [on ? "Round " + (mc.sc.length + 1) + " of 5 is waiting. " + plural(matchTotal(mc.sc), "point") + " so far." : "Five rounds from famous to obscure, scored out of 1,000." + (mh.length ? " Your best is " + Math.max(...mh.map(h => h.t)) + "." : ""), on ? "Continue match" : "Play match"],
+    review: () => due ? [plural(due, "place") + (due === 1 ? " is" : " are") + " fading. Bring " + (due === 1 ? "it" : "them") + " back before you forget.", "Review " + due] : weak ? ["Nothing is due. Go over your weak spots instead.", "Drill " + plural(weak, "weak spot")] : ["Nothing to review yet." + nextUp(), ""],
+    daily: () => dailyDone() ? ["Done for today: " + ds.sc.reduce((a, b) => a + b, 0) + " of 500. Five new places at midnight.", "See results"] : ["The same five places for everyone today, scored out of 500." + (ds && ds.sc.length ? " Round " + (ds.sc.length + 1) + " is waiting." : ""), "Play Daily 5"],
+    study: () => ["Satellite down to street level, with names on. Tap anything to see what it is.", "Open map"]
+  }[STRIP.some(([k]) => k === m) ? m : "endless"]();
+  const td = S.days[today()], run = playStreak();
+  $("today").textContent = (td ? plural(td.n, "answer") + " today" + (td.pn ? ", average " + dayAvg(td) : "") + ". " : "") + (run > 1 ? run + " days in a row." : "");
+  $("hdesc").innerHTML = text; $("hGo").textContent = go; $("hGo").hidden = !go; $("hMore").hidden = !more; $("hMore").textContent = more || "";
+}
+function pickMode(m) {
+  if (m === S.mode || mode !== "home") return;
+  const before = homeCos().join(); S.mode = m; save(); renderHome();
+  const d = $("hdesc"); d.classList.remove("in"); void d.offsetWidth; d.classList.add("in");
+  if (homeCos().join() !== before || m === "learn") homeView(1300); else homeLayers();
+}
+function homeGo() {
+  if ($("hGo").hidden) return;
+  if (S.mode === "learn") return startLesson(nextLesson(courseCo()));
+  setMode(S.mode);
+}
+const lessonsIn = co => regionsOf(co).length >= 3;
+// Tapping a country on the globe is the quickest way to pick it. Tapping one you already picked names what is under your finger.
+function homeTap(ll) {
+  drift.stop();
+  const p = [ll.lng, ll.lat], f = countryAt(p), co = f && f.properties.n, cos = homeCos(), learn = S.mode === "learn";
+  if (!co || contOf(co) === "Antarctica") { if (cos.length && !learn) homeWorld(); return; }
+  if (cos.includes(co)) return peek(p, true);
+  if (learn) { if (!lessonsIn(co)) return toast("No lessons for " + co + " yet"); S.learn.cur = co; }
+  else { if (S.mode === "match" || S.mode === "daily") S.mode = "endless"; if (natOnly()) S.set.kinds = ["city", "region"]; S.set.countries = [co]; }
+  save(); peek(null); renderHome(); homeView(1300);
+}
+function homeWorld() { S.set.countries = []; save(); renderHome(); homeView(1300); }
+let peekM = null, peekT = 0;
+// The name of what is under the pointer: a country from afar, a state or a light once its country is picked.
+function peek(p, stay) {
+  clearTimeout(peekT);
+  const drop = () => { if (peekM) peekM.remove(); peekM = null; };
+  if (!p || mode !== "home") return drop();
+  const f = countryAt(p); if (!f) return drop();
+  const co = f.properties.n, q = map.project(p); let it = null, bd = 16;
+  if (homeCos().includes(co)) {
+    for (const x of ITEMS) if (x.kind === "city" && x.co === co && isLit(rec(x.id))) { const a = map.project([x.lon, x.lat]), d = Math.hypot(a.x - q.x, a.y - q.y); if (d < bd) { bd = d; it = x; } }
+    if (!it) { const r = regionAt(p, co); it = r && r.item; }
+  }
+  const r = it && rec(it.id), pool = it ? null : ITEMS.filter(x => x.co === co && (S.mode === "learn" ? x.kind === "region" || x.kind === "city" && x.tier < 5 : S.set.kinds.includes(x.kind)));
+  const html = "<span class='tip'>" + esc(it ? it.n : co) + " <small>" + (it ? (r ? (isLit(r) ? { mastered: "mastered", learning: "lit" }[status(r)] || "lit" : "missed last time") : "not met yet") : pool.filter(x => isLit(rec(x.id))).length + " of " + pool.length + " lit") + "</small></span>";
+  if (!peekM) peekM = new maplibregl.Marker({ opacityWhenCovered: "0", element: mkEl("peek"), anchor: "bottom", offset: [0, -12] }).setLngLat(p).addTo(map);
+  peekM.getElement().innerHTML = html; peekM.setLngLat(p);
+  if (stay) peekT = setTimeout(() => peek(null), 2600);
+}
+if (matchMedia("(hover:hover) and (pointer:fine)").matches) {
+  let raf = 0;
+  map.on("mousemove", e => { if (mode !== "home" || raf) return; raf = requestAnimationFrame(() => { raf = 0; const ll = e.lngLat.wrap(); if (!map.isMoving() || drift.raf) peek([ll.lng, ll.lat]); }); });
+  map.on("mouseout", () => peek(null));
+}
+$("strip").addEventListener("click", e => { const b = e.target.closest("[data-m]"); if (b) pickMode(b.dataset.m); });
+$("hGo").addEventListener("click", homeGo);
+$("hMore").addEventListener("click", () => { learnCo = courseCo(); openSheet("learn"); });
+$("whereBtn").addEventListener("click", () => S.mode === "learn" ? openSheet("learn") : openSheet("play", "where"));
+$("lit").addEventListener("click", e => { if (e.target.closest("#kindsBtn")) openSheet("play", "kinds"); else if (e.target.closest("#worldBtn")) homeWorld(); });
+$("homeSide").addEventListener("click", e => { const b = e.target.closest("[data-t]"); if (b) openSheet(b.dataset.t); });
+$("homeBtn").addEventListener("click", () => mode === "learn" ? lExit() : goHome());
+(() => { // swipe across the words to change what you'll do
+  let x0 = null, y0 = 0; const h = $("home");
+  h.addEventListener("touchstart", e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  h.addEventListener("touchend", e => {
+    if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
+    if (Math.abs(dx) < 50 || Math.abs(dy) > 40) return;
+    stepMode(dx < 0 ? 1 : -1);
+  });
+})();
+function stepMode(d) { const i = STRIP.findIndex(([k]) => k === S.mode) + d; if (STRIP[i]) pickMode(STRIP[i][0]); }
+// A finished match or Daily 5: back to the night, with the five places lit and named.
+function showSummary(kind) {
+  const list = kind === "match" ? S.match.cur.ids.map(id => BYID.get(id)) : dailyItems(today()), sc = kind === "match" ? S.match.cur.sc : dailyState().sc;
+  goHome(kind); drift.stop();
+  lSetMarks(list.map((it, i) => it && { dot: true, ll: ptOf(it), text: bareName(it), cls: sc[i] >= 70 ? "ok" : "bad" }).filter(Boolean));
+  kind === "match" ? matchSummary() : dailySummary();
+}
+
+/* ================= UI: pages ================= */
 let tab = "play", playPage = null, learnPage = null;
-function openSheet(t) {
-  if (t) tab = t; else if (tab === "settings") tab = "play";
+// Pages open over home: a sheet on phones, the left side on wide screens. The country list and the lessons keep the globe usable.
+function openSheet(t, page) {
+  tab = t || "progress"; playPage = tab === "play" ? page || "where" : null; learnPage = tab === "learn" && page || null;
+  if (tab === "play") { const w = wholeScope(); cfilter = ""; whereCont = w && w !== "*" ? w : null; }
+  drift.stop(); closeLayers();
   $("sheet").classList.add("open"); $("scrim").classList.toggle("on", isPhone()); document.body.classList.add("menu");
-  closeLayers(); playPage = learnPage = null;
   renderTabs("in");
 }
-function closeSheet() {
+function closeSheet(leaving) {
   if (!$("sheet").classList.contains("open")) return;
   $("sheet").classList.remove("open"); $("scrim").classList.remove("on"); document.body.classList.remove("menu");
-  if (courseCam && mode !== "learn") map.flyTo({ ...courseCam, duration: dur(900), essential: true });
-  courseFlown = null; courseCam = null;
-  if (dirtyScope) { dirtyScope = false; if (mode === "endless" || mode === "review") nextQuestion(); else if (mode === "study") { paintProgress(); applyLayers(); } }
+  dirtyScope = false; learnCo = learnPage = null;
+  if (mode === "home" && leaving !== true) { renderHome(); homeView(1200); }
 }
-const TABS = ["play", "learn", "progress"];
+const TABS = ["play", "learn", "progress", "settings"];
+const LPAGE = { nature: "Rivers, seas and mountains", spots: "Landmark tours", names: "Name decoder", mix: "Your mix-ups", method: "How to memorize places" };
 function renderTabs(anim) {
-  document.querySelectorAll("#sheet [data-t]").forEach(b => { const on = b.dataset.t === tab; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
-  $("tabs").style.setProperty("--i", Math.max(0, TABS.indexOf(tab))); $("tabs").classList.toggle("none", !TABS.includes(tab));
-  [...TABS, "settings"].forEach(t => $("pane-" + t).hidden = t !== tab);
+  TABS.forEach(t => $("pane-" + t).hidden = t !== tab);
   ({ play: renderPlay, learn: renderLearn, progress: renderProgress, settings: renderSettings })[tab]();
+  $("pageTitle").textContent = tab === "play" ? (playPage === "kinds" ? "What to ask" : "Where to play") : tab === "progress" ? "Progress" : tab === "settings" ? "Settings" : learnCo || LPAGE[learnPage] || "Lessons";
+  $("backPage").hidden = !(tab === "learn" && (learnCo || learnPage));
   if (anim) animPane(anim);
 }
+$("backPage").addEventListener("click", () => { learnCo = learnPage = null; renderTabs("pop"); $("pane-learn").scrollTop = learnY; });
 // Panels ease in when you arrive on them (in), go deeper (push) or come back (pop), never on a re-render.
 function animPane(kind) {
   const P = $("pane-" + tab); P.scrollTop = 0;
   P.classList.remove("in", "push", "pop"); void P.offsetWidth; P.classList.add(kind);
   setTimeout(() => P.classList.remove(kind), 500);
 }
-$("sheet").addEventListener("click", e => { const b = e.target.closest("[data-t]"); if (!b) return; const again = tab === b.dataset.t; tab = b.dataset.t; playPage = learnPage = null; if (again) learnCo = null; renderTabs("in"); });
-$("menuBtn").addEventListener("click", () => $("sheet").classList.contains("open") ? closeSheet() : openSheet());
 $("closeSheet").addEventListener("click", closeSheet);
 $("scrim").addEventListener("click", () => { closeLayers(); closeSheet(); });
 (() => { // swipe the sheet down to close on phones
@@ -1047,9 +1229,9 @@ const ICON = {
   match: '<svg class="ic" viewBox="0 0 24 24"><path d="M7 4h10v5a5 5 0 0 1-10 0V4ZM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3M12 14v4M8 21h8M9 21c0-2 1-3 3-3s3 1 3 3"/></svg>',
   study: '<svg class="ic" viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2ZM9 4v14M15 6v14"/></svg>',
   learn: '<svg class="ic" viewBox="0 0 24 24"><path d="M2 8l10-5 10 5-10 5L2 8Z"/><path d="M6 10.5V16c0 1.7 2.7 3 6 3s6-1.3 6-3v-5.5M22 8v6"/></svg>',
+  down: '<svg class="ic" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg>',
   chev: '<svg class="ic chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>',
   x: '<svg class="ic" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg>',
-  back: '<svg class="ic" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',
   find: '<svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
   tune: '<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9s1.3-6.4 3.8-9Z"/></svg>',
   nature: '<svg class="ic" viewBox="0 0 24 24"><path d="m3 15 6-10 4 6.5 2-2.5 6 6"/><path d="M3 20c1.5-1.3 3-1.3 4.5 0s3 1.3 4.5 0 3-1.3 4.5 0 3 1.3 4.5 0"/></svg>',
@@ -1070,29 +1252,15 @@ function countsByCountry() {
 let cfilter = "";
 function renderPlay() {
   const now = Date.now(), dueN = dueList(now).length, weakN = ITEMS.filter(it => inReview(it) && weakReady(it, now) && !isDue(rec(it.id), now)).length;
-  const dd = dailyDone(), ds = S.daily[today()], mh = S.match.hist, matchOn = S.match.cur && S.match.cur.sc.length > 0 && !matchDone();
   const kindCount = k => k === "nature" ? ITEMS.filter(it => it.kind === k && (!S.set.nat.length || S.set.nat.includes(it.g))).length : ITEMS.filter(it => it.kind === k && (k !== "city" || it.tier <= DEPTH[S.set.depth || "all"]) && (!S.set.countries.length || S.set.countries.includes(it.co))).length;
   const counts = countsByCountry();
   const sel = new Set(S.set.countries);
-  const scopeN = ITEMS.filter(inScope).length, P = $("pane-play"), td = S.days[today()] || { n: 0, sum: 0 };
-  if (!playPage) {
-    P.innerHTML = "<div class='group'>" +
-      mbtn("endless", "Endless", "New places, one after another", "") +
-      mbtn("match", "Match", matchOn ? "Round " + (S.match.cur.sc.length + 1) + " of 5 is waiting" : "Five rounds, out of 1,000", mh.length ? "<em>Best " + Math.max(...mh.map(h => h.t)) + "</em>" : "") +
-      mbtn("review", "Review", dueN ? "Bring back what's slipping" : weakN ? "Nothing due. Drill your weak spots" : "Places come back just before you'd forget", dueN ? "<em class='pill'>" + dueN + "</em>" : weakN ? "<em>" + weakN + "</em>" : "") +
-      mbtn("daily", "Daily 5", dd ? "Done for today" : "The same five places for everyone", dd ? "<em>" + ds.sc.reduce((a, b) => a + b, 0) + " / 500</em>" : "") +
-      mbtn("study", "Study map", "Explore with names on", "") + "</div>" +
-      "<h4>What you're quizzed on</h4><div class='group'>" +
-      "<button class='item' data-page='where'" + (natOnly() ? " disabled" : "") + ">" + ICON.tune + "<span class='nm'>Where<small>" + (natOnly() ? "Nature is always the whole world" : esc(scopeWhere())) + "</small></span>" + (natOnly() ? "" : ICON.chev) + "</button>" +
-      "<button class='item' data-page='kinds'>" + ICON.tap + "<span class='nm'>Kinds of places<small>" + esc(scopeKinds()) + "</small></span><em>" + scopeN.toLocaleString() + "</em>" + ICON.chev + "</button></div>" +
-      "<h4>Today</h4><div class='tiles'>" + tile(td.n, "Answered") + tile(dayAvg(td), "Average") + tile(playStreak(), "Day streak") + "</div>";
-    return;
-  }
-  const back = "<button class='back' id='pBack'>" + ICON.back + "Play</button>", reviewing = mode === "review" && (dueN || weakN), playN = reviewing || scopeN;
+  const scopeN = ITEMS.filter(inScope).length, P = $("pane-play");
+  const reviewing = S.mode === "review" && (dueN || weakN), playN = reviewing || scopeN;
   const foot = "<div class='foot'><button class='go big' id='playBtn'" + (scopeN ? "" : " disabled") + ">" + (scopeN ? "<span>" + (reviewing ? "Review " : "Play ") + esc(sel.size ? scopeWhere() : "the whole world") + "</span><small>" + plural(playN, "place") + "</small>" : "Nothing matches") + "</button></div>";
   if (playPage === "kinds") {
     const ks = S.set.kinds;
-    P.innerHTML = back + "<h4>Kinds of places</h4><div class='clist' id='kindList'>" +
+    P.innerHTML = "<div class='clist' id='kindList'>" +
       KINDS.filter(k => ITEMS.some(i => i.kind === k)).map(k => "<div class='pickrow'>" + pickRow(ks.includes(k), "data-k='" + k + "'", KIND_LABEL[k], kindCount(k)) + "<button class='only' data-only='" + k + "' aria-label='Only " + KIND_LABEL[k].toLowerCase() + "'" + (ks.length === 1 && ks[0] === k ? " disabled" : "") + ">Only</button></div>").join("") + "</div>" +
       (ks.includes("city") ? "<h4>City size</h4><div class='seg' id='depthSeg'>" + [["major", "Major"], ["large", "Large"], ["all", "All sizes"]].map(([v, l]) => "<button data-v='" + v + "'" + ((S.set.depth || "all") === v ? " class='on'" : "") + ">" + l + "</button>").join("") + "</div>" : "") +
       (ks.includes("nature") && NAT_SETS.length ? "<h4>Nature to include</h4><div class='toggles' id='natTogs'>" + [["*", "All"]].concat(NAT_GROUPS).map(([g, l]) => { const on = g === "*" ? !S.set.nat.length : S.set.nat.includes(g); return "<button class='tog" + (on ? " on" : "") + "' aria-pressed='" + on + "' data-g='" + g + "'>" + esc(l) + "</button>"; }).join("") + "</div>" + (sel.size && ks.length > 1 ? "<p class='muted'>Nature is left out unless you play the whole world.</p>" : "") : "") + foot;
@@ -1103,7 +1271,7 @@ function renderPlay() {
   const big = [...counts].sort((a, b) => b[1].n - a[1].n), list = q ? findCountries(big.map(x => x[0]), q).map(co => [co, counts.get(co)]) : big.filter(([co]) => !whereCont || contOf(co) === whereCont);
   const cont = (c, l) => "<button class='tog" + (whole === c ? " on" : (whereCont || "*") === c ? " in" : "") + "' aria-pressed='" + (whole === c) + "' data-c='" + c + "'>" + l + "</button>";
   const none = () => { const co = findCountries([...COUNTRY.keys()], q)[0]; return co ? esc(co) + " has none of the kinds of places you've picked." : "No country matches that."; };
-  P.innerHTML = back + "<label class='field'>" + ICON.find + "<input id='cfilter' type='search' placeholder='Find a country' aria-label='Find a country' value='" + esc(cfilter) + "' autocomplete='off' autocorrect='off' enterkeyhint='done'></label>" +
+  P.innerHTML = "<label class='field'>" + ICON.find + "<input id='cfilter' type='search' placeholder='Find a country' aria-label='Find a country' value='" + esc(cfilter) + "' autocomplete='off' autocorrect='off' enterkeyhint='done'></label>" +
     (q ? "" : "<div class='toggles' id='contTogs'>" + cont("*", "Whole world") + CONTINENTS.map(([c, l]) => cont(c, l)).join("") + "</div>" +
       "<div class='picked'>" + (whole ? "<span class='all'><b>" + (whole === "*" ? "Whole world" : "All of " + whole) + "</b><small>Tap a country to play just that one</small></span><em>" + plural(n, "country") + "</em>" :
         (sel.size > 8 ? "<span class='all'><b>" + plural(sel.size, "country") + " picked</b></span>" : "<div class='chips'>" + [...sel].reverse().map(co => "<button class='chip' data-drop='" + esc(co) + "' aria-label='Remove " + esc(co) + "'>" + esc(co) + ICON.x + "</button>").join("") + "</div>") + "<button class='link' id='clearCos'>Clear" + (sel.size > 1 ? " all" : "") + "</button>") + "</div>") +
@@ -1154,12 +1322,8 @@ function scopeKinds() {
   const ks = ["city", "region", "country", "site", "nature"].filter(k => S.set.kinds.includes(k)).map(k => w[k]);
   return cap1(ks.length > 1 ? ks.join(", ") : ks[0]);
 }
-const mbtn = (m, t, d, end) => "<button class='item mode" + (mode === m ? " on" : "") + "' data-m='" + m + "'" + (mode === m ? " aria-current='true'" : "") + ">" + ICON[m] + "<span class='nm'>" + t + "<small>" + d + "</small></span>" + end + (mode === m ? "<i class='now' title='Playing now'></i>" : "") + "</button>";
 $("pane-play").addEventListener("click", e => {
   const t = e.target;
-  const pg = t.closest("[data-page]"); if (pg) { const w = wholeScope(); playPage = pg.dataset.page; cfilter = ""; whereCont = w && w !== "*" ? w : null; renderPlay(); animPane("push"); return; }
-  if (t.closest("#pBack")) { playPage = null; renderPlay(); animPane("pop"); return; }
-  const mb = t.closest(".mode"); if (mb) { const m = mb.dataset.m; if (m === mode && !dirtyScope && m !== "daily") return closeSheet(); dirtyScope = false; closeSheet(); setMode(m); return; }
   const ob = t.closest("[data-only]"); if (ob) { S.set.kinds = [ob.dataset.only]; scopeChanged(); return; }
   const kb = t.closest("#kindList .citem"); if (kb) { const k = kb.dataset.k, ks = S.set.kinds, i = ks.indexOf(k); if (i < 0) ks.push(k); else if (ks.length > 1) ks.splice(i, 1); else return toast("Pick at least one"); scopeChanged(); return; }
   const nb = t.closest("#natTogs .tog"); if (nb) { const g = nb.dataset.g, l = S.set.nat, i = l.indexOf(g); if (g === "*") S.set.nat = []; else if (i >= 0) l.splice(i, 1); else l.push(g); scopeChanged(); return; }
@@ -1168,13 +1332,9 @@ $("pane-play").addEventListener("click", e => {
   if (t.closest("#clearCos")) return clearCountries();
   const dr = t.closest("[data-drop]"); if (dr) return tapCountry(dr.dataset.drop);
   const ci = t.closest("#clist .citem"); if (ci) return tapCountry(ci.dataset.co, !!cfilter.trim());
-  if (t.closest("#playBtn")) {
-    const now = Date.now(), idle = mode === "review" && !ITEMS.some(it => inReview(it) && (isDue(rec(it.id), now) || weakReady(it, now)));
-    if (idle || mode === "study" || mode === "daily" || mode === "match" || mode === "learn") { dirtyScope = false; closeSheet(); setMode("endless"); } else closeSheet();
-    return;
-  }
+  if (t.closest("#playBtn")) { const now = Date.now(), m = S.mode === "review" && ITEMS.some(it => inReview(it) && (isDue(rec(it.id), now) || weakReady(it, now))) ? "review" : S.mode === "study" ? "study" : "endless"; dirtyScope = false; setMode(m); }
 });
-function scopeChanged() { save(); dirtyScope = true; const P = $("pane-play"), y = P.scrollTop; renderPlay(); P.scrollTop = y; hud(); }
+function scopeChanged() { save(); dirtyScope = true; const P = $("pane-play"), y = P.scrollTop; renderPlay(); P.scrollTop = y; if (mode === "home") { renderHome(); if (!isPhone() && playPage === "where") homeView(1200); } }
 
 function renderProgress() {
   const cnt = { mastered: 0, learning: 0, struggling: 0, new: 0 };
@@ -1196,13 +1356,13 @@ function renderProgress() {
   const part = (k, c) => cnt[k] ? "<i style='width:" + share(cnt[k]).toFixed(2) + "%;background:" + c + "'></i>" : "";
   const leg = (k, l, c) => "<span><i style='background:" + c + "'></i>" + l + "<b>" + cnt[k].toLocaleString() + "</b></span>";
   $("pane-progress").innerHTML =
-    "<div class='hero'><b>" + cnt.mastered.toLocaleString() + "</b><span>mastered of " + pool.length.toLocaleString() + " places. You've met " + played.toLocaleString() + ".</span></div>" +
+    "<div class='hero'><b>" + cnt.mastered.toLocaleString() + "</b><span>mastered of " + pool.length.toLocaleString() + " places. You've met " + played.toLocaleString() + ", and " + seen.filter(isLit).length.toLocaleString() + " are lit.</span></div>" +
     "<div class='stack' aria-hidden='true'>" + part("mastered", "var(--good)") + part("learning", "var(--mid)") + part("struggling", "var(--bad)") + "<i style='background:var(--fill2)'></i></div>" +
     "<div class='legend'>" + leg("mastered", "Mastered", "var(--good)") + leg("learning", "Learning", "var(--mid)") + leg("struggling", "Struggling", "var(--bad)") + leg("new", "Not met yet", "rgba(255,255,255,.3)") + "</div>" +
     "<div class='tiles'>" + tile(playStreak(), "Day streak") + tile(td.n, "Today") + tile(dayAvg(td), "Today's avg") + tile(total, "All answers") + tile(S.best, "Best run") + tile(dailyStreak(), "Daily 5 streak") + "</div>" +
     (mh.length ? "<h4>Matches</h4><div class='tiles'>" + tile(mh.length, "Played") + tile(Math.round(mh.slice(-10).reduce((a, h) => a + h.t, 0) / Math.min(10, mh.length)), "Last 10 avg") + tile(Math.max(...mh.map(h => h.t)), "Best") + "</div>" + (mh.length > 1 ? "<div class='chart' style='margin-top:12px'>" + mh.slice(-14).map((h, i) => "<i title='" + h.t + " out of 1,000' style='height:" + Math.max(5, h.t / 10) + "%;animation-delay:" + i * 18 + "ms;background:" + scoreCol(h.t / 10) + "'></i>").join("") + "</div><div class='chartx'><span>Older</span><span>Latest</span></div>" : "") : "") +
     (seen.length ? "<h4>Your memory right now</h4><div class='tiles'>" + tile(pct(known / seen.length), "Remembered") + tile(seen.filter(r => isDue(r, now)).length, "Due now") + tile(week, "Due this week") + "</div>" +
-      "<h4>Reviews coming up</h4><div class='chart'>" + coming.map((n, i) => "<i title='" + plural(n, "review") + " " + (i ? inDays(i) : "today") + "' style='height:" + Math.max(5, 100 * n / maxC) + "%;animation-delay:" + i * 18 + "ms;background:" + (n ? "var(--blue)" : "var(--fill2)") + "'></i>").join("") + "</div><div class='chartx'><span>Today</span><span>In 2 weeks</span></div>" : "") +
+      "<h4>Reviews coming up</h4><div class='chart'>" + coming.map((n, i) => "<i title='" + plural(n, "review") + " " + (i ? inDays(i) : "today") + "' style='height:" + Math.max(5, 100 * n / maxC) + "%;animation-delay:" + i * 18 + "ms;background:" + (n ? "var(--lamp)" : "var(--fill2)") + "'></i>").join("") + "</div><div class='chartx'><span>Today</span><span>In 2 weeks</span></div>" : "") +
     "<h4>Last 14 days</h4><div class='chart'>" + bars.map((b, i) => "<i title='" + b.n + " answers" + (b.n ? ", " + pct((b.ok || 0) / b.n) + " right" : "") + "' style='height:" + Math.max(5, 100 * b.n / maxN) + "%;animation-delay:" + i * 18 + "ms;background:" + (b.n ? scoreCol(b.sum / b.n) : "var(--fill2)") + "'></i>").join("") + "</div><div class='chartx'><span>2 weeks ago</span><span>Today</span></div>" +
     "<h4>Weakest places</h4>" + (weak.length ? "<div class='group'>" + weak.map(it => { const r = rec(it.id); return "<button class='prow' data-study='" + esc(it.id) + "'><span class='nm'>" + esc(it.n) + "<small>" + (it.kind === "country" ? "Country" : esc(it.co)) + "</small></span><em>" + r.c + " of " + r.s + " right</em></button>"; }).join("") + "</div><div class='btnrow'><button class='go' id='drillWeak'>Review now</button></div>" : emptyHtml("Nothing missed yet.")) +
     (natRows.length ? "<h4>Nature</h4><div class='group'>" + natRows.map(o => "<button class='prow' data-nat='" + o.g + "'><span class='nm'>" + esc(o.co) + "<span class='minibar'><i style='width:" + Math.round(100 * o.m / o.n) + "%'></i></span></span><em>" + o.m + " of " + o.n + "</em></button>").join("") + "</div>" : "") +
@@ -1224,8 +1384,8 @@ function renderSettings() {
     sw("auto", "Auto-advance", "Move on by itself after a good answer") +
     sw("line", "Distance line", "Draw a line from your pin to the answer") +
     sw("motion", "Animations", "Fly between places instead of jumping") + "</div>" +
-    emptyHtml("Borders, place names and imagery are in the layers button at the top right of the map.") +
-    (matchMedia("(pointer:fine)").matches ? "<h4>Keyboard</h4><div class='kbd'><kbd>Enter</kbd><span>Guess, then next</span><kbd>H</kbd><span>Hint</span><kbd>S</kbd><span>Show me the answer</span><kbd>R</kbd><span>Recenter</span><kbd>L</kbd><span>Map layers</span><kbd>T</kbd><span>3D mountains (after a guess, in Meet and on the Study map)</span><kbd>M</kbd><span>Menu</span><kbd>1-5</kbd><span>Endless, Match, Review, Daily 5, Study</span><kbd>/</kbd><span>Search (Study map)</span></div>" : "") +
+    emptyHtml("Borders, place names and imagery are in the layers button on the map while you play.") +
+    (matchMedia("(pointer:fine)").matches ? "<h4>Keyboard</h4><div class='kbd'><kbd>Enter</kbd><span>Guess, then next</span><kbd>H</kbd><span>Hint</span><kbd>S</kbd><span>Show me the answer</span><kbd>R</kbd><span>Recenter</span><kbd>L</kbd><span>Map layers</span><kbd>T</kbd><span>3D mountains (after a guess, in Meet and on the Study map)</span><kbd>Esc</kbd><span>Home</span><kbd>← →</kbd><span>Change what you'll do (home)</span><kbd>+ −</kbd><span>Zoom</span><kbd>1-5</kbd><span>Endless, Match, Review, Daily 5, Study</span><kbd>/</kbd><span>Search (Study map)</span></div>" : "") +
     "<h4>Your data</h4><p class='muted' style='margin-top:0'>Progress is saved in this browser. Export it to move to another device.</p>" +
     "<div class='btnrow'><button class='ghost' id='expBtn'>Export</button><button class='ghost' id='impBtn'>Import</button><button class='ghost danger' id='resetBtn'>" + (Date.now() - resetArm < 4000 ? "Tap to erase" : "Reset") + "</button></div><input type='file' id='impFile' accept='application/json,.json' hidden>" +
     "<h4>About</h4><p class='muted'>Every place has its own review schedule, set by how close and how quick your answers are and how long you remembered it. It comes back when you have about a 90% chance of still knowing it: easy places wait weeks or months, tricky ones return the next day, misses return within a few questions. A place is mastered once it can wait 3 weeks or more. Timing by FSRS.</p>" +
@@ -1236,12 +1396,12 @@ $("pane-settings").addEventListener("click", e => {
   const s = e.target.closest("[data-o]"); if (s) { S.opt[s.dataset.o] = !S.opt[s.dataset.o]; save(); renderSettings(); if (s.dataset.o === "line" && !S.opt.line) G.src("line", EMPTY); return; }
   if (e.target.closest("#expBtn")) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: "application/json" })); a.download = "wayfinder-progress-" + today() + ".json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); return; }
   if (e.target.closest("#impBtn")) { $("impFile").click(); return; }
-  if (e.target.closest("#resetBtn")) { if (Date.now() - resetArm < 4000) { const o = S.opt; S = DEF(); S.opt = o; S.intro = true; save(); resetArm = 0; renderSettings(); toast("Progress erased"); hud(); } else { resetArm = Date.now(); renderSettings(); } return; }
+  if (e.target.closest("#resetBtn")) { if (Date.now() - resetArm < 4000) { const o = S.opt; S = DEF(); S.opt = o; S.intro = true; save(); resetArm = 0; renderSettings(); toast("Progress erased"); lightsUpdate(); } else { resetArm = Date.now(); renderSettings(); } return; }
   if (e.target.closest("#introBtn")) { closeSheet(); intro(); }
 });
 $("pane-settings").addEventListener("change", e => {
   if (e.target.id !== "impFile" || !e.target.files[0]) return;
-  e.target.files[0].text().then(t => { const raw = JSON.parse(t); if (!raw || !raw.items) throw 0; S = loadState(raw); fillContinent(); save(); toast("Progress imported: " + Object.keys(S.items).length + " places"); renderSettings(); hud(); applyLayers(); })
+  e.target.files[0].text().then(t => { const raw = JSON.parse(t); if (!raw || !raw.items) throw 0; S = loadState(raw); fillContinent(); save(); toast("Progress imported: " + Object.keys(S.items).length + " places"); renderSettings(); lightsUpdate(); applyLayers(); })
     .catch(() => toast("That file isn't a Wayfinder export"));
 });
 
@@ -1258,7 +1418,7 @@ function renderLayers() {
     "<h4>Place names</h4>" + seg("labels", [["auto", "After guess"], ["always", "Always"], ["off", "Off"]]) +
     "<h4>Study map</h4>" + sw("dots", "City dots") + sw("colorStudy", "Color by my progress");
 }
-function openLayers() { renderLayers(); if (innerWidth < 1180) closeSheet(); if (isPhone()) $("scrim").classList.add("on"); $("layers").classList.remove("closed"); }
+function openLayers() { renderLayers(); if (isPhone()) $("scrim").classList.add("on"); $("layers").classList.remove("closed"); }
 function closeLayers() { if ($("layers").classList.contains("closed")) return; $("layers").classList.add("closed"); if (!$("sheet").classList.contains("open")) $("scrim").classList.remove("on"); }
 $("layersBtn").addEventListener("click", e => { e.stopPropagation(); $("layers").classList.contains("closed") ? openLayers() : closeLayers(); });
 $("layers").addEventListener("click", e => {
@@ -1275,15 +1435,15 @@ let toastT = 0;
 function toast(t) { const el = $("toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove("on"), 2200); }
 let modalBack = null;
 function modal(html) { modalBack = document.activeElement; $("modalBox").innerHTML = html; $("modal").hidden = false; const h = $("modalBox").querySelector("h2"); $("modal").setAttribute("aria-label", h ? h.textContent : "Results"); const b = $("modalBox").querySelector(".go"); if (b) b.focus({ preventScroll: true, focusVisible: false }); }
-function closeModal() { $("modal").hidden = true; if (modalBack && modalBack.isConnected && modalBack.offsetParent) modalBack.focus({ preventScroll: true }); modalBack = null; }
+function closeModal() { if ($("modal").hidden) return; $("modal").hidden = true; if (mode === "home" && lMarks.length) { lSetMarks([]); homeView(1200); } if (modalBack && modalBack.isConnected && modalBack.offsetParent) modalBack.focus({ preventScroll: true }); modalBack = null; lDone = null; }
 $("modal").addEventListener("click", e => { if (e.target === $("modal") || e.target.closest("[data-close]")) closeModal(); });
 function intro() {
   const step = (ic, h, t) => "<div>" + ICON[ic] + "<span><strong>" + h + "</strong><br>" + t + "</span></div>";
-  modal("<h2>Know the world by heart</h2><p>Cities, states and countries, on the real Earth.</p><div class='steps'>" +
-    step("tap", "Drop a pin", "A name appears. " + (matchMedia("(pointer:fine)").matches ? "Click" : "Tap") + " where you think it is, then press Guess. Zoom in to be precise.") +
-    step("review", "Let your misses come back", "What you miss returns in Review, right before you'd forget it, until it's mastered.") +
-    step("learn", "Learn before you guess", "Short lessons in the menu teach a country a few neighbors at a time.") +
-    "</div><div class='btnrow'><button class='go' data-close>Start playing</button></div>");
+  modal("<h2>Light up the world</h2><p>It's night, and you hold the switch. Every place you learn turns on a light.</p><div class='steps'>" +
+    step("tap", "Drop a pin", "A name appears. " + (matchMedia("(pointer:fine)").matches ? "Click" : "Tap") + " where you think it is, then press Guess.") +
+    step("bulb", "Keep the lights on", "The better you know a place, the brighter it burns. Review brings places back right before you'd forget them.") +
+    step("study", "Aim anywhere", "Tap a country on the globe to play or learn just that one.") +
+    "</div><div class='btnrow'><button class='go' data-close>Start</button></div>");
   S.intro = true; save();
 }
 function dailySummary() {
@@ -1293,17 +1453,18 @@ function dailySummary() {
   const share = "Wayfinder Daily 5 · " + new Date().toLocaleDateString(undefined, { month: "short", day: "numeric" }) + "\n" + emo + " " + total + "/500\n" + location.href.split(/[?#]/)[0];
   modal("<div class='hero'><b>" + total + "</b><span>out of 500 in today's Daily 5</span></div><div class='rounds'>" + ds.sc.map((s, i) => "<i style='background:" + scoreCol(s) + ";animation-delay:" + i * 90 + "ms'></i>").join("") + "</div><p>" + (total >= 475 ? "Outstanding." : total >= 440 ? "Strong round." : total >= 375 ? "Solid. The misses are queued for review." : "The misses are queued in Review.") + " Daily streak: <strong>" + dailyStreak() + "</strong>.</p>" +
     "<table class='dsum'>" + items.map((it, i) => "<tr><td>" + esc(it.n) + " <span class='muted'>" + esc(it.co) + "</span></td><td style='color:" + scoreCol(ds.sc[i]) + "'>" + ds.sc[i] + "</td></tr>").join("") + "</table>" +
-    "<p class='muted'>New places at midnight.</p><div class='btnrow'><button class='ghost' id='shareBtn'>Share</button><button class='go' data-close id='keepBtn'>Keep playing</button></div>");
+    "<p class='muted'>New places at midnight.</p><div class='btnrow'><button class='ghost' id='shareBtn'>Share</button><button class='go' id='keepBtn'>Play Endless</button></div>");
   $("shareBtn").onclick = () => shareText(share);
-  $("keepBtn").onclick = () => { closeModal(); setMode(S.mode && S.mode !== "daily" ? S.mode : "endless"); };
+  $("keepBtn").onclick = () => { closeModal(); setMode("endless"); };
 }
 $("goBtn").addEventListener("click", onGo);
 $("hintBtn").addEventListener("click", useHint);
 $("skipBtn").addEventListener("click", () => { if (mode === "learn") return lSkip(); if (Q && !Q.done) guess(true); });
 $("backBtn").addEventListener("click", () => lBack());
-$("cardX").addEventListener("click", () => lExit());
 $("recenterBtn").addEventListener("click", recenter);
 function recenter() {
+  stray(false);
+  if (mode === "home") return homeView(900);
   if (mode === "learn") return lFit(900);
   if (mode === "study") { if (studySel) studySelect(studySel, true); else map.flyTo({ center: HOME, zoom: WORLD_ZOOM(), duration: dur(1200) }); return; }
   if (!Q) return;
@@ -1312,10 +1473,19 @@ function recenter() {
   const lb = new maplibregl.LngLatBounds(pts[0], pts[0]); pts.forEach(p => lb.extend(p));
   G.fitLL(lb, 900, isPt(Q.item) ? 9 : Q.item.dot ? 7 : 6);
 }
+function homeClick(e) {
+  if (!$("modal").hidden) return;
+  if ($("sheet").classList.contains("open")) { // with the country list open, the globe picks countries too
+    if (isPhone() || tab !== "play" || playPage !== "where") return closeSheet();
+    const f = countryAt(e.lngLat.wrap().toArray()); if (f && contOf(f.properties.n) !== "Antarctica") tapCountry(f.properties.n);
+    return;
+  }
+  homeTap(e.lngLat.wrap());
+}
 map.on("click", e => {
   if (!$("layers").classList.contains("closed")) return closeLayers();
-  if ($("sheet").classList.contains("open") && !(tab === "learn" && learnCo)) return closeSheet();
   if (!DATA_OK) return;
+  if (mode === "home") return homeClick(e);
   if (mode === "study") return studyClick(e);
   if (mode === "learn") return lTap(e);
   placePin(e.lngLat.wrap());
@@ -1323,10 +1493,17 @@ map.on("click", e => {
 document.addEventListener("keydown", e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const typing = /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
-  if (e.key === "Escape") { if (!$("modal").hidden) closeModal(); else if (!$("layers").classList.contains("closed")) closeLayers(); else closeSheet(); return; }
+  if (e.key === "Escape") { if (!$("modal").hidden) closeModal(); else if (!$("layers").classList.contains("closed")) closeLayers(); else if ($("sheet").classList.contains("open")) closeSheet(); else if (mode !== "home" && mode !== "learn") goHome(); return; }
   if (typing) return;
   if (!$("modal").hidden) { if (e.key === "Enter") { e.preventDefault(); const b = $("modalBox").querySelector(".go"); if (b) b.click(); } return; }
   const k = e.key.toLowerCase();
+  if (k === "+" || k === "=") return map.zoomIn({ duration: dur(350) });
+  if (k === "-") return map.zoomOut({ duration: dur(350) });
+  if (mode === "home" && !"12345m".includes(k)) {
+    if (e.key === "Enter" && e.target.tagName !== "BUTTON" && !$("sheet").classList.contains("open")) homeGo();
+    else if (/^Arrow(Left|Right)$/.test(e.key) && !$("sheet").classList.contains("open")) stepMode(e.key === "ArrowRight" ? 1 : -1);
+    return;
+  }
   if (e.key === "Enter" || e.key === " ") { if (e.target.tagName === "BUTTON" && e.target !== $("goBtn")) return; e.preventDefault(); if (!$("goBtn").disabled && !$("goBtn").hidden) onGo(); }
   else if (k === "h") useHint();
   else if (k === "s") { if (mode === "learn") lSkip(); else if (Q && !Q.done) guess(true); }
@@ -1334,11 +1511,14 @@ document.addEventListener("keydown", e => {
   else if (k === "r") recenter();
   else if (k === "t" && !$("reliefBtn").hidden) $("reliefBtn").click();
   else if (k === "l") $("layers").classList.contains("closed") ? openLayers() : closeLayers();
-  else if (k === "m") $("sheet").classList.contains("open") ? closeSheet() : openSheet();
+  else if (k === "m") mode === "learn" ? lExit() : goHome();
   else if ("12345".includes(k) && k) { closeSheet(); setMode(["endless", "match", "review", "daily", "study"][+k - 1]); }
   else if (k === "/" && mode === "study") { e.preventDefault(); $("search").focus(); }
 });
-addEventListener("resize", () => { if (!isPhone()) $("scrim").classList.remove("on"); fitMsg(); });
+addEventListener("resize", () => {
+  $("scrim").classList.toggle("on", isPhone() && ($("sheet").classList.contains("open") || !$("layers").classList.contains("closed"))); fitMsg();
+  if (Math.round(map.getPadding().left) !== stageLeft()) { map.setPadding({ left: stageLeft(), top: 0, right: 0, bottom: 0 }); if (DATA_OK) recenter(); }
+});
 
 /* ================= learn: courses ================= */
 // Learning method: small groups of neighbors (chunking), anchor first then each new place by what it
@@ -1563,13 +1743,35 @@ const nameHtml = (it, cls = "nmq") => { const s = nameOf(it); return s ? "<span 
 const decoderItems = d => (d.places || []).map(([co, n]) => BYID.get("r-" + slug(co) + "-" + slug(n)) || BYID.get("c-" + slug(co) + "-" + slug(n))).filter(Boolean);
 const nameRegions = co => regionsOf(co).filter(nameOf).sort((a, b) => (course(co).order.get(a.id) ?? 1e9) - (course(co).order.get(b.id) ?? 1e9));
 const spotHtml = (it, cls = "spot") => { const s = spotOf(it); return s ? "<span class='" + cls + "'><b>Spot it:</b> " + esc(s[0]) + "</span>" : ""; };
+/* Labels of nearby markers move above, below or to the left of their dots until none covers another. */
+const PUT = ["", "up", "dn", "lf"];
+function untangle() {
+  if (map.isMoving()) return;
+  const all = [...document.querySelectorAll(".lm,.cd")].filter(el => el.querySelector("span") && el.style.opacity !== "0"); if (!all.length) return;
+  const taken = [...document.querySelectorAll(".ans .tip,.ans .dot")].map(el => el.getBoundingClientRect()), L0 = stageLeft(), W = innerWidth;
+  const read = all.map(el => { const i = el.querySelector("i").getBoundingClientRect(), s = el.querySelector("span"); return { el, x: i.left + i.width / 2, y: i.top + i.height / 2, w: s.offsetWidth, h: s.offsetHeight }; });
+  read.forEach(m => {
+    const at = { "": [m.x + 11, 0], up: [m.x + 11, -17], dn: [m.x + 11, 17], lf: [m.x - 11 - m.w, 0] };
+    let best = "", low = Infinity;
+    for (const k of PUT) {
+      const l = at[k][0], t = m.y + at[k][1] - m.h / 2, r = l + m.w, b = t + m.h;
+      let over = Math.max(0, r - W + 6) * m.h + Math.max(0, L0 - l) * m.h;
+      for (const o of taken) over += Math.max(0, Math.min(r, o.right) - Math.max(l, o.left)) * Math.max(0, Math.min(b, o.bottom) - Math.max(t, o.top));
+      if (over < low - 1) { low = over; best = k; }
+      if (!over) break;
+    }
+    PUT.forEach(k => k && m.el.classList.toggle(k, k === best));
+    const l = at[best][0], t = m.y + at[best][1] - m.h / 2; taken.push({ left: l, right: l + m.w, top: t, bottom: t + m.h });
+  });
+}
+map.on("moveend", untangle);
 let spotMarks = [];
 function spotHide() { spotMarks.forEach(m => m.remove()); spotMarks = []; G.src("spot", EMPTY); }
 function spotShow(it, s = spotOf(it)) { // draws the landmarks; returns their points so the camera can include them
   spotHide();
   if (!s || !s[1]) return [];
   const pts = [], lines = [];
-  const add = (ll, text) => { const el = mkEl("lm", "<i></i><span>" + esc(text) + "</span>"); spotMarks.push(new maplibregl.Marker({ element: el, anchor: "left", offset: [-6, 0] }).setLngLat(ll).addTo(map)); };
+  const add = (ll, text) => { const el = mkEl("lm", "<i></i><span>" + esc(text) + "</span>"); spotMarks.push(new maplibregl.Marker({ opacityWhenCovered: "0", element: el, anchor: "left", offset: [-6, 0] }).setLngLat(ll).addTo(map)); };
   for (const m of s[1]) {
     if (typeof m[0] === "string") {
       const cs = m[1]; lines.push({ type: "Feature", geometry: { type: "LineString", coordinates: cs }, properties: {} });
@@ -1577,6 +1779,7 @@ function spotShow(it, s = spotOf(it)) { // draws the landmarks; returns their po
     } else { add([m[0], m[1]], m[2]); pts.push([m[0], m[1]]); }
   }
   G.src("spot", { type: "FeatureCollection", features: lines });
+  requestAnimationFrame(untangle);
   return pts;
 }
 const SPOT_CONTS = ["North America", "South America", "Europe", "Africa", "Asia", "Oceania"];
@@ -1588,7 +1791,7 @@ function spotTourItems(spec) {
 }
 
 /* ================= learn: the Learn tab ================= */
-let learnY = 0, learnCo = null, learnFilter = "", courseFlown = null, courseCam = null; // the course the globe last flew to, and the view it left
+let learnY = 0, learnCo = null, learnFilter = "", courseFlown = null; // the course the globe last flew to
 const METHOD = [
   ["Small groups, not lists.", "You hold about 4 to 7 new things at once, so every country is split into named groups of neighbors."],
   ["Anchor, then neighbors.", "Each group starts with its biggest or best-known place. Every next one is learned by what it touches: \"Vermont is just west of New Hampshire.\""],
@@ -1613,8 +1816,6 @@ function renderLearn() {
   const P = $("pane-learn");
   if (learnCo && COUNTRY.has(learnCo)) return renderCourse(P, learnCo);
   learnCo = null;
-  const cur = S.learn.cur && COUNTRY.has(S.learn.cur) ? S.learn.cur : "United States";
-  const nx = nextLesson(cur);
   const pairs = confPairs().slice(0, 5);
   const cos = [...REGIONS_BY_CO.keys()].filter(co => regionsOf(co).length >= 3);
   const prog = co => { const C = COURSES.get(co); if (!C) return { done: 0, total: 0 }; const cl = C.groups.filter(g => g.cities.length); return { done: C.groups.filter(g => lessonRec(co, g, "r")).length + cl.filter(g => lessonRec(co, g, "c")).length, total: C.groups.length + cl.length }; };
@@ -1623,26 +1824,21 @@ function renderLearn() {
   cos.forEach(co => course(co));
   cos.sort((a, b) => (!!started(b) - !!started(a)) || (!!LEARN[b] - !!LEARN[a]) || (REGION_TIER1.has(b) - REGION_TIER1.has(a)) || regionsOf(b).length - regionsOf(a).length);
   const list = learnFilter.trim() ? findCountries(cos, learnFilter) : cos;
-  P._nx = nx;
   if (learnPage) {
-    const [title, body] = { nature: ["Rivers, seas and mountains", natSection], spots: ["Landmark tours", spotSection], names: ["Name decoder", nameSection], mix: ["Your mix-ups", mixSection], method: ["How to memorize places", methodSection] }[learnPage];
-    P.innerHTML = "<button class='back' id='lHome'>" + ICON.back + "Learn</button><h2 class='ctitle'>" + title + "</h2>" + body();
+    const body = { nature: natSection, spots: spotSection, names: nameSection, mix: mixSection, method: methodSection }[learnPage];
+    P.innerHTML = body();
     return;
   }
-  const C = course(cur), g = nx && nx.gi != null ? C.groups[nx.gi] : null;
   const nav = (id, key, t, d, n) => "<button class='item' data-lpage='" + id + "'>" + key + "<span class='nm'>" + t + "<small>" + d + "</small></span>" + (n ? "<em>" + n + "</em>" : "") + ICON.chev + "</button>";
-  P.innerHTML =
-    "<div class='lnext'><small>" + (nx ? "Up next in " + esc(cur) : esc(cur)) + "</small><b>" + (nx ? esc(lessonLabel(nx)) : "Course complete") + "</b><span>" +
-    (nx ? (nx.kind === "test" ? "Fill in all " + C.n + " " + pl(C.tw) + " from memory." : nx.kind === "ctest" ? "Place all " + citiesOf(cur).length + " cities from memory." : nx.kind === "c" ? plural(g.cities.length, "city") + ", each placed inside its " + C.tw + "." : g.items.length + " " + pl(C.tw) + ", about 3 minutes.") : "Pick another country below, or keep it fresh in Review.") + "</span>" +
-    "<div class='btnrow'>" + (nx ? "<button class='go' id='lStartNext'>Start</button>" : "") + "<button class='ghost' data-open='" + esc(cur) + "'>All lessons</button></div></div>" +
-    (NAT_SETS.length ? "<h4>Beyond borders</h4><div class='group'>" + nav("nature", ICON.nature, "Rivers, seas and mountains", "The physical map, with a memory line for each", NAT_SETS.filter((x, i) => S.learn.les[natKey(i)]).length + " of " + NAT_SETS.length) + "</div>" : "") +
+  const courses = "<label class='field'>" + ICON.find + "<input id='lfilter' type='search' placeholder='Find a country' aria-label='Find a country' value='" + esc(learnFilter) + "' autocomplete='off'></label>" +
+    (list.length ? "<div class='group' style='margin-top:10px'>" + list.map(co => { const p = prog(co), [m, n] = masteredIn(co), t = S.learn.test[co]; return "<button class='crow' data-open='" + esc(co) + "'><span class='nm'>" + esc(co) + (LEARN[co] ? "<span class='badge'>with memory tricks</span>" : "") + "<small>" + n + " " + pl(course(co).tw) + (p.done ? ", " + p.done + " of " + p.total + " lessons done" : "") + (t ? ", test best " + t.best + "%" : "") + "</small>" + (m ? "<span class='minibar'><i style='width:" + Math.round(100 * m / n) + "%'></i></span>" : "") + "</span>" + ICON.chev + "</button>"; }).join("") + "</div>" : emptyHtml("No course matches that."));
+  P.innerHTML = courses +
+    (learnFilter.trim() ? "" : (NAT_SETS.length ? "<h4>Beyond borders</h4><div class='group'>" + nav("nature", ICON.nature, "Rivers, seas and mountains", "The physical map, with a memory line for each", NAT_SETS.filter((x, i) => S.learn.les[natKey(i)]).length + " of " + NAT_SETS.length) + "</div>" : "") +
     "<h4>Memory tools</h4><div class='group'>" +
     (pairs.length ? nav("mix", ICON.swap, "Your mix-ups", "Places you confuse, side by side", confPairs().length) : "") +
     nav("spots", "<i class='key sp'></i>", "Landmark tours", "Find places by rivers, lakes and coasts") +
     (NAMES.decoders ? nav("names", "<i class='key'></i>", "Name decoder", "Names that tell you where they are") : "") +
-    nav("method", ICON.bulb, "How to memorize places", "The method behind every lesson") + "</div>" +
-    "<h4>Courses</h4><label class='field'>" + ICON.find + "<input id='lfilter' type='search' placeholder='Find a country' aria-label='Find a country' value='" + esc(learnFilter) + "' autocomplete='off'></label>" +
-    (list.length ? "<div class='group' style='margin-top:10px'>" + list.map(co => { const p = prog(co), [m, n] = masteredIn(co), t = S.learn.test[co]; return "<button class='crow' data-open='" + esc(co) + "'><span class='nm'>" + esc(co) + (LEARN[co] ? "<span class='badge'>with memory tricks</span>" : "") + "<small>" + n + " " + pl(course(co).tw) + (p.done ? ", " + p.done + " of " + p.total + " lessons done" : "") + (t ? ", test best " + t.best + "%" : "") + "</small>" + (m ? "<span class='minibar'><i style='width:" + Math.round(100 * m / n) + "%'></i></span>" : "") + "</span>" + ICON.chev + "</button>"; }).join("") + "</div>" : emptyHtml("No course matches that."));
+    nav("method", ICON.bulb, "How to memorize places", "The method behind every lesson") + "</div>");
   const lf = $("lfilter"); lf.addEventListener("input", () => { learnFilter = lf.value; const pos = lf.selectionStart, y = P.scrollTop; renderLearn(); P.scrollTop = y; const n = $("lfilter"); n.focus({ preventScroll: true }); n.setSelectionRange(pos, pos); });
 }
 const methodSection = () => "<ol class='method'>" + METHOD.map(([a, b]) => "<li><b>" + a.replace(/\.$/, "") + "</b>" + b + "</li>").join("") + "</ol>";
@@ -1668,10 +1864,7 @@ function spotSection() {
     "<h4>Countries and cities</h4><div class='group'>" + SPOT_CONTS.map(c => row("data-tour-cont='" + esc(c) + "'", c, spotTourItems({ cont: c }).length)).join("") + row("data-tour-cities", "Cities", spotTourItems({ cities: true }).length) + "</div>";
 }
 function renderCourse(P, co) {
-  if (courseFlown !== co && mode !== "learn") {
-    // remember the game's view so closing the sheet without a lesson puts it back (no free hint for the live question)
-    if (!courseCam) courseCam = { center: map.getCenter(), zoom: map.getZoom() };
-    courseFlown = co; const c = COUNTRY.get(co); if (c) G.fitLL(boundsLL(c.main), 1400, 6, isPhone() ? null : { left: $("sheet").offsetLeft + $("sheet").offsetWidth + 30 }); }
+  if (courseFlown !== co || S.learn.cur !== co) { courseFlown = S.learn.cur = co; save(); if (mode === "home") { renderHome(); if (S.mode === "learn") homeView(1300); } }
   const C = course(co), nx = nextLesson(co), t = S.learn.test[co];
   const rs = regionsOf(co);
   const mast = l => l.filter(i => status(rec(i.id)) === "mastered").length + "/" + l.length;
@@ -1680,8 +1873,7 @@ function renderCourse(P, co) {
   const btn = (gi, k, l, r, n, pri) => "<button data-les='" + gi + "' data-k='" + k + "'" + (pri ? " class='pri'" : "") + ">" + l + " <em" + (r ? " class='ok'" : "") + ">" + (r ? "✓ " + r.acc + "%" : n) + "</em></button>";
   const tool = (attrs, cls, label, n, w) => n ? "<button class='item' " + attrs + "><i class='key" + cls + "'></i><span class='nm'>" + label + "</span><em>" + plural(n, w) + "</em>" + ICON.chev + "</button>" : "";
   const tools = tool("data-tour-co='" + esc(co) + "'", " sp", "Landmark tour", spotTourItems({ co }).length, "tip") + tool("data-names-co='" + esc(co) + "'", "", "What the names mean", nameRegions(co).length, "name");
-  P.innerHTML = "<button class='back' id='lBack'>" + ICON.back + "Learn</button>" +
-    "<h2 class='ctitle'>" + esc(co) + "</h2><p class='intro'>" + esc(C.intro) + "</p>" +
+  P.innerHTML = "<p class='intro'>" + esc(C.intro) + "</p>" +
     "<div class='ctab'><i></i><i>Lessons</i><i>Mastered</i><i>Test best</i>" + row(cap1(pl(C.tw)), C.groups, "r", rs, t) + (cl.length ? row("Cities", cl, "c", cs, ct) : "") + "</div>" +
     "<h4>Lessons</h4><div class='group'>" + C.groups.map((g, gi) => {
       const r = lessonRec(co, g, "r"), c = lessonRec(co, g, "c"), up = nx && nx.gi === gi, all = r && (c || !g.cities.length);
@@ -1694,20 +1886,18 @@ function renderCourse(P, co) {
 }
 $("pane-learn").addEventListener("click", e => {
   const t = e.target, P = $("pane-learn");
-  const op = t.closest("[data-open]"); if (op) { learnY = P.scrollTop; learnCo = op.dataset.open; renderLearn(); animPane("push"); return; }
-  const pg = t.closest("[data-lpage]"); if (pg) { learnY = P.scrollTop; learnPage = pg.dataset.lpage; renderLearn(); animPane("push"); return; }
-  if (t.closest("#lBack,#lHome")) { learnCo = learnPage = null; renderLearn(); animPane("pop"); P.scrollTop = learnY; return; }
-  if (t.closest("#lStartNext")) { closeSheet(); startLesson(P._nx); return; }
+  const op = t.closest("[data-open]"); if (op) { learnY = P.scrollTop; learnCo = op.dataset.open; renderTabs("push"); return; }
+  const pg = t.closest("[data-lpage]"); if (pg) { learnY = P.scrollTop; learnPage = pg.dataset.lpage; renderTabs("push"); return; }
   if (t.closest("#lMix")) { closeSheet(); startLesson({ kind: "mix" }); return; }
   const nt = t.closest("[data-names],[data-names-co]");
   if (nt) { closeSheet(); startLesson(nt.dataset.namesCo ? { kind: "names", co: nt.dataset.namesCo } : { kind: "names", di: +nt.dataset.names }); return; }
   const ns = t.closest("[data-natset]"); if (ns) { closeSheet(); startLesson({ kind: "nat", ni: +ns.dataset.natset }); return; }
   const tr = t.closest("[data-tour-co],[data-tour-cont],[data-tour-cities]");
   if (tr) { closeSheet(); startLesson(tr.dataset.tourCo ? { kind: "spot", co: tr.dataset.tourCo } : tr.dataset.tourCont ? { kind: "spot", cont: tr.dataset.tourCont } : { kind: "spot", cities: true }); return; }
-  const l = t.closest("[data-les]"); if (l) { closeSheet(); startLesson({ co: learnCo, gi: +l.dataset.les, kind: l.dataset.k }); return; }
-  if (t.closest("#lTest")) { closeSheet(); startLesson({ co: learnCo, kind: "test" }); return; }
-  if (t.closest("#lCTest")) { closeSheet(); startLesson({ co: learnCo, kind: "ctest" }); return; }
-  if (t.closest("#lPractice")) { closeSheet(); S.set.countries = [learnCo]; if (!S.set.kinds.includes("region")) S.set.kinds.push("region"); save(); setMode("endless"); toast("Practicing " + learnCo); }
+  const l = t.closest("[data-les]"); if (l) { startLesson({ co: learnCo, gi: +l.dataset.les, kind: l.dataset.k }); return; }
+  if (t.closest("#lTest")) { startLesson({ co: learnCo, kind: "test" }); return; }
+  if (t.closest("#lCTest")) { startLesson({ co: learnCo, kind: "ctest" }); return; }
+  if (t.closest("#lPractice")) { const co = learnCo; S.set.countries = [co]; if (!S.set.kinds.includes("region")) S.set.kinds.push("region"); save(); setMode("endless"); toast("Playing " + co); }
 });
 
 /* ================= learn: running a lesson ================= */
@@ -1716,15 +1906,14 @@ const STEP_NAME = { meet: "Meet", state: "Which state", find: "Find", recall: "R
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 function startLesson(spec) {
   if (!DATA_OK || !spec) return;
-  closeSheet(); closeLayers();
+  leaveHome(); closeLayers();
   clearTimeout(autoT); clearTimeout(lTimer);
-  if (mode !== "learn") L_prevMode = mode === "daily" ? (S.mode || "endless") : mode;
   Q = null; G.clear(); lClear(true);
-  mode = "learn"; studySel = null; session = { n: 0, sum: 0, streak: 0 };
+  mode = S.mode = "learn"; studySel = null; session = { n: 0, sum: 0, streak: 0 };
   $("searchWrap").hidden = true;
   let items, title, sub, steps, C = null, g = null, review = [], screens = null;
   if (spec.kind === "mix") {
-    const pairs = confPairs().slice(0, 4); if (!pairs.length) return toast("No mix-ups yet");
+    const pairs = confPairs().slice(0, 4); if (!pairs.length) { goHome(); return toast("No mix-ups yet"); }
     items = [...new Set(pairs.flatMap(p => [p.a, p.b]))];
     title = "Mix-ups"; sub = "Tell them apart"; steps = ["meet", "find", "recall"];
     screens = pairs.map(p => ({ pair: p }));
@@ -1734,7 +1923,7 @@ function startLesson(spec) {
     C = course(spec.co); items = citiesOf(spec.co); title = spec.co + " cities"; sub = "City map test"; steps = ["test"];
   } else if (spec.kind === "spot") {
     if (spec.co) C = course(spec.co);
-    items = spotTourItems(spec); title = "Landmark tour"; sub = spec.co || (spec.cont ? "Countries · " + spec.cont : "Cities"); steps = ["meet"];
+    items = spotTourItems(spec); title = "Landmark tour"; sub = spec.co || (spec.cont ? "Countries in " + spec.cont : "Cities"); steps = ["meet"];
   } else if (spec.kind === "names") {
     const d = spec.co ? null : (NAMES.decoders || [])[spec.di]; if (!spec.co && !d) return;
     if (spec.co) C = course(spec.co);
@@ -1751,7 +1940,7 @@ function startLesson(spec) {
     const earlier = C.groups.slice(0, spec.gi).filter(x => lessonRec(spec.co, x, spec.kind));
     review = shuffle(earlier.flatMap(x => spec.kind === "c" ? x.cities : x.items)).slice(0, 3);
   }
-  if (!items.length) return toast("Nothing to learn here yet");
+  if (!items.length) { goHome(); return toast("Nothing to learn here yet"); }
   // City lessons first tie each city to its state, which also brings the group's states back to mind.
   const states = items[0].kind === "city" ? [...new Set((g ? g.items : []).concat(items.map(stateOf)).filter(Boolean))] : [];
   if (steps.includes("find") && new Set(items.map(stateOf).filter(Boolean)).size > 1) steps.splice(1, 0, "state");
@@ -1762,29 +1951,22 @@ function startLesson(spec) {
   lOpen();
   lNextStep();
 }
-function lOpen() { lDone = null; $("bar").classList.add("lrn"); $("card").classList.add("lrn"); $("cardX").hidden = false; }
+function lOpen() { lDone = null; leaveHome(); }
 const listOf = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
 // "Charleston (West Virginia)" names its state because South Carolina has a bigger one. Where the state is already said, or is the question, leave it out.
 const bareName = c => c.kind === "city" && c.a1 && c.n.endsWith(" (" + c.a1 + ")") ? c.n.slice(0, -c.a1.length - 3) : c.n;
 // "Which state is Charleston in?" has no fair answer when the lesson has both Charlestons.
 const askState = (c, all) => stateOf(c) && !all.some(o => o !== c && bareName(o) === bareName(c));
 const stateOf = c => c.kind === "city" && c.a1 ? regionByName(c.co, c.a1) : null;
-let L_prevMode = "endless";
 function lClear(keepMode) {
   clearTimeout(lTimer);
   lMarks.forEach(m => m.remove()); lMarks = []; spotHide(); whereShow(null);
   G.src("lrn", EMPTY);
-  $("bar").classList.remove("lrn"); $("card").classList.remove("lrn"); $("cardX").hidden = true; $("backBtn").hidden = true;
-  $("skipBtn").querySelector(".t").textContent = "Show me"; G.src("line", EMPTY);
+  $("backBtn").hidden = true;
+  $("skipBtn").querySelector(".t").textContent = "Show me"; $("skipBtn").setAttribute("aria-label", "Show me"); G.noLine();
   if (!keepMode) L = null;
 }
-function lExit() {
-  if (!L) return;
-  const co = L.co; L = null; lClear();
-  setMode(L_prevMode && L_prevMode !== "learn" ? L_prevMode : "endless");
-  if (co) learnCo = co;
-  openSheet("learn");
-}
+function lExit() { goHome("learn"); }
 function lNextStep() {
   L.si++;
   if (L.si >= L.steps.length) return lFinish();
@@ -1837,10 +2019,10 @@ function lSetMarks(list) {
   lMarks.forEach(m => m.remove()); lMarks = [];
   for (const m of list) {
     let el;
-    if (m.dot) { el = mkEl("cd" + (m.cls ? " " + m.cls : ""), "<i></i>" + (m.text ? "<span>" + esc(m.text) + "</span>" : "")); lMarks.push(new maplibregl.Marker({ element: el, anchor: "left", offset: [-7, 0] }).setLngLat(m.ll).addTo(map)); }
-    else { el = mkEl("lbl" + (m.cls ? " " + m.cls : ""), esc(m.text)); const mk = new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat(m.ll).addTo(map); mk._lbl = true; lMarks.push(mk); }
+    if (m.dot) { el = mkEl("cd" + (m.cls ? " " + m.cls : ""), "<i></i>" + (m.text ? "<span>" + esc(m.text) + "</span>" : "")); lMarks.push(new maplibregl.Marker({ opacityWhenCovered: "0", element: el, anchor: "left", offset: [-7, 0] }).setLngLat(m.ll).addTo(map)); }
+    else { el = mkEl("lbl" + (m.cls ? " " + m.cls : ""), esc(m.text)); const mk = new maplibregl.Marker({ opacityWhenCovered: "0", element: el, anchor: "center" }).setLngLat(m.ll).addTo(map); mk._lbl = true; lMarks.push(mk); }
   }
-  declutter();
+  declutter(); untangle();
 }
 // Keep lesson labels from piling on top of each other: city dots stay put; place names slide just above or
 // below their spot, highlighted ones first, and a label with no free room hides until you zoom in.
@@ -1866,20 +2048,21 @@ function lShapes(list) { // [item, fill color, fill opacity, line color, line wi
   G.src("lrn", { type: "FeatureCollection", features: list.map(([it, c, o, lc, w, lo]) => ({ type: "Feature", geometry: it.f.geometry, properties: { c, o, lc: lc || c, w: w || 2, lo: lo == null ? 0.95 : lo } })) });
 }
 function lCard(name, tagText) {
-  setCard(name, L.sub, tagText, "lrn", name === L.title ? "" : L.title);
-  const dd = $("dailyDots");
-  if (L.steps.length > 1) { dd.hidden = false; dd.innerHTML = L.steps.map((s, i) => "<i title='" + STEP_NAME[s] + "'" + (i < L.si ? " style='background:var(--good)'" : i === L.si ? " class='cur'" : "") + "></i>").join(""); }
-  else dd.hidden = true;
+  setCard(name, L.sub, tagText === L.sub ? "" : tagText, "lrn", name === L.title ? "" : L.title);
+  const part = L.step === "meet" ? L.mi / Math.max(1, L.screens.length - 1) : L.done ? L.done.size / (L.total || 1) : 0;
+  paintSteps(L.steps.map((s, i) => [i < L.si ? 1 : i === L.si ? part : 0, i < L.si ? "var(--lamp)" : "#fff"]));
 }
-function lBar({ msg, go, back = false, skip = null }) {
-  setBar({ msg, go, goOn: !!go });
+function lBar({ msg, go, back = false, skip = null, ask = false }) {
+  setBar({ msg, go, goOn: !!go, ask });
   $("backBtn").hidden = !back;
+  $("skipBtn").classList.toggle("plain", !!skip && !ask);
   if (skip) { $("skipBtn").hidden = false; $("skipBtn").querySelector(".t").textContent = skip; $("skipBtn").setAttribute("aria-label", skip); }
   hud();
 }
+const SEP = "<i class='sep'></i>";
 function infoHtml(it, opts = {}) {
   const inf = infoOf(it);
-  return "<span class='hook'>" + esc(inf.hook) + "</span>" + spotHtml(it) + nameHtml(it) + (opts.noFacts ? "" : "<span class='facts'>" + [inf.rel].concat(inf.facts).filter(Boolean).map(esc).join(" · ") + "</span>");
+  return "<span class='hook'>" + esc(inf.hook) + "</span>" + spotHtml(it) + nameHtml(it) + (opts.noFacts ? "" : "<span class='facts'>" + [inf.rel].concat(inf.facts).filter(Boolean).map(f => esc(f.replace(/\.$/, ""))).join(SEP) + "</span>");
 }
 // Opens a city lesson from the states it hangs on.
 function cityIntro() {
@@ -1967,7 +2150,7 @@ function lTour(sc, n) {
     if (L.names) {
       const d = L.co ? null : (NAMES.decoders || [])[L.spec.di];
       lCard(d ? d.t : "What the names mean", "Overview");
-      lBar({ msg: d ? "<strong>" + L.items.length + " places, " + esc(d.lang) + "</strong><span class='hook gloss'>" + d.parts.map(([w, m]) => "<b>" + esc(w) + "</b> = " + esc(m)).join("<i>·</i>") + "</span><span class='facts'>Learn these word parts, then watch how each name gives its position away.</span>"
+      lBar({ msg: d ? "<strong>" + L.items.length + " places, " + esc(d.lang) + "</strong><span class='hook gloss'>" + d.parts.map(([w, m]) => "<span><b>" + esc(w) + "</b> = " + esc(m) + "</span>").join(" ") + "</span><span class='facts'>Learn these word parts, then watch how each name gives its position away.</span>"
         : "<strong>" + L.items.length + " names in " + esc(L.co) + " that mean something.</strong><span class='hook'>Read each name as a sentence (North of the River, Land of Five Rivers) and it points you to the right spot.</span><span class='facts'>The meaning also shows after every guess on these places.</span>", go: "Start" });
       G.fitLL(lFitBounds(), 1000, 6); return;
     }
@@ -2008,10 +2191,10 @@ function lPrompt() {
   if (L.isCity && L.far.includes(stateOf(it))) L.zoomed = true; // back to the main view for the next one
   const isRev = L.review.includes(it);
   const k = L.done.size + 1, tot = L.total;
-  lCard((L.step === "state" ? bareName(it) : it.n).replace(/\s+/g, " "), (L.step === "state" ? "Which " + L.C.tw : STEP_NAME[L.step]) + " " + Math.min(k, tot) + " of " + tot + (isRev ? " · review" : ""));
+  lCard((L.step === "state" ? bareName(it) : it.n).replace(/\s+/g, " "), (L.step === "state" ? "Which " + L.C.tw : STEP_NAME[L.step]) + " " + Math.min(k, tot) + " of " + tot + (isRev ? ", from before" : ""));
   const wide = it.kind === "nature" && (b => (b[1][0] - b[0][0]) > 110)(lFitBounds().toArray()); // more than one side of the globe shows at once
   const how = L.step === "state" ? "Which " + L.C.tw + " is it in? Tap it." : L.step === "find" ? (L.isCity ? "Tap its dot." : it.kind === "nature" ? "Tap it among the highlighted places." : "Tap it among the outlined areas.") : L.step === "test" ? "Tap it on the map." : L.isCity ? "No dots now. Tap where it is." : "No outlines now. Tap where it is.";
-  lBar({ msg: "<strong>" + how + (wide ? " Spin the globe if you need to." : "") + "</strong><span class='sm'>" + (off ? esc(off) : L.step === "find" ? "Recognize it first; recall comes next." : L.step === "state" ? "Place the " + esc(L.C.tw) + " first, then the city inside it." : L.step === "test" ? "First-try answers count. Misses come back at the end." : isRev ? "From an earlier group: keeps old ones fresh." : "Wrong answers come back after two more.") + "</span>", go: "", skip: "Show me" });
+  lBar({ msg: "<strong>" + how + (wide ? " Spin the globe if you need to." : "") + "</strong><span class='sm'>" + (off ? esc(off) : L.step === "find" ? "Recognize it first; recall comes next." : L.step === "state" ? "Place the " + esc(L.C.tw) + " first, then the city inside it." : L.step === "test" ? "First-try answers count. Misses come back at the end." : isRev ? "From an earlier group: keeps old ones fresh." : "Wrong answers come back after two more.") + "</span>", go: "", skip: "Show me", ask: true });
   lDraw();
 }
 function lDraw() {
@@ -2107,12 +2290,12 @@ function lAnswer(ok, tapped, guessPt) {
     if (ok && L.step !== "find") clearConfusion(L.step === "state" ? stateOf(it) : it);
   }
   if (!ok && tapped) noteConfusion(L.step === "state" ? stateOf(it) : it, tapped);
-  G.src("line", EMPTY);
+  G.noLine();
   if (ok) {
     L.done.add(it.id);
     lDraw();
     const msgs = ["Yes.", "Got it.", "Right.", "Nice.", "Exactly."];
-    setBar({ msg: "<strong style='color:var(--good)'>" + rnd(msgs) + "</strong> " + esc((L.step === "state" ? bareName(it) : it.n).replace(/\s+/g, " ")) + (L.step === "state" ? (short(stateOf(it).n) === it.n ? "" : " is in " + esc(short(stateOf(it).n)) + ".") : L.isCity && L.lastDist != null && L.step !== "find" ? " <span class='muted'>(" + fmtKm(L.lastDist) + " off)</span>" : ""), go: "" });
+    setBar({ msg: "<strong style='color:var(--good)'>" + rnd(msgs) + "</strong> " + esc((L.step === "state" ? bareName(it) : it.n).replace(/\s+/g, " ")) + (L.step === "state" ? (short(stateOf(it).n) === it.n ? "" : " is in " + esc(short(stateOf(it).n)) + ".") : L.isCity && L.lastDist != null && L.step !== "find" ? " <span class='muted'>(" + fmtKm(L.lastDist) + " off)</span>" : ""), go: "", ask: true });
     L.wait = true;
     lTimer = setTimeout(() => { L && (L.wait = false, lAsk()); }, dur(650) || 250);
     return;
@@ -2135,11 +2318,10 @@ function lMiss() {
   setBar({ msg: head + (sp.length ? spotHtml(it, "tipq spotq") : "<span class='tipq'><b>Remember:</b> " + esc(inf.hook) + (L.isCity ? " " + esc(inf.rel) : !tapped && inf.rel ? " " + esc(inf.rel) : "") + "</span>") + nameHtml(it), go: "Got it" });
   G.ensure(answerPts(it).concat(guessPt && L.isCity ? [guessPt] : [], sp));
 }
-let L_lastCo = null;
 function lGo() {
-  if (!L) return lExitTo(L_lastCo);
+  if (!L) return;
   if (L.step === "meet") { if (L.mi < L.screens.length - 1) { L.mi++; lMeet(); } else lNextStep(); return; }
-  if (L.fb) { L.fb = null; G.src("line", EMPTY); lAsk(); }
+  if (L.fb) { L.fb = null; G.noLine(); lAsk(); }
 }
 function lBack() { if (L && L.step === "meet" && L.mi > 0) { L.mi--; lMeet(); } }
 function lSkip() {
@@ -2166,31 +2348,32 @@ function lFinish() {
     body = "<p>" + (final === "recall" ? "Recall: " + right + " of " + assessed.length + " on the first try." : "") + " These come back in Review, so they stick.</p>";
   }
   save();
-  lResults({ spec: sp, co: L.co, title, body, acc, secs, misses });
+  lResults({ spec: sp, co: L.co, title, body, acc, secs, misses, lit: assessed.filter(([, ok]) => ok).map(([id]) => BYID.get(id)) });
 }
-// The closing screen of a lesson, tour or map test.
+// The closing screen of a lesson, tour or map test: back to the night over that country, with the lights it just turned on.
+function lOver(d, co) {
+  if (co) S.learn.cur = co;
+  for (const it of d.lit || []) fresh.add(it.id);
+  goHome("learn"); lDone = d; drift.stop();
+}
 function lResults(d) {
   const { spec, co, n, title, body, acc, secs, misses } = d, sp = spec;
   let next = null;
-  lDone = d; L_lastCo = co;
   if (sp.kind === "spot" || sp.kind === "names") {
-    lClear(); L = null; $("card").hidden = true;
-    setBar({ msg: "<strong>Tour done.</strong> Pick what's next.", go: "Next" });
+    lOver(d, co);
     modal((sp.kind === "names" ? "<h2>Name tour done</h2><p>" + n + " names decoded. The meaning shows again after every guess on these places, and in their lessons.</p>" :
       "<h2>Landmark tour done</h2><p>" + n + " landmark tricks. You'll see them again, with the markers, whenever you miss one of these places.</p>") +
       "<div class='btnrow'><button class='ghost' id='lmAgain'>Again</button><button class='go' id='lmDone'>Done</button></div>");
     $("lmAgain").onclick = () => { closeModal(); startLesson(spec); };
-    $("lmDone").onclick = () => { closeModal(); lExitTo(co); };
+    $("lmDone").onclick = closeModal;
     return;
   }
   if (sp.co) { next = nextLesson(sp.co); }
   if (sp.kind === "nat") { const ni = NAT_SETS.findIndex((x, i) => !S.learn.les[natKey(i)]); if (ni >= 0) next = { kind: "nat", ni }; }
-  const res = "<div class='tiles res'>" + tile(acc + "%", "First try") + tile(misses.length, "Missed") + tile(Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0"), "Time") + "</div>";
+  const res = "<div class='tiles'>" + tile(acc + "%", "First try") + tile(misses.length, "Missed") + tile(Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0"), "Time") + "</div>";
   const missList = misses.length ? "<p class='mlist'>To work on: " + misses.slice(0, 12).map(m => "<b>" + esc(short(m.n)) + "</b>").join(", ") + (misses.length > 12 ? " and " + (misses.length - 12) + " more" : "") + "</p>" : "";
   const missItems = misses;
-  lClear(); L = null;
-  $("card").hidden = true;
-  setBar({ msg: "<strong>Lesson done.</strong> Pick what's next.", go: "Next" });
+  lOver(d, co);
   modal("<h2>" + title + "</h2>" + body + res + missList +
     "<div class='btnrow'>" + (missItems.length && spec.kind !== "mix" ? "<button class='ghost' id='lmMiss'>" + (missItems.length === 1 ? "Learn the one I missed" : "Learn my " + missItems.length + " misses") + "</button>" : "<button class='ghost' id='lmAgain'>Again</button>") +
     (next ? "<button class='go' id='lmNext'>Next: " + esc(next.kind === "test" ? "map test" : next.kind === "ctest" ? "city map test" : lessonLabel(next)) + "</button>" : "<button class='go' id='lmDone'>Done</button>") + "</div>" +
@@ -2199,11 +2382,11 @@ function lResults(d) {
   if ($("lmMiss")) $("lmMiss").onclick = () => go(spec.kind === "nat" ? { kind: "nat", ni: spec.ni, items: missItems } : { co, kind: "miss", items: missItems });
   if ($("lmAgain")) $("lmAgain").onclick = () => go(spec);
   if ($("lmNext")) $("lmNext").onclick = () => go(next);
-  const toCourse = () => { closeModal(); lExitTo(co, sp.kind === "nat" && "nature"); };
+  const toCourse = () => { closeModal(); if (sp.kind === "nat") return openSheet("learn", "nature"); if (co) learnCo = co; openSheet("learn"); };
   $("lmCourse").onclick = toCourse;
-  if ($("lmDone")) $("lmDone").onclick = toCourse;
+  if ($("lmDone")) $("lmDone").onclick = closeModal;
 }
-function lExitTo(co, page) { lClear(); setMode(L_prevMode && L_prevMode !== "learn" ? L_prevMode : "endless"); learnCo = co || null; openSheet("learn"); if (page) { learnPage = page; renderLearn(); } }
+function lExitTo(co, page) { if (co) S.learn.cur = co; goHome("learn"); if (page) openSheet("learn", page); }
 // In the regular quiz: after a miss, show the memory hook and a way into the right lesson.
 function quizTip(it) {
   if (it.kind === "nature") return "<span class='tipq'><b>Remember:</b> " + esc(it.hook) + " <button class='link' data-learn='" + esc(it.id) + "'>Learn this set</button></span>";
@@ -2215,9 +2398,8 @@ function quizTip(it) {
     return (spotOf(it) ? spotHtml(it, "tipq spotq").replace(/<\/span>$/, "") : "<span class='tipq'><b>Remember:</b> " + esc(txt)) + (groupOf(it).gi >= 0 ? " <button class='link' data-learn='" + esc(it.id) + "'>Learn this area</button>" : "") + "</span>";
   } catch (e) { return ""; }
 }
-$("msg").addEventListener("click", e => {
-  const b = e.target.closest("[data-learn]");
-  if (!b) { if ($("bar").classList.contains("clip")) { msgOpen = !msgOpen; fitMsg(); } return; }
+$("bar").addEventListener("click", e => {
+  const b = e.target.closest("[data-learn]"); if (!b) return;
   const it = BYID.get(b.dataset.learn); if (!it) return;
   if (it.kind === "nature") return startLesson({ kind: "nat", ni: it.set });
   const { C, gi } = groupOf(it);
@@ -2248,13 +2430,13 @@ function unpack(v) {
 let hidAt = 0;
 function freeze() {
   const now = Date.now(), c = map.getCenter(), open = $("sheet").classList.contains("open");
-  // Mid-flight there is no view worth keeping: the screen flies to its own again. An open course page has moved the globe, so keep the game's view.
-  const cam = courseCam || (map.isMoving() ? null : { center: c, zoom: map.getZoom() });
+  // Mid-flight there is no view worth keeping: the screen flies to its own again, as home always does.
+  const cam = map.isMoving() || mode === "home" ? null : { center: c, zoom: map.getZoom() };
   return pack({
     v: 1, t: now, day: today(), mode, session, recent, cam: cam && { center: [cam.center.lng, cam.center.lat], zoom: cam.zoom }, Q,
-    L: L && { ...L, C: null, g: null, group: L.g && L.g.name, t0: 0, ms: (hidAt || now) - L.t0 }, lDone, prev: L_prevMode,
+    L: L && { ...L, C: null, g: null, group: L.g && L.g.name, t0: 0, ms: (hidAt || now) - L.t0 }, lDone,
     sel: mode === "study" ? studySel : null, sum: !$("modal").hidden,
-    sheet: open ? { tab, learnCo, learnPage, playPage, dirtyScope } : null
+    sheet: open ? { tab, learnCo, page: tab === "learn" ? learnPage : playPage } : null
   });
 }
 // Puts the saved spot back on screen. False when there is none, it is old, or the data has changed under it.
@@ -2264,18 +2446,25 @@ function resume() {
     const raw = JSON.parse(localStorage.getItem(LIVE));
     if (!raw || raw.v !== 1 || !MODE_NAME[raw.mode] || Date.now() - raw.t > LIVE_DAYS * DAY) return false;
     const v = unpack(raw);
+    if (v.mode === "home") return resumeHome(v) && (openSaved(v), true);
+    leaveHome();
     if (!(v.mode === "learn" ? resumeLesson(v) : resumeQuiz(v))) return false;
     if (v.cam) map.jumpTo({ ...v.cam, bearing: 0, pitch: 0 });
-    if (v.sheet) {
-      openSheet(v.sheet.tab);
-      ({ learnCo, learnPage, playPage, dirtyScope } = v.sheet);
-      if (playPage && playPage !== "kinds") playPage = natOnly() ? null : "where";
-      whereCont = wholeScope(); if (whereCont === "*") whereCont = null;
-      renderTabs();
-    }
     return true;
-  } catch (e) { console.error(e); L = null; mode = "endless"; closeModal(); return false; }
+  } catch (e) { console.error(e); L = null; mode = "home"; closeModal(); return false; }
   finally { still = false; }
+}
+function openSaved({ sheet: s }) {
+  if (!s || !TABS.includes(s.tab)) return;
+  if (s.tab === "learn") learnCo = s.learnCo || null;
+  openSheet(s.tab, s.page);
+}
+function resumeHome(v) {
+  goHome();
+  if (v.lDone) lResults(v.lDone);
+  else if (v.sum && S.mode === "match" && matchDone()) showSummary("match");
+  else if (v.sum && S.mode === "daily" && dailyDone()) showSummary("daily");
+  return true;
 }
 function resumeQuiz(v) {
   if (v.mode === "study") { setMode("study"); if (v.sel) studySelect(v.sel, false); return true; }
@@ -2283,7 +2472,7 @@ function resumeQuiz(v) {
   if (v.mode === "match" && (!m || m.ids.some(id => !BYID.has(id)))) return false;
   if (v.mode === "daily" && v.day !== today()) return false;
   if (!q) {
-    if (!m) { setMode(v.mode); session = v.session; hud(); } else { mode = "match"; session = v.session; nextQuestion(); if (v.sum) matchSummary(); }
+    setMode(v.mode); session = v.session; hud();
     return true;
   }
   // An open round has to be the one the match or the Daily 5 is up to.
@@ -2301,8 +2490,8 @@ function resumeLesson(v) {
   if (!v.L && !v.lDone) return false;
   const l = v.L, C = l && l.spec.co ? course(l.spec.co) : null, g = l && l.group ? C.groups[l.spec.gi] : null;
   if (l && l.group && (!g || g.name !== l.group)) return false; // the course was regrouped since
-  mode = "learn"; session = v.session; recent.push(...v.recent); L_prevMode = v.prev;
-  if (!l) { lResults(v.lDone); hud(); return true; }
+  mode = "learn"; session = v.session; recent.push(...v.recent);
+  if (!l) { lResults(v.lDone); return true; }
   L = { ...l, C, g, t0: Date.now() - l.ms, wait: false };
   lOpen();
   if (L.step === "meet") { lMeet(); return true; }
@@ -2322,7 +2511,7 @@ document.addEventListener("visibilitychange", () => {
 const busy = () => !!(L || lDone || mode === "study" || Q && (Q.guess || Q.hint || Q.done) || mode === "match" && S.match.cur?.sc.length || mode === "daily" || !$("modal").hidden || $("sheet").classList.contains("open"));
 
 /* ================= boot ================= */
-if (/[?&]debug\b/.test(location.search)) window.__wf = { map, BYID, labelPt, startLesson, openSheet, setMode, newMatch, matchScore, placePin, guess, onGo, ITEMS, pickEndless, pickReview, citiesOf, COUNTRY, REGIONS_BY_CO, studySelect, neutralView, course, lAsk, nextQuestion, get Q() { return Q; }, set Q(v) { Q = v; }, get L() { return L; }, get S() { return S; } };
+if (/[?&]debug\b/.test(location.search)) window.__wf = { goHome, pickMode, homeTap, lAnswer, lGo, showSummary, map, BYID, labelPt, startLesson, openSheet, setMode, newMatch, matchScore, placePin, guess, onGo, ITEMS, pickEndless, pickReview, citiesOf, COUNTRY, REGIONS_BY_CO, studySelect, neutralView, course, lAsk, nextQuestion, get Q() { return Q; }, set Q(v) { Q = v; }, get L() { return L; }, get S() { return S; } };
 if ("serviceWorker" in navigator && location.protocol === "https:") addEventListener("load", () => navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {}));
 /* Live updates: GitHub Pages lets browsers (and the iPhone app's web view) cache files for 10 minutes, so ask
    the server directly whether index.html or app.js changed. Opening the app on a stale copy reloads at once,
@@ -2383,15 +2572,14 @@ Promise.all([dataP, mapReady, natP, placeP]).then(([D, , N, P]) => {
   G.src("sline", { type: "FeatureCollection", features: [...REGIONS_BY_CO.keys()].map(co => ({ type: "Feature", properties: { co }, geometry: topojson.mesh(T, rObj, (a, b) => a !== b && a.properties.co === co && b.properties.co === co) })) });
   landT = D.borders || D.countries;
   DATA_OK = true;
-  bootDone();
   S.set.countries = S.set.countries.filter(co => COUNTRY.has(co)); fillContinent();
-  if (S.mode === "weak") S.mode = "review";
+  if (S.mode === "weak") S.mode = "review"; if (!STRIP.some(([k]) => k === S.mode)) S.mode = "endless";
   const params = new URLSearchParams(location.search), pm = params.get("mode") === "weak" ? "review" : params.get("mode");
-  if (MODE_NAME[pm] || !resume()) setMode(MODE_NAME[pm] ? pm : MODE_NAME[S.mode] && S.mode !== "daily" ? S.mode : "endless");
-  liveOn = true; keep();
+  if (MODE_NAME[pm] || !resume()) setMode(MODE_NAME[pm] ? pm : "home");
+  liveOn = true; keep(); bootDone();
   if (!S.intro) intro();
 }).catch(err => {
-  console.error(err); bootDone();
+  console.error(err); bootDone(); document.body.classList.remove("home");
   setBar({ msg: "<strong>Couldn't load the map data.</strong> Check your connection and reload.", go: "Reload" });
   $("goBtn").onclick = () => location.reload();
 });

@@ -35,6 +35,9 @@ Review timing is adaptive: each place has its own FSRS-7 memory model ([ts-fsrs]
 ## Nature
 299 seas, straits, rivers, lakes, deserts, mountains, islands, capes and plains, as a fourth quiz type ("Nature" under Quiz me on, with a filter by kind) and 29 Meet, Find, Recall lessons in Learn. Taps on a river are scored by distance to the river itself, and taps on areas by distance to the edge. `data/nature.json` is built by `tools/build_nature.js` from Natural Earth 10m; names, lessons and memory lines are in `tools/src/nature.js`.
 
+## Picking up where you left off
+The open question, match, lesson, map test, results screen, Study map selection and menu page are written to localStorage (`wayfinder_live_v1`) as you go and whenever the app goes out of sight, and put back at the next start (`freeze` and `resume` in `app.js`). Phones drop pages they can't see, so a locked phone would otherwise start the app over. A spot older than 7 days, or one the data no longer matches, is dropped and the app starts normally. Time with the phone locked doesn't count toward a lesson's or test's time.
+
 ## Small towns and landmarks
 `data/places.json` holds about 3,400 smaller towns (cities of tier 5: asked last in Endless, left out of lessons) and 423 landmarks and historic sites (the "Landmarks" quiz type). `tools/build_places.js` picks the towns from GeoNames by how many languages have a name for them, population and how far they are from the next city, and checks every landmark in `tools/src/sites.js` against the map.
 
@@ -63,7 +66,7 @@ The Earth is the only colorful thing on screen; the interface is neutral graphit
 Imagery and labels: Esri World Imagery, World Dark Gray Base and World Boundaries and Places. Borders and places: Natural Earth (public domain). Provinces of Vietnam, Morocco, DR Congo, Norway, Kazakhstan, Ethiopia, Indonesia and the Philippines: © OpenStreetMap contributors, Overture Maps Foundation, under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/), so the borders in `data/geo.json`, `tools/src/borders.json` and `tools/src/new_regions.json` are shared under the ODbL too. Small towns: [GeoNames](https://www.geonames.org) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Terrain: Mapterhorn. Globe: MapLibre GL JS.
 
 ## iPhone app (TestFlight)
-The `ios/` folder is a Capacitor shell that opens the live site (`server.url` in `capacitor.config.json`), so every merge to `main` reaches the app as soon as GitHub Pages deploys, with no new TestFlight build. Opening the app on an out-of-date copy reloads it at once, and coming back to it picks up new versions too. With no connection it shows a friendly offline screen (`tools/app/offline.html`) that reconnects on its own. Progress in the app is separate from Safari's.
+The `ios/` folder is a Capacitor shell that opens the live site (`server.url` in `capacitor.config.json`), so every merge to `main` reaches the app as soon as GitHub Pages deploys, with no new TestFlight build. Opening the app on an out-of-date copy reloads it at once, and coming back to it picks up new versions too, unless you are in the middle of something: then a button offers the update. Either way you stay where you were. With no connection it shows a friendly offline screen (`tools/app/offline.html`) that reconnects on its own. Progress in the app is separate from Safari's.
 
 A new TestFlight build is only needed when something native changes (`ios/`, `capacitor.config.json`, the icon, or `tools/app/`). On a Mac with Xcode and Node 24+:
 1. `npm install`

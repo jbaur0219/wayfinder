@@ -9,7 +9,8 @@ const fmtKm = d => d < 1 ? "under 1 km" : Math.round(d).toLocaleString() + " km"
 const fmtPop = p => p >= 1e6 ? (p / 1e6).toFixed(p >= 1e7 ? 0 : 1) + "M" : Math.round(p / 1e3) + "k";
 const plural = (n, w) => n.toLocaleString() + " " + (n === 1 ? w : w.endsWith("y") ? w.slice(0, -1) + "ies" : w + "s");
 const reduceMotion = () => S.opt.motion === false || matchMedia("(prefers-reduced-motion: reduce)").matches;
-const dur = ms => reduceMotion() ? 0 : ms;
+let still = false; // true while a saved spot is being put back, so nothing flies
+const dur = ms => still || reduceMotion() ? 0 : ms;
 const isPhone = () => innerWidth <= 700;
 
 /* ================= review timing (FSRS) ================= */
@@ -135,9 +136,19 @@ try {
   if (old && oldLessons(old).length) try { localStorage.setItem(LS + "_before_redraw", raw); } catch (e) {}
   S = loadState(old);
 } catch (e) { console.error(e); }
-let saveT = 0;
-function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {} }, 150); }
-addEventListener("pagehide", () => { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {} });
+// Progress (S) and the spot you are in (freeze, near the end of this file) are written together, so they always match.
+const LIVE = "wayfinder_live_v1";
+let saveT = 0, unsaved = false, liveOn = false;
+function save() { unsaved = true; keep(); }
+function keep() { clearTimeout(saveT); saveT = setTimeout(write, 150); }
+function write() {
+  clearTimeout(saveT);
+  if (unsaved) try { localStorage.setItem(LS, JSON.stringify(S)); unsaved = false; } catch (e) {}
+  if (liveOn) try { localStorage.setItem(LIVE, JSON.stringify(freeze())); } catch (e) {}
+}
+// A locked phone may drop the page without ever sending pagehide, so save as soon as the app is out of sight.
+addEventListener("pagehide", write);
+document.addEventListener("visibilitychange", () => { if (document.hidden) write(); });
 
 /* ================= map (starts before the data arrives) ================= */
 const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/";
@@ -701,6 +712,7 @@ function countUp(el, to) {
   el.textContent = 0; countRaf = requestAnimationFrame(step);
 }
 function setBar({ msg, go, goOn = true, hint = false, skip = false, score = null }) {
+  keep(); // every screen of a game or lesson goes through here
   setMsg(msg);
   $("goBtn").textContent = go; $("goBtn").disabled = !goOn; $("goBtn").hidden = !go;
   $("hintBtn").hidden = !hint; $("hintBtn").disabled = Q && Q.hint;
@@ -755,12 +767,15 @@ function nextQuestion() {
       : { msg: "<strong>Nothing to quiz with these settings.</strong> Open the menu to pick what to play.", go: "Open menu" });
     hud(); return;
   }
-  Q = { item: it, guess: null, done: false, hint: false, t0: Date.now() };
-  const r = rec(it.id);
-  if (mode === "match") { const i = S.match.cur.sc.length; showCard(it, "Round " + (i + 1) + " of 5" + WORTH[i], "daily"); }
-  else if (mode === "daily") showCard(it, "Round " + (dailyState().sc.length + 1) + " of 5", "daily");
-  else if (mode === "review") showCard(it, r.ls < 70 ? "Missed last time" : reviewWhy === "weak" ? "Weak spot" : "Review", r.ls < 70 ? "miss" : "rev");
-  else showCard(it, !r ? "New place" : "Endless", "new");
+  const r = rec(it.id), i = mode === "match" ? S.match.cur.sc.length : mode === "daily" ? dailyState().sc.length : 0;
+  ask(it, mode === "match" ? ["Round " + (i + 1) + " of 5" + WORTH[i], "daily"]
+    : mode === "daily" ? ["Round " + (i + 1) + " of 5", "daily"]
+    : mode === "review" ? (r.ls < 70 ? ["Missed last time", "miss"] : [reviewWhy === "weak" ? "Weak spot" : "Review", "rev"])
+    : [!r ? "New place" : "Endless", "new"]);
+}
+function ask(it, tag) {
+  Q = { item: it, guess: null, done: false, hint: false, t0: Date.now(), tag };
+  showCard(it, ...tag);
   setBar({ msg: isPhone() ? "Tap the globe to drop your pin" : "Click the globe to drop your pin", go: "Guess", goOn: false, hint: mode !== "match", skip: true });
   applyLayers();
   neutralView(1100);
@@ -775,6 +790,7 @@ function placePin(ll) {
   Q.guess = [ll.lng, ll.lat];
   G.setPin([ll.lng, ll.lat]);
   $("goBtn").disabled = false;
+  keep();
   setMsg(isPhone() ? "Drag or tap again to adjust" : "Drag the pin or click again to adjust it.");
 }
 function scoreFor(it, g) {
@@ -791,7 +807,7 @@ function guess(giveUp) {
   let res = giveUp || !g ? { score: 0, dist: null } : scoreFor(it, g);
   res.pts = res.dist == null ? 0 : matchScore(it, g, res);
   if (Q.hint) { res.score = Math.min(60, res.score); res.pts = Math.min(60, res.pts); }
-  Q.done = true; Q.score = res.score;
+  Q.done = true; Q.score = res.score; Q.res = res;
   learn(it, res.score, gradeFor(it, res.score, Date.now() - Q.t0));
   const day = S.days[today()]; day.pn = (day.pn || 0) + 1; day.pts = (day.pts || 0) + res.pts; save();
   session.n++; session.sum += res.pts; session.streak = res.score >= 70 ? session.streak + 1 : 0;
@@ -805,7 +821,7 @@ function guess(giveUp) {
   }
   reveal(it, g, res);
 }
-function reveal(it, g, res) {
+function reveal(it, g, res, again) { // again: the same answer put back on screen, nothing new to record
   const pts = g ? [g] : [];
   let head;
   if (isPt(it)) {
@@ -822,7 +838,7 @@ function reveal(it, g, res) {
     head = res.inside ? "Right on <strong>" + esc(it.n) + "</strong>" : (tapped ? "You picked " + esc(tapped.n) + ". " : "") + "<strong>" + esc(it.n) + "</strong> is " + (res.dist == null ? "highlighted" : fmtKm(res.dist) + " away");
   } else {
     const tapped = g ? (it.kind === "region" ? regionAt(g) : countryAt(g)) : null;
-    if (tapped && tapped !== it.f && it.kind === "region" && tapped.properties.co === it.co) noteConfusion(it, tapped.item);
+    if (!again && tapped && tapped !== it.f && it.kind === "region" && tapped.properties.co === it.co) noteConfusion(it, tapped.item);
     G.shapes(tapped && tapped !== it.f ? [[tapped, "#ff6b57"], [it.f, "#43d39a"]] : [[it.f, "#43d39a"]]);
     const [[w, s], [e, n]] = boundsLL(it.box); pts.push([w, s], [e, n]);
     if (res.inside) head = "Inside <strong>" + esc(it.n) + "</strong>";
@@ -849,7 +865,7 @@ function reveal(it, g, res) {
 }
 function useHint() {
   if (!Q || Q.done || Q.hint || mode === "match") return;
-  Q.hint = true; $("hintBtn").disabled = true;
+  Q.hint = true; $("hintBtn").disabled = true; keep();
   const it = Q.item, c = COUNTRY.get(it.co);
   let txt;
   if (it.kind === "nature" || it.kind === "site") txt = esc(it.hook);
@@ -970,7 +986,7 @@ function setMode(m) {
   if (m === "learn") return openSheet("learn");
   clearTimeout(autoT);
   if (mode === "learn") lClear();
-  spotHide();
+  lDone = null; spotHide();
   mode = m; S.mode = m === "daily" ? S.mode : m; save();
   session = { n: 0, sum: 0, streak: 0 };
   if (m === "study") {
@@ -1464,6 +1480,7 @@ function clearConfusion(target) { // a correct first-try answer weakens its mix-
   const m = S.learn.conf[target.id]; if (!m) return;
   for (const k in m) { m[k] = Math.max(0, m[k] - 1); if (!m[k]) delete m[k]; }
   if (!Object.keys(m).length) delete S.learn.conf[target.id];
+  save();
 }
 
 /* ================= learn: landmark tips ("Spot it") ================= */
@@ -1642,7 +1659,7 @@ $("pane-learn").addEventListener("click", e => {
 });
 
 /* ================= learn: running a lesson ================= */
-let L = null, lMarks = [], lTimer = 0;
+let L = null, lDone = null, lMarks = [], lTimer = 0;
 const STEP_NAME = { meet: "Meet", state: "Which state", find: "Find", recall: "Recall", test: "Map test" };
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 function startLesson(spec) {
@@ -1690,9 +1707,10 @@ function startLesson(spec) {
   // Alaska and Hawaii would shrink the other Pacific states to nothing, so practice frames the mainland and says what's off screen.
   const main = spec.co && COUNTRY.get(spec.co).main, off = main ? states.filter(s => !inBox(main, labelPt(s))) : [], far = off.length < states.length ? off : [];
   L = { spec, C, g, items, states, far, review, title, sub, steps, si: -1, screens, isCity: items[0].kind === "city", isCountry: items[0].kind === "country" || items[0].kind === "nature", tour: spec.kind === "spot" || spec.kind === "names", names: spec.kind === "names", co: spec.co || null, t0: Date.now(), first: new Map(), misses: [] };
-  $("bar").classList.add("lrn"); $("card").classList.add("lrn"); $("cardX").hidden = false;
+  lOpen();
   lNextStep();
 }
+function lOpen() { lDone = null; $("bar").classList.add("lrn"); $("card").classList.add("lrn"); $("cardX").hidden = false; }
 const listOf = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
 // "Charleston (West Virginia)" names its state because South Carolina has a bigger one. Where the state is already said, or is the question, leave it out.
 const bareName = c => c.kind === "city" && c.a1 && c.n.endsWith(" (" + c.a1 + ")") ? c.n.slice(0, -c.a1.length - 3) : c.n;
@@ -1930,7 +1948,11 @@ function lAsk() {
   L.fb = null;
   if (L.zoomed) { L.zoomed = false; lFit(700); }
   if (!L.queue.length) return lNextStep();
-  const it = L.cur = L.queue.shift(), off = L.isCity && L.step !== "test" && L.far.length ? listOf(L.far.map(s => short(s.n))) + (L.far.length > 1 ? " are" : " is") + " farther away. Zoom out to reach " + (L.far.length > 1 ? "them." : "it.") : "";
+  L.cur = L.queue.shift();
+  lPrompt();
+}
+function lPrompt() {
+  const it = L.cur, off = L.isCity && L.step !== "test" && L.far.length ? listOf(L.far.map(s => short(s.n))) + (L.far.length > 1 ? " are" : " is") + " farther away. Zoom out to reach " + (L.far.length > 1 ? "them." : "it.") : "";
   if (L.isCity && L.far.includes(stateOf(it))) L.zoomed = true; // back to the main view for the next one
   const isRev = L.review.includes(it);
   const k = L.done.size + 1, tot = L.total;
@@ -2044,8 +2066,12 @@ function lAnswer(ok, tapped, guessPt) {
     return;
   }
   // wrong: show both, explain, and bring it back soon
-  L.fb = { it, tapped, guess: L.isCity && L.step !== "find" && L.step !== "state" ? guessPt : null };
+  L.fb = { it, tapped, guess: L.isCity && L.step !== "find" && L.step !== "state" ? guessPt : null, pt: guessPt };
   L.queue.splice(Math.min(2, L.queue.length), 0, it);
+  lMiss();
+}
+function lMiss() {
+  const { it, tapped, pt: guessPt } = L.fb;
   lDraw();
   const inf = infoOf(it);
   let head;
@@ -2074,18 +2100,8 @@ function lFinish() {
   const assessed = [...L.first.entries()];
   const right = assessed.filter(([, ok]) => ok).length, acc = assessed.length ? Math.round(100 * right / assessed.length) : 100;
   const secs = Math.round((Date.now() - L.t0) / 1000), misses = L.misses.filter((x, i, a) => a.indexOf(x) === i);
-  let title, body = "", next = null;
-  if (sp.kind === "spot" || sp.kind === "names") {
-    const spec = L.spec, co = L.co, n = L.items.length; L_lastCo = co;
-    lClear(); L = null; $("card").hidden = true;
-    setBar({ msg: "<strong>Tour done.</strong> Pick what's next.", go: "Next" });
-    modal((sp.kind === "names" ? "<h2>Name tour done</h2><p>" + n + " names decoded. The meaning shows again after every guess on these places, and in their lessons.</p>" :
-      "<h2>Landmark tour done</h2><p>" + n + " landmark tricks. You'll see them again, with the markers, whenever you miss one of these places.</p>") +
-      "<div class='btnrow'><button class='ghost' id='lmAgain'>Again</button><button class='go' id='lmDone'>Done</button></div>");
-    $("lmAgain").onclick = () => { closeModal(); startLesson(spec); };
-    $("lmDone").onclick = () => { closeModal(); lExitTo(co); };
-    return;
-  }
+  let title, body = "";
+  if (sp.kind === "spot" || sp.kind === "names") return lResults({ spec: sp, co: L.co, n: L.items.length });
   if (sp.kind === "test" || sp.kind === "ctest") {
     const key = sp.kind === "test" ? sp.co : cityTestKey(sp.co), t = S.learn.test[key] || { best: 0 }; const isBest = acc > (t.best || 0);
     S.learn.test[key] = { best: Math.max(acc, t.best || 0), last: acc, t: Date.now(), secs };
@@ -2098,11 +2114,28 @@ function lFinish() {
     body = "<p>" + (final === "recall" ? "Recall: " + right + " of " + assessed.length + " on the first try." : "") + " These come back in Review, so they stick.</p>";
   }
   save();
+  lResults({ spec: sp, co: L.co, title, body, acc, secs, misses });
+}
+// The closing screen of a lesson, tour or map test.
+function lResults(d) {
+  const { spec, co, n, title, body, acc, secs, misses } = d, sp = spec;
+  let next = null;
+  lDone = d; L_lastCo = co;
+  if (sp.kind === "spot" || sp.kind === "names") {
+    lClear(); L = null; $("card").hidden = true;
+    setBar({ msg: "<strong>Tour done.</strong> Pick what's next.", go: "Next" });
+    modal((sp.kind === "names" ? "<h2>Name tour done</h2><p>" + n + " names decoded. The meaning shows again after every guess on these places, and in their lessons.</p>" :
+      "<h2>Landmark tour done</h2><p>" + n + " landmark tricks. You'll see them again, with the markers, whenever you miss one of these places.</p>") +
+      "<div class='btnrow'><button class='ghost' id='lmAgain'>Again</button><button class='go' id='lmDone'>Done</button></div>");
+    $("lmAgain").onclick = () => { closeModal(); startLesson(spec); };
+    $("lmDone").onclick = () => { closeModal(); lExitTo(co); };
+    return;
+  }
   if (sp.co) { next = nextLesson(sp.co); }
   if (sp.kind === "nat") { const ni = NAT_SETS.findIndex((x, i) => !S.learn.les[natKey(i)]); if (ni >= 0) next = { kind: "nat", ni }; }
   const res = "<div class='tiles res'>" + tile(acc + "%", "First try") + tile(misses.length, "Missed") + tile(Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0"), "Time") + "</div>";
   const missList = misses.length ? "<p class='mlist'>To work on: " + misses.slice(0, 12).map(m => "<b>" + esc(short(m.n)) + "</b>").join(", ") + (misses.length > 12 ? " and " + (misses.length - 12) + " more" : "") + "</p>" : "";
-  const spec = L.spec, missItems = misses, co = L.co; L_lastCo = co;
+  const missItems = misses;
   lClear(); L = null;
   $("card").hidden = true;
   setBar({ msg: "<strong>Lesson done.</strong> Pick what's next.", go: "Next" });
@@ -2139,12 +2172,108 @@ $("msg").addEventListener("click", e => {
   if (gi >= 0) startLesson({ co: it.co, gi, kind: it.kind === "city" && C.groups[gi].cities.length ? "c" : "r" });
 });
 
+/* ================= picking up where you left off ================= */
+// Phones drop a page they can't see to free memory, and a new version reloads it. Either way the app starts over, so the open
+// question, match, lesson or map test is written down as you go (write) and put back at the next start (resume).
+const LIVE_DAYS = 7;
+// Places are saved by id. Sets and maps, which JSON can't hold, are tagged.
+function pack(v) {
+  if (!v || typeof v !== "object") return v;
+  if (v.id && BYID.get(v.id) === v) return { $: v.id };
+  if (v instanceof Set) return { $s: [...v].map(pack) };
+  if (v instanceof Map) return { $m: [...v].map(pack) };
+  if (Array.isArray(v)) return v.map(pack);
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, pack(x)]));
+}
+function unpack(v) {
+  if (!v || typeof v !== "object") return v;
+  if (v.$) { const it = BYID.get(v.$); if (!it) throw new Error("place is gone: " + v.$); return it; }
+  if (v.$s) return new Set(v.$s.map(unpack));
+  if (v.$m) return new Map(v.$m.map(unpack));
+  if (Array.isArray(v)) return v.map(unpack);
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, unpack(x)]));
+}
+let hidAt = 0;
+function freeze() {
+  const now = Date.now(), c = map.getCenter(), open = $("sheet").classList.contains("open");
+  // Mid-flight there is no view worth keeping: the screen flies to its own again. An open course page has moved the globe, so keep the game's view.
+  const cam = courseCam || (map.isMoving() ? null : { center: c, zoom: map.getZoom() });
+  return pack({
+    v: 1, t: now, day: today(), mode, session, recent, cam: cam && { center: [cam.center.lng, cam.center.lat], zoom: cam.zoom }, Q,
+    L: L && { ...L, C: null, g: null, group: L.g && L.g.name, t0: 0, ms: (hidAt || now) - L.t0 }, lDone, prev: L_prevMode,
+    sel: mode === "study" ? studySel : null, sum: !$("modal").hidden,
+    sheet: open ? { tab, learnCo, learnPage, playPage, dirtyScope } : null
+  });
+}
+// Puts the saved spot back on screen. False when there is none, it is old, or the data has changed under it.
+function resume() {
+  still = true;
+  try {
+    const raw = JSON.parse(localStorage.getItem(LIVE));
+    if (!raw || raw.v !== 1 || !MODE_NAME[raw.mode] || Date.now() - raw.t > LIVE_DAYS * DAY) return false;
+    const v = unpack(raw);
+    if (!(v.mode === "learn" ? resumeLesson(v) : resumeQuiz(v))) return false;
+    if (v.cam) map.jumpTo({ ...v.cam, bearing: 0, pitch: 0 });
+    if (v.sheet) {
+      openSheet(v.sheet.tab);
+      ({ learnCo, learnPage, playPage, dirtyScope } = v.sheet);
+      renderTabs();
+    }
+    return true;
+  } catch (e) { console.error(e); L = null; mode = "endless"; closeModal(); return false; }
+  finally { still = false; }
+}
+function resumeQuiz(v) {
+  if (v.mode === "study") { setMode("study"); if (v.sel) studySelect(v.sel, false); return true; }
+  const m = v.mode === "match" ? S.match.cur : null, q = v.Q;
+  if (v.mode === "match" && (!m || m.ids.some(id => !BYID.has(id)))) return false;
+  if (v.mode === "daily" && v.day !== today()) return false;
+  if (!q) {
+    if (!m) { setMode(v.mode); session = v.session; hud(); } else { mode = "match"; session = v.session; nextQuestion(); if (v.sum) matchSummary(); }
+    return true;
+  }
+  // An open round has to be the one the match or the Daily 5 is up to.
+  const at = m ? m.ids[m.sc.length] : v.mode === "daily" ? (dailyItems(today())[dailyState().sc.length] || {}).id : q.item.id;
+  if (!q.done && q.item.id !== at) { setMode(v.mode); return true; }
+  mode = v.mode; session = v.session; recent.push(...v.recent);
+  ask(q.item, q.tag);
+  if (q.done) { Q = q; if (q.guess) G.setPin(q.guess); reveal(q.item, q.guess, q.res, true); return true; }
+  Q.t0 = q.t0;
+  if (q.guess) placePin({ lng: q.guess[0], lat: q.guess[1] });
+  if (q.hint) useHint();
+  return true;
+}
+function resumeLesson(v) {
+  if (!v.L && !v.lDone) return false;
+  const l = v.L, C = l && l.spec.co ? course(l.spec.co) : null, g = l && l.group ? C.groups[l.spec.gi] : null;
+  if (l && l.group && (!g || g.name !== l.group)) return false; // the course was regrouped since
+  mode = "learn"; session = v.session; recent.push(...v.recent); L_prevMode = v.prev;
+  if (!l) { lResults(v.lDone); hud(); return true; }
+  L = { ...l, C, g, t0: Date.now() - l.ms, wait: false };
+  lOpen();
+  if (L.step === "meet") { lMeet(); return true; }
+  lFit(0);
+  if (L.fb) { const fb = L.fb; L.fb = null; lPrompt(); L.fb = fb; lMiss(); return true; }
+  if (L.cur && !l.wait) L.queue.unshift(L.cur); // still unanswered, so ask it again
+  lAsk();
+  return true;
+}
+map.on("moveend", keep);
+// Time with the phone locked doesn't count toward a lesson's or map test's time.
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) hidAt = Date.now();
+  else if (hidAt) { if (L) L.t0 += Date.now() - hidAt; hidAt = 0; }
+});
+// In the middle of something a new version shouldn't interrupt. An untouched question isn't: it comes back as it was.
+const busy = () => !!(L || lDone || mode === "study" || Q && (Q.guess || Q.hint || Q.done) || mode === "match" && S.match.cur?.sc.length || mode === "daily" || !$("modal").hidden || $("sheet").classList.contains("open"));
+
 /* ================= boot ================= */
 if (/[?&]debug\b/.test(location.search)) window.__wf = { map, BYID, labelPt, startLesson, openSheet, setMode, newMatch, matchScore, placePin, guess, onGo, ITEMS, pickEndless, pickReview, citiesOf, COUNTRY, REGIONS_BY_CO, studySelect, neutralView, course, lAsk, nextQuestion, get Q() { return Q; }, set Q(v) { Q = v; }, get L() { return L; }, get S() { return S; } };
 if ("serviceWorker" in navigator && location.protocol === "https:") addEventListener("load", () => navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {}));
 /* Live updates: GitHub Pages lets browsers (and the iPhone app's web view) cache files for 10 minutes, so ask
    the server directly whether index.html or app.js changed. Opening the app on a stale copy reloads at once,
-   coming back to it reloads, and mid-game a small button offers it. */
+   coming back to it reloads too unless you are in the middle of something, and then a small button offers it.
+   Every reload puts you back where you were (resume). */
 if (location.protocol === "https:") (() => {
   // The script URLs exactly as index.html loads them (with any ?v=), so the cache checks below match them.
   const src = n => { const el = document.querySelector('script[src*="' + n + '"]'); return el ? el.getAttribute("src") : n; };
@@ -2175,7 +2304,7 @@ if (location.protocol === "https:") (() => {
     const key = "wayfinder_fresh_reload", last = +sessionStorage.getItem(key) || 0;
     if (await check() && Date.now() - last > 30000) { sessionStorage.setItem(key, Date.now()); reload(); }
   })();
-  document.addEventListener("visibilitychange", async () => { if (!document.hidden && await check()) reload(); });
+  document.addEventListener("visibilitychange", async () => { if (!document.hidden && await check()) busy() ? $("updBtn").hidden = false : reload(); });
   // GitHub Pages gives every file a new tag on each deploy, so one tiny request for the page itself is enough here.
   setInterval(async () => { if (!document.hidden && (stale || await check(["./"]))) $("updBtn").hidden = false; }, 10000);
 })();
@@ -2204,7 +2333,8 @@ Promise.all([dataP, mapReady, natP, placeP]).then(([D, , N, P]) => {
   S.set.countries = S.set.countries.filter(co => COUNTRY.has(co));
   if (S.mode === "weak") S.mode = "review";
   const params = new URLSearchParams(location.search), pm = params.get("mode") === "weak" ? "review" : params.get("mode");
-  setMode(MODE_NAME[pm] ? pm : MODE_NAME[S.mode] && S.mode !== "daily" ? S.mode : "endless");
+  if (MODE_NAME[pm] || !resume()) setMode(MODE_NAME[pm] ? pm : MODE_NAME[S.mode] && S.mode !== "daily" ? S.mode : "endless");
+  liveOn = true; keep();
   if (!S.intro) intro();
 }).catch(err => {
   console.error(err); bootDone();

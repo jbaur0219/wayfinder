@@ -11,7 +11,7 @@ The Earth at night. Every place whose last answer was right is a light, as brigh
 - **Endless**: tap the globe to place each named place and get 0-100 points. Only places you have not been asked yet.
 - **Match**: five rounds from famous to obscure, scored out of 1,000 (rounds count 1, 1, 2, 3, 3). Asks cities, small towns, landmarks and a few nature places, and picks a continent and country first so big countries don't crowd out the rest. No hints.
 - **Review**: places that are due, the ones you are closest to forgetting first, then weak spots.
-- **Daily 5**: the same five places for everyone each day, scored out of 500, with a shareable result.
+- **Daily 5**: five random cities a day, the same for everyone, each round harder than the last, scored out of 500, with a shareable result. The question is just the city and its country. The cities come from five hand-sorted lists in `daily-data.js`, by how well known they are, and one only returns once its list has run out (about 70 days for the famous ones, nearly a year for the hardest).
 - **Study map**: satellite imagery with names, city dots and your progress colored in. Search anything and fly to it.
 
 ## Learn
@@ -60,7 +60,7 @@ Keyboard: Enter guess/next · H hint · S show answer · R recenter · L layers 
 The globe is the interface; everything else is type on the night sky. Lamp light (warm cream) means a place you know or the one thing to press. Coral is only the pin and the brand, green, yellow and red only mean a score, teal is a landmark, gold is a name clue, blue marks the next lesson. The typeface is Overpass, drawn from American highway signs. On a phone the question sits on the sky and the answer rises from the bottom; on a wide screen the words keep to the left and the globe has the rest. Pages open one level deep: over the globe on a phone, beside it on a Mac.
 
 ## Files
-- `index.html`, `app.js`: the app (no build step). `learn-data.js`: hand-written Learn courses. `spot-data.js`: landmark "Spot it" tips (rivers, lakes, coasts, straight lines) for finding places on the satellite map. `names-data.js`: name meanings and word-part decoders. `sw.js`: offline cache.
+- `index.html`, `app.js`: the app (no build step). `learn-data.js`: hand-written Learn courses. `spot-data.js`: landmark "Spot it" tips (rivers, lakes, coasts, straight lines) for finding places on the satellite map. `names-data.js`: name meanings and word-part decoders. `daily-data.js`: the cities Daily can ask, sorted from famous to obscure (`tools/check_daily.js` checks it). `sw.js`: offline cache.
 - `fsrs.js`: the FSRS-7 model, bundled from ts-fsrs by `tools/build_fsrs.js` (only rerun to upgrade it).
 - `data/geo.json`: borders, regions and 2,600 cities, built by `tools/build_data.js` from `tools/src` (Natural Earth derived).
 - `tools/src/city_fixes.js`: corrections to Natural Earth's city list (wrong provinces, false capitals, misplaced cities). `tools/check_cities.js` compares every city with GeoNames.

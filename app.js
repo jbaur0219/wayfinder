@@ -162,6 +162,28 @@ const ZL = (a, b, c, d) => ["interpolate", ["exponential", 1.4], ["zoom"], 1, a,
 const FADE = (o, far) => ["interpolate", ["linear"], ["zoom"], 9, o, 12.5, far];
 const LINE_LAYOUT = { "line-join": "round", "line-cap": "round" };
 const STATUS_COLOR = ["match", ["feature-state", "st"], "mastered", "#43d39a", "learning", "#ffc23d", "struggling", "#ff6b57", "rgba(0,0,0,0)"];
+// City contrast: the imagery is graded as it is drawn so that built-up land stands out. Pale, near-gray ground
+// (roofs, concrete, roads) is lifted, vegetation, soil and sand are darkened, and water turns a calm deep blue.
+// It looks only at each pixel's own color, never at our data, so it can't hint at an answer. It fades in from
+// the whole globe and is gone by street level: at both ends the untouched photo is best. MapLibre has no such setting, so one
+// line of its raster shader is swapped for this, with raster-contrast as the strength (CITY_K = full). If a new
+// MapLibre words that line differently, nothing breaks: the map just gets that much plain contrast.
+const CITY_K = 0.3, CITY_LINE = "rgb=(rgb-0.5)*u_contrast_factor+0.5;";
+const CITY_GRADE = `
+float k=(1.0-1.0/u_contrast_factor)/${CITY_K};
+if (k>0.001) {
+  const vec3 W=vec3(0.3,0.59,0.11);
+  float hi=max(rgb.r,max(rgb.g,rgb.b)),lo=min(rgb.r,min(rgb.g,rgb.b)),l=dot(rgb,W),tint=(hi-lo)/(hi+0.02);
+  float city=(1.0-smoothstep(0.18,0.41,tint))*smoothstep(-0.06,0.02,rgb.r-rgb.b)*smoothstep(0.2,0.4,l);
+  city*=1.0-0.8*smoothstep(0.62,0.8,l)*smoothstep(0.1,0.25,tint); // pale sand is not a city
+  float ground=0.55+0.15*smoothstep(0.2,0.36,l)*smoothstep(-0.04,0.05,rgb.r-rgb.g)-0.06*smoothstep(0.4,0.7,l); // brown towns in green country
+  float gain=max(mix(ground,1.32,city),smoothstep(0.62,0.85,lo)); // snow and salt stay white
+  vec3 o=rgb*gain;
+  o=mix(vec3(dot(o,W)),o,mix(1.22,1.0,max(city,smoothstep(0.5,0.8,lo))));
+  float water=smoothstep(0.0,0.05,rgb.b-rgb.r)*(1.0-smoothstep(0.35,0.6,lo))*smoothstep(0.3,0.5,rgb.b/(rgb.g+0.01)); // hazy forest is far greener than any water
+  o=mix(o,l*vec3(0.14,0.45,0.78)+vec3(0.0,0.03,0.1),water*0.75);
+  rgb=mix(rgb,clamp(o,0.0,1.0),min(k,1.0));
+}`;
 const map = new maplibregl.Map({
   container: "map", center: [-20, 20], zoom: isPhone() ? 0.5 : 1.3, maxZoom: 18.5,
   pixelRatio: Math.min(devicePixelRatio || 1, 2), attributionControl: false, fadeDuration: 120,
@@ -187,7 +209,8 @@ const map = new maplibregl.Map({
       spot: { type: "geojson", data: EMPTY }
     },
     layers: [
-      { id: "sat", type: "raster", source: "sat", layout: { visibility: S.opt.base === "sat" ? "visible" : "none" } },
+      { id: "sat", type: "raster", source: "sat", layout: { visibility: S.opt.base === "sat" ? "visible" : "none" },
+        paint: { "raster-contrast": ["interpolate", ["linear"], ["zoom"], 1.5, 0, 4.5, CITY_K, 10.5, CITY_K, 13.5, 0] } },
       { id: "dark", type: "raster", source: "dark", layout: { visibility: "none" } },
       // Esri's plain tiles have borders and country names baked in, so while guessing (and in lessons) the
       // plain map is drawn from our own coastlines in the same colors.
@@ -217,6 +240,11 @@ const map = new maplibregl.Map({
     ]
   }
 });
+(() => { // shaders compile on the first frame, so this is in time
+  const gl = map.painter && map.painter.context && map.painter.context.gl; if (!gl) return;
+  const source = gl.shaderSource;
+  gl.shaderSource = function (sh, src) { return source.call(this, sh, src.replace(CITY_LINE, CITY_GRADE)); };
+})();
 map.setPadding({ left: stageLeft(), top: 0, right: 0, bottom: 0 }); // the globe sits beside the words, never under them
 map.addControl(new maplibregl.AttributionControl({ compact: true }), isPhone() ? "bottom-left" : "bottom-right");
 (() => { // a faint, fixed field of stars behind the globe, painted once

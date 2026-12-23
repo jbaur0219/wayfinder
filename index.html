@@ -434,6 +434,7 @@ body:not([data-view=game]):not([data-view=explore]) .maplibregl-ctrl-attrib{opac
 
 /* ---------- phones ---------- */
 @media not all and ((min-width:900px) or ((min-width:640px) and (max-height:500px))){
+  body[data-view=explore] #updBtn{top:calc(var(--st) + 64px)} /* below the search field */
   body:is([data-view=play],[data-view=result]) #map{transform:translateY(var(--up,0))}
   .tall{max-height:min(42dvh,330px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
   /* long messages fold to the memory line; a tap shows the rest */
@@ -603,6 +604,6 @@ body:not([data-view=game]):not([data-view=explore]) .maplibregl-ctrl-attrib{opac
 <script src="names-data.js?v=3"></script>
 <script src="daily-data.js?v=1"></script>
 <script src="fsrs.js?v=1"></script>
-<script src="app.js?v=32"></script>
+<script src="app.js?v=33"></script>
 </body>
 </html>

@@ -691,7 +691,8 @@ function matchScore(it, g, hit = scoreFor(it, g)) {
   const km = hit.dist, base = km <= 22 ? 100 : km > 16250 ? 0 : 100 * Math.exp(-3.5 * km / 16250), at = countryAt(g);
   let lift = 0;
   if (at && it.kind !== "nature") { // on land in the right country or continent
-    const home = isPt(it) ? countryAt([it.lon, it.lat]) : null, a = at.properties.n, h = home ? home.properties.n : it.kind === "country" ? it.n : it.co, ca = (COUNTRY.get(a) || {}).cont, ch = (COUNTRY.get(h) || {}).cont;
+    // A city on a coast or border river can sit just outside its own simplified outline (El Paso in Mexico), so its own country counts, not what is drawn there.
+    const home = it.kind === "city" && COUNTRY.has(it.co) ? null : isPt(it) ? countryAt([it.lon, it.lat]) : null, a = at.properties.n, h = home ? home.properties.n : it.kind === "country" ? it.n : it.co, ca = (COUNTRY.get(a) || {}).cont, ch = (COUNTRY.get(h) || {}).cont;
     lift = a === h ? 25 + 0.75 * base : ca && ca === ch ? 10 + 0.9 * base : 0;
   }
   return Math.round(Math.max(base, Math.min(80, lift)));
@@ -1520,7 +1521,7 @@ function renderSettings() {
     "<h4>Your data</h4><p class='muted' style='margin-top:0'>Progress is saved in this browser. Export it to move to another device.</p>" +
     "<div class='btnrow'><button class='ghost' id='expBtn'>Export</button><button class='ghost' id='impBtn'>Import</button><button class='ghost danger' id='resetBtn'>" + (Date.now() - resetArm < 4000 ? "Tap to erase" : "Reset") + "</button></div><input type='file' id='impFile' accept='application/json,.json' hidden>" +
     "<h4>About</h4><p class='muted'>Every place has its own review schedule, set by how close and how quick your answers are and how long you remembered it. It comes back when you have about a 90% chance of still knowing it: easy places wait weeks or months, tricky ones return the next day, misses return within a few questions. A place is mastered once it can wait 3 weeks or more. Timing by FSRS.</p>" +
-    "<p class='muted'>Imagery and names © Esri, Maxar, Earthstar Geographics. Borders and places from Natural Earth, towns from <a href='https://www.geonames.org' target='_blank' rel='noopener'>GeoNames</a> (<a href='https://creativecommons.org/licenses/by/4.0/' target='_blank' rel='noopener'>CC BY 4.0</a>), with provinces of eight countries © <a href='https://www.openstreetmap.org/copyright' target='_blank' rel='noopener'>OpenStreetMap contributors</a>, <a href='https://overturemaps.org' target='_blank' rel='noopener'>Overture Maps Foundation</a>. 3D mountains from <a href='https://mapterhorn.com/attribution' target='_blank' rel='noopener'>Mapterhorn</a>. Globe by MapLibre.</p>" +
+    "<p class='muted'>Imagery and names © Esri, Maxar, Earthstar Geographics. Borders and places from Natural Earth, towns from <a href='https://www.geonames.org' target='_blank' rel='noopener'>GeoNames</a> (<a href='https://creativecommons.org/licenses/by/4.0/' target='_blank' rel='noopener'>CC BY 4.0</a>), with city positions and the provinces of eight countries © <a href='https://www.openstreetmap.org/copyright' target='_blank' rel='noopener'>OpenStreetMap contributors</a>, <a href='https://overturemaps.org' target='_blank' rel='noopener'>Overture Maps Foundation</a>. 3D mountains from <a href='https://mapterhorn.com/attribution' target='_blank' rel='noopener'>Mapterhorn</a>. Globe by MapLibre.</p>" +
     "<div class='btnrow'><button class='ghost' id='introBtn'>Show the welcome tips</button></div>";
 }
 $("pane-settings").addEventListener("click", e => {
@@ -2696,8 +2697,8 @@ setTimeout(bootDone, 12000);
 if (window.ResizeObserver) { const ro = new ResizeObserver(measure); ["bar", "card", "home"].forEach(id => ro.observe($(id))); }
 document.addEventListener("touchstart", () => {}, { passive: true }); // without this iPhones never show a button as pressed
 const natP = fetch("data/nature.json?v=1").then(r => r.ok ? r.json() : null).catch(() => null); // the app works without it
-const placeP = fetch("data/places.json?v=1").then(r => r.ok ? r.json() : null).catch(() => null); // small towns and landmarks
-const dataP = fetch("data/geo.json?v=9").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+const placeP = fetch("data/places.json?v=2").then(r => r.ok ? r.json() : null).catch(() => null); // small towns and landmarks
+const dataP = fetch("data/geo.json?v=10").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
 Promise.all([dataP, mapReady, natP, placeP]).then(([D, , N, P]) => {
   if (P) D.cities.push(...P.towns);
   const { cityFeats } = buildData(D);

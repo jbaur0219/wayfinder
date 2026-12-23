@@ -48,5 +48,8 @@ for (const c of cities) {
   if (c[2] && garbled(c[2])) { c[2] = ""; dropped++; }
 }
 for (const k of [...Object.keys(FIX.REGION), ...FIX.NOT_CAPITAL, ...FIX.CAPITAL, ...Object.keys(FIX.ROW), ...Object.keys(FIX.MOVE), ...Object.keys(FIX.REGION_NAME)]) if (!used.has(k)) throw new Error("city_fixes.js: no such place: " + k);
+// Last, so states keep the names checked above: put every dot on the city itself (tools/fetch_city_points.py).
+const POINTS = src("city_points.json");
+for (const c of cities) { const p = POINTS[keyOf(c)]; if (p) [c[3], c[4]] = p; }
 console.error("a1 fixed", fixed, "dropped", dropped);
 fs.writeFileSync(path.join(__dirname, "..", "data", "geo.json"), JSON.stringify({ borders, cities, cont }));

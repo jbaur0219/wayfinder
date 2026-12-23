@@ -160,29 +160,45 @@ const EMPTY = { type: "FeatureCollection", features: [] };
 const ZW = (a, b, c) => ["interpolate", ["linear"], ["zoom"], 1, a, 4, b, 8, c];
 const ZL = (a, b, c, d) => ["interpolate", ["exponential", 1.4], ["zoom"], 1, a, 4, b, 8, c, 12, d];
 const FADE = (o, far) => ["interpolate", ["linear"], ["zoom"], 9, o, 12.5, far];
+// Progress colors show on the overview and clear away before you are close enough to study cities, which they would tint.
+const WASH = o => ["interpolate", ["linear"], ["zoom"], 4, o, 6, 0];
 const LINE_LAYOUT = { "line-join": "round", "line-cap": "round" };
 const STATUS_COLOR = ["match", ["feature-state", "st"], "mastered", "#43d39a", "learning", "#ffc23d", "struggling", "#ff6b57", "rgba(0,0,0,0)"];
-// City contrast: the imagery is graded as it is drawn so that built-up land stands out. Pale, near-gray ground
-// (roofs, concrete, roads) is lifted, vegetation, soil and sand are darkened, and water turns a calm deep blue.
-// It looks only at each pixel's own color, never at our data, so it can't hint at an answer. It fades in from
-// the whole globe, where the untouched photo is best. Around zoom 10.5 Esri switches to much brighter close-up photos,
-// so there it turns into a plain darker tone (near) that keeps the map as dark as it was from further out, down to the street.
+// Sharp screens get tiles at half size, so every photo pixel lands on about one screen pixel instead of being blown up.
+const SAT_SIZE = (devicePixelRatio || 1) > 1.4 ? 128 : 256;
+// City contrast: the imagery is graded as it is drawn so that built-up land stands out. What sets a city apart
+// everywhere is that it is gray: lighter than forest and fields, but darker than sand. Esri's photos have a yellow cast
+// that hides this, so the cast is taken out first (wb), and whatever is then close to gray (city) is drawn as real gray
+// with its streets sharpened, at a brightness that differs from the land around it. Everything else keeps its own
+// color, richer and darker, and water turns a calm deep blue. City or not is judged on a slightly blurred copy
+// (soft, a smaller mipmap of the same tile), so single roofs and trees don't make it noisy.
+// It looks only at the photo, never at our data, so it can't hint at an answer. It fades in from the whole globe,
+// where the untouched photo is best. From tile level 12 (SAT_NEAR) Esri has other, brighter photos with less of a cast,
+// so there it is mostly a darker tone (near) that keeps the map as dark as it was from further out, down to the street.
 // MapLibre has no such setting, so one line of its raster shader is swapped for this, with raster-contrast as the
 // strength (CITY_K = full) and raster-brightness-max as the close-up amount (1 = none, NEAR_B = full). If a new
 // MapLibre words that line differently, nothing breaks: the map just gets plain contrast, and a bit darker up close.
-const CITY_K = 0.3, NEAR_B = 0.8, CITY_LINE = "rgb=(rgb-0.5)*u_contrast_factor+0.5;";
+const CITY_K = 0.3, NEAR_B = 0.8, SAT_NEAR = SAT_SIZE === 128 ? 9.5 : 10.5, CITY_LINE = "rgb=(rgb-0.5)*u_contrast_factor+0.5;";
 const CITY_GRADE = `
 float k=(1.0-1.0/u_contrast_factor)/${CITY_K},near=clamp((1.0-u_brightness_high)/${(1 - NEAR_B).toFixed(2)},0.0,1.0);
 if (k>0.001) {
   const vec3 W=vec3(0.3,0.59,0.11);
-  float hi=max(rgb.r,max(rgb.g,rgb.b)),lo=min(rgb.r,min(rgb.g,rgb.b)),l=dot(rgb,W),tint=(hi-lo)/(hi+0.02);
-  float city=(1.0-smoothstep(0.18,0.41,tint))*smoothstep(-0.06,0.02,rgb.r-rgb.b)*smoothstep(0.2,0.4,l);
-  city*=1.0-0.8*smoothstep(0.62,0.8,l)*smoothstep(0.1,0.25,tint); // pale sand is not a city
-  float ground=0.55+0.15*smoothstep(0.2,0.36,l)*smoothstep(-0.04,0.05,rgb.r-rgb.g)-0.06*smoothstep(0.4,0.7,l); // brown towns in green country
-  float gain=max(mix(ground,1.32,city),smoothstep(0.62,0.85,lo)); // snow and salt stay white
-  gain=mix(gain,mix(0.42,0.73,smoothstep(0.15,0.8,l))+0.1*city,near);
-  vec3 o=rgb*gain;
-  o=mix(vec3(dot(o,W)),o,mix(mix(1.22,1.0,max(city,smoothstep(0.5,0.8,lo))),1.18,near));
+  vec3 soft=mix(textureLod(u_image0,v_pos0,2.0).rgb,textureLod(u_image1,v_pos1,2.0).rgb,u_fade_t);
+  float hi=max(rgb.r,max(rgb.g,rgb.b)),lo=min(rgb.r,min(rgb.g,rgb.b)),l=dot(rgb,W),snow=smoothstep(0.62,0.85,lo);
+  vec3 c=mix(soft,rgb,0.35),wb=c*mix(vec3(0.9,1.0,1.2),vec3(0.98,0.98,1.13),near);
+  float cl=dot(c,W),wh=max(wb.r,max(wb.g,wb.b)),tint=(wh-min(wb.r,min(wb.g,wb.b)))/(wh+0.02);
+  float top=mix(0.25,mix(0.125,0.135,near),smoothstep(0.4,0.58,cl)); // bright ground has to be grayer than dark ground to count
+  float city=1.0-smoothstep(top-0.1,top,tint);
+  city*=smoothstep(-0.05,0.02,c.r-c.b)*smoothstep(0.16,0.32,cl)*(1.0-smoothstep(0.66,0.78,cl)); // not water, shade or pale sand
+  city*=mix(smoothstep(0.03,0.1,(c.r-c.b)/(c.r+0.02)),0.5,near); // from far, snow and ice have no yellow cast but cities do
+  vec3 d=clamp(rgb+(rgb-soft)*mix(0.35,1.6,city)*(1.0-snow)*(1.0-0.75*near),0.0,1.0);
+  float dl=dot(d,W);
+  float ground=0.55+0.13*smoothstep(0.2,0.36,l)*smoothstep(-0.04,0.05,rgb.r-rgb.g)-0.04*smoothstep(0.4,0.7,l); // brown towns in green country
+  float gain=mix(mix(1.35,0.55,smoothstep(0.34,0.6,cl)),0.76,near);
+  ground=mix(ground,mix(0.42,0.7,smoothstep(0.15,0.8,l)),near);
+  vec3 g=mix(vec3(dl),d,mix(1.25,1.18,near)*(1.0-0.2*snow))*mix(vec3(0.97,1.02,0.9),vec3(1.0),max(near,snow))*max(ground,snow); // snow and salt stay white
+  vec3 u=mix(dl*vec3(1.02,1.01,0.94),d,0.2)*max(gain,snow);
+  vec3 o=mix(g,u,city);
   float water=smoothstep(0.0,0.05,rgb.b-rgb.r)*(1.0-smoothstep(0.35,0.6,lo))*smoothstep(0.3,0.5,rgb.b/(rgb.g+0.01)); // hazy forest is far greener than any water
   o=mix(o,l*vec3(0.14,0.45,0.78)+vec3(0.0,0.03,0.1),water*mix(0.75,0.25,near));
   rgb=mix(rgb,clamp(o,0.0,1.0),min(k,1.0))/u_brightness_high; // MapLibre multiplies by it right after this
@@ -196,7 +212,7 @@ const map = new maplibregl.Map({
     projection: { type: "globe" },
     sky: { "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 5, 1, 7, 0] },
     sources: {
-      sat: { type: "raster", tiles: [ESRI + "World_Imagery/MapServer/tile/{z}/{y}/{x}"], tileSize: 256, maxzoom: 19, attribution: "Imagery © Esri, Maxar, Earthstar Geographics" },
+      sat: { type: "raster", tiles: [ESRI + "World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false"], tileSize: SAT_SIZE, maxzoom: 19, attribution: "Imagery © Esri, Maxar, Earthstar Geographics" },
       dark: { type: "raster", tiles: [ESRI + "Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"], tileSize: 256, maxzoom: 16, attribution: "Basemap © Esri" },
       ref: { type: "raster", tiles: [ESRI + "Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"], tileSize: 256, maxzoom: 19, attribution: "Labels © Esri" },
       dem: { type: "raster-dem", tiles: ["https://tiles.mapterhorn.com/{z}/{x}/{y}.webp"], encoding: "terrarium", tileSize: 512, maxzoom: 12, attribution: "<a href='https://mapterhorn.com/attribution' target='_blank' rel='noopener'>Terrain © Mapterhorn</a>" },
@@ -214,14 +230,14 @@ const map = new maplibregl.Map({
     layers: [
       { id: "sat", type: "raster", source: "sat", layout: { visibility: S.opt.base === "sat" ? "visible" : "none" },
         paint: { "raster-contrast": ["interpolate", ["linear"], ["zoom"], 1.5, 0, 4.5, CITY_K],
-          "raster-brightness-max": ["interpolate", ["linear"], ["zoom"], 9.5, 1, 10.75, NEAR_B] } },
+          "raster-brightness-max": ["interpolate", ["linear"], ["zoom"], SAT_NEAR - 0.15, 1, SAT_NEAR + 0.15, NEAR_B] } },
       { id: "dark", type: "raster", source: "dark", layout: { visibility: "none" } },
       // Esri's plain tiles have borders and country names baked in, so while guessing (and in lessons) the
       // plain map is drawn from our own coastlines in the same colors.
       { id: "plain-sea", type: "background", layout: { visibility: S.opt.base === "dark" ? "visible" : "none" }, paint: { "background-color": "#222327" } },
       { id: "plain-land", type: "fill", source: "land", layout: { visibility: "none" }, paint: { "fill-color": "#3f3f41" } },
-      { id: "prog-region", type: "fill", source: "regions", layout: { visibility: "none" }, paint: { "fill-color": STATUS_COLOR, "fill-opacity": 0.26 } },
-      { id: "prog-country", type: "fill", source: "countries", layout: { visibility: "none" }, paint: { "fill-color": STATUS_COLOR, "fill-opacity": 0.22 } },
+      { id: "prog-region", type: "fill", source: "regions", layout: { visibility: "none" }, paint: { "fill-color": STATUS_COLOR, "fill-opacity": WASH(0.26) } },
+      { id: "prog-country", type: "fill", source: "countries", layout: { visibility: "none" }, paint: { "fill-color": STATUS_COLOR, "fill-opacity": WASH(0.22) } },
       // Borders are drawn as shared-edge meshes: each line once, no coastlines (the imagery shows those),
       // over a soft dark casing so they read on snow, desert and city alike. They fade when zoomed in close,
       // where 1:10m data can't follow the imagery street by street.

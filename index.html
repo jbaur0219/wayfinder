@@ -88,6 +88,7 @@ body[data-view=play] #shade{height:calc(var(--st) + 84px);background:linear-grad
 #tabs button .ic{transition:transform .3s var(--spring)}
 #tabs:before{content:"";position:absolute;left:4px;top:4px;bottom:4px;width:calc((100% - 8px)/4);border-radius:27px;background:var(--fill2);transform:translateX(calc(100%*var(--i,0)));transition:transform .45s var(--ease)}
 
+body[data-view=learn] #tabs,body[data-view=progress] #tabs{background:#20232b;-webkit-backdrop-filter:none;backdrop-filter:none}
 body[data-view=game] #tabs{transform:translate(-50%,calc(100% + 40px));opacity:0;pointer-events:none}
 
 /* ---------- top of home ---------- */
@@ -225,6 +226,7 @@ input[type=search]{-webkit-user-select:text;user-select:text;-webkit-appearance:
 
 /* ---------- pages: Learn and Progress ---------- */
 #page{position:fixed;z-index:21;inset:0;background:var(--page);display:flex;flex-direction:column;overflow:hidden}
+#page:after{content:"";position:absolute;z-index:2;inset:auto 0 0;height:calc(var(--tabb) + var(--tabh) + 14px);background:linear-gradient(rgba(12,14,19,0),rgba(12,14,19,.94) 45%);pointer-events:none}
 body:not([data-view=learn]):not([data-view=progress]) #page{display:none}
 .phead{position:absolute;z-index:3;top:0;left:0;right:0;height:calc(var(--st) + 52px);padding:var(--st) var(--m) 0;display:grid;grid-template-columns:44px 1fr 44px;align-items:center}
 .phead:before{content:"";position:absolute;inset:0;background:rgba(12,14,19,.8);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);border-bottom:.5px solid var(--line);opacity:0;transition:opacity .2s}
@@ -460,6 +462,8 @@ body:not([data-view=game]):not([data-view=explore]) .maplibregl-ctrl-attrib{opac
   .tall{min-height:0;overflow-y:auto;scrollbar-width:none}
   .more{display:none}
   #page{flex:1;min-height:0;border-radius:var(--r);background:rgba(16,18,24,.93);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:var(--edge),var(--lift)}
+  #page:after{display:none}
+  body[data-view=learn] #tabs,body[data-view=progress] #tabs{background:var(--glass);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
   #page .pane{padding-top:18px;padding-bottom:20px}
   #page .pane.deep{padding-top:54px}
   .phead{height:54px;padding:0 8px;pointer-events:none}.phead>*{pointer-events:auto}

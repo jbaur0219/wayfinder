@@ -375,7 +375,7 @@ const G = {
     if (view === "result") return { top: 90, bottom: Math.min(innerHeight * 0.7, at("modalBox").height + 40), left: 40, right: 40 };
     const top = Math.max(at("card").bottom, at("searchWrap").bottom, 60) + 16;
     const tall = Q && Q.done && Q.guess && innerHeight > 600 ? 24 : 0; // the pin stands above its point, and the map buttons sit at the right
-    return { top: top + tall, bottom: Math.max(dock() + 20, 60), left: 24, right: Q && Q.done || view === "explore" ? 84 : 24 };
+    return { top: top + tall, bottom: Math.max(dock() + 20, 60), left: Q && Q.done ? 44 : 24, right: Q && Q.done || view === "explore" ? 84 : 24 };
   },
   fitLL(b, ms = 1300, maxZoom = 16, padOver = null) {
     // On the globe, fitBounds ignores maxZoom, so clamp it here and center the bounds in the open area.
@@ -778,9 +778,13 @@ function showCard(it, tagText, tagCls) {
   // Daily: the city and its country, nothing else. Where those are the same word (Singapore), the continent.
   if (mode === "daily") setCard(bareName(it), it.co.startsWith(it.n) ? COUNTRY.get(it.co).cont : it.co, tagText, tagCls);
   else setCard(inState(it) ? bareName(it) : it.n, kindWord(it) + (it.kind === "nature" ? ", anywhere in the world" : " in " + (it.kind === "country" ? COUNTRY.get(it.n).cont : inState(it) + it.co)), tagText, tagCls);
-  const dd = $("dailyDots");
-  if (mode === "daily" || mode === "match") { const ds = mode === "match" ? S.match.cur : dailyState(); dd.hidden = false; paintSteps([0, 1, 2, 3, 4].map(i => i < ds.sc.length ? [1, scoreCol(ds.sc[i])] : [0])); }
-  else dd.hidden = true;
+  paintRounds();
+}
+// The five rounds of a match or the Daily under the question. A round fills in as soon as it is scored.
+function paintRounds() {
+  if (mode !== "daily" && mode !== "match") { $("dailyDots").hidden = true; return; }
+  const { sc } = mode === "match" ? S.match.cur : dailyState();
+  paintSteps([0, 1, 2, 3, 4].map(i => i < sc.length ? [1, scoreCol(sc[i])] : [0]));
 }
 // The rounds of a match or the steps of a lesson: [how full, color]. Bars that stay keep their element, so they fill smoothly.
 function paintSteps(l) {
@@ -864,6 +868,7 @@ function guess(giveUp) {
   reveal(it, g, res);
 }
 function reveal(it, g, res, again) { // again: the same answer put back on screen, nothing new to record
+  if (mode === "daily" || mode === "match") paintRounds();
   const pts = g ? [g] : [];
   let title, line = ""; // how close it was, then what you picked or where it is. The name itself stays at the top.
   if (isPt(it)) {
@@ -1139,7 +1144,7 @@ function renderHome() {
   const ds = S.daily[today()], dn = ds ? ds.sc.length : 0, mc = S.match.cur, mh = S.match.hist, on = mc && mc.sc.length > 0 && !matchDone();
   const card = (m, l, c, sub, now) => "<button class='tile2" + (now ? " now" : "") + "' data-m='" + m + "'><span class='gl' style='--c:" + c + "'>" + ICON[m] + "</span><b>" + l + "</b><small>" + sub + "</small></button>";
   $("tiles").innerHTML =
-    card("daily", "Daily", "#f0713a", dailyDone() ? ds.sc.reduce((a, b) => a + b, 0) + " points" : dn ? "Round " + (dn + 1) + " of 5" : "New today", dn && !dailyDone()) +
+    card("daily", "Daily", "#f0713a", dailyDone() ? ds.sc.reduce((a, b) => a + b, 0) + " points" : dn ? "Round " + (dn + 1) + " of 5" : "Five new cities", dn && !dailyDone()) +
     card("review", "Review", "#8a5cf6", due ? due.toLocaleString() + " due" : weak ? plural(weak, "weak spot") : "All caught up", due) +
     card("match", "Match", "#169c9c", on ? "Round " + (mc.sc.length + 1) + " of 5" : mh.length ? "Best " + Math.max(...mh.map(h => h.t)) : "Out of 1,000", on);
 }
@@ -1460,7 +1465,7 @@ function renderLayers() {
     "<button class='bm" + (S.opt.base === "dark" ? " on" : "") + "' data-b='dark'><i style='background-image:url(" + ESRI + "Canvas/World_Dark_Gray_Base/MapServer/tile/3/3/4)'></i><span>Plain</span></button></div>" +
     "<h4>Country borders</h4>" + seg("borders", [["off", "Off"], ["quiz", "After guess"], ["all", "Always"]]) +
     "<h4>State & province lines</h4>" + seg("states", [["off", "Off"], ["quiz", "After guess"], ["all", "Always"]]) +
-    "<h4>Place names</h4>" + seg("labels", [["auto", "After guess"], ["always", "Always"], ["off", "Off"]]) +
+    "<h4>Place names</h4>" + seg("labels", [["off", "Off"], ["auto", "After guess"], ["always", "Always"]]) +
     "<h4>In Explore</h4>" + sw("dots", "City dots") + sw("colorStudy", "Color by my progress");
 }
 function openLayers() { renderLayers(); if (isPhone()) $("scrim").classList.add("on"); $("layers").classList.remove("closed"); }

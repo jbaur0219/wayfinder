@@ -611,7 +611,7 @@ function dailyItems(date) {
   if (dailyPlan && dailyPlan.date === date) return dailyPlan.items;
   const D = window.WF_DAILY, days = Math.max(0, Math.round((Date.parse(date) - Date.parse(D.start)) / DAY));
   const lists = D.rounds.map((round, i) => {
-    const r = seeded("wayfinder-daily-" + i), l = Object.entries(round).flatMap(([co, names]) => names.split(", ").map(n => ({ co, id: "c-" + slug(co) + "-" + slug(n) })));
+    const r = seeded("wayfinder-five-" + i), l = Object.entries(round).flatMap(([co, names]) => names.split(", ").map(n => ({ co, id: "c-" + slug(co) + "-" + slug(n) })));
     for (let k = l.length - 1; k > 0; k--) { const j = Math.floor(r() * (k + 1)); [l[k], l[j]] = [l[j], l[k]]; }
     return l;
   });

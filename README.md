@@ -5,14 +5,14 @@ A satellite-globe geography trainer for learning where the world's cities, state
 Live: https://jbaur0219.github.io/wayfinder/
 
 ## Home
-The Earth at night. Every place whose last answer was right is a light, as bright as the memory behind it is strong; states and countries glow as shapes. Home is two choices and one button: where (tap a country on the globe, or the big name for the whole list) and what (the strip: Learn, Endless, Match, Review, Daily, Study). Playing brings the day. Lights never show while a question is open, and home doesn't mark places that are due or missed, so it gives no answers away.
+A tab bar with four places: **Play** (the globe, what to ask and where, and Daily, Review and Match), **Learn** (courses and memory tools), **Explore** (the free map) and **Progress**. A round or a lesson takes the whole screen, with an X that leads back to the tab it came from. Tapping a country on the globe plays just that one; tapping Play again goes back to the whole world. Home doesn't mark places that are due or missed, so it gives no answers away.
 
 ## Modes
 - **Endless**: tap the globe to place each named place and get 0-100 points. Only places you have not been asked yet.
 - **Match**: five rounds from famous to obscure, scored out of 1,000 (rounds count 1, 1, 2, 3, 3). Asks cities, small towns, landmarks and a few nature places, and picks a continent and country first so big countries don't crowd out the rest. No hints.
 - **Review**: places that are due, the ones you are closest to forgetting first, then weak spots.
 - **Daily 5**: the same five places for everyone each day, scored out of 500, with a shareable result.
-- **Study map**: satellite imagery with names, city dots and your progress colored in. Search anything and fly to it.
+- **Explore**: satellite imagery with names, city dots and your progress colored in. Search anything and fly to it.
 
 ## Learn
 Guided courses for every country's states/provinces and their main cities. Each country is split into small named groups of neighbors (4 to 7). A lesson goes:
@@ -39,25 +39,26 @@ Review timing is adaptive: each place has its own FSRS-7 memory model ([ts-fsrs]
 299 seas, straits, rivers, lakes, deserts, mountains, islands, capes and plains, as a fourth quiz type ("Nature" under What to ask, with a filter by kind) and 29 Meet, Find, Recall lessons in Learn. Taps on a river are scored by distance to the river itself, and taps on areas by distance to the edge. `data/nature.json` is built by `tools/build_nature.js` from Natural Earth 10m; names, lessons and memory lines are in `tools/src/nature.js`.
 
 ## Picking up where you left off
-The open question, match, lesson, map test, results screen, Study map selection and open page are written to localStorage (`wayfinder_live_v1`) as you go and whenever the app goes out of sight, and put back at the next start (`freeze` and `resume` in `app.js`). Phones drop pages they can't see, so a locked phone would otherwise start the app over. A spot older than 7 days, or one the data no longer matches, is dropped and the app starts normally. Time with the phone locked doesn't count toward a lesson's or test's time.
+The open question, match, lesson, map test, results screen, Explore selection and open page are written to localStorage (`wayfinder_live_v1`) as you go and whenever the app goes out of sight, and put back at the next start (`freeze` and `resume` in `app.js`). Phones drop pages they can't see, so a locked phone would otherwise start the app over. A spot older than 7 days, or one the data no longer matches, is dropped and the app starts normally. Time with the phone locked doesn't count toward a lesson's or test's time.
 
 ## Small towns and landmarks
 `data/places.json` holds about 3,400 smaller towns (cities of tier 5: asked last in Endless, left out of lessons) and 423 landmarks and historic sites (the "Landmarks" quiz type). `tools/build_places.js` picks the towns from GeoNames by how many languages have a name for them, population and how far they are from the next city, and checks every landmark in `tools/src/sites.js` against the map.
 
 ## 3D mountains
-The mountain button (T) tilts the map and raises the terrain. It only exists when nothing is left to guess: after a guess, in Meet and on the Study map. Opening a question flattens the globe first, and no elevation loads while guessing, so relief can't hint and guess taps are plain flat-map taps. Elevation tiles: [Mapterhorn](https://mapterhorn.com/attribution) (open data, credit required, no key), zoom 0 to 12, drawn 1.6 times taller than real. If they can't load, the map just tilts.
+The mountain button (T) tilts the map and raises the terrain. It only exists when nothing is left to guess: after a guess, in Meet and on Explore. Opening a question flattens the globe first, and no elevation loads while guessing, so relief can't hint and guess taps are plain flat-map taps. Elevation tiles: [Mapterhorn](https://mapterhorn.com/attribution) (open data, credit required, no key), zoom 0 to 12, drawn 1.6 times taller than real. If they can't load, the map just tilts.
 
 ## Names in redrawn countries
 Esri's names layer is a picture that still has the old provinces and their borders in it. Where a country in `REDRAWN` (`app.js`) is in view at region zoom, `ownNames` hides that picture and names provinces and cities from our own data instead.
 
 ## Controls
-Home: tap a country to pick it, Whole world to go back. Progress and settings are at the top right; the back arrow or Esc returns home from a round.
+Play: two rows say where and what; tap them to change it, or tap a country on the globe. Settings are the gear at the top.
 Where: nothing is ticked while the whole world or a whole continent is playing, so the first tap on a country picks just that one, more taps add to it, and Clear goes back. Kinds of places: tick any, or tap Only.
-Layers (top right): satellite or plain map, country borders and state lines (off / after guess / always; Learn and the Study map show them), place names (after guess / always / off), study map dots and progress coloring.
-Keyboard: Enter guess/next · H hint · S show answer · R recenter · L layers · T 3D mountains · M or Esc home · left and right arrows change the mode on home · + and - zoom · / search.
+Layers (on the map): satellite or plain map, country borders and state lines (off / after guess / always; lessons and Explore show them), place names (after guess / always / off), city dots and progress coloring in Explore.
+Phones: drag a sheet down to close it, swipe from the left edge to go back in Learn.
+Keyboard: Enter guess/next · H hint · S show answer · R recenter · L layers · T 3D mountains · Esc close · 1 to 4 for the tabs · + and - zoom · / search.
 
 ## Design
-The globe is the interface; everything else is type on the night sky. Lamp light (warm cream) means a place you know or the one thing to press. Coral is only the pin and the brand, green, yellow and red only mean a score, teal is a landmark, gold is a name clue, blue marks the next lesson. The typeface is Overpass, drawn from American highway signs. On a phone the question sits on the sky and the answer rises from the bottom; on a wide screen the words keep to the left and the globe has the rest. Pages open one level deep: over the globe on a phone, beside it on a Mac.
+It should feel like it came with the phone: the system typeface (San Francisco on Apple devices), a floating tab bar, dark glass panels over a daylight globe, grouped lists on pages, and capsule buttons. There are three buttons: a filled blue one for the one thing to do next, a quiet gray one beside it, and a round one for icons. Blue is anything you press, coral is only the pin and the brand, green, yellow and red only mean a score, teal is a landmark, gold is a name clue. The name you are asked about always sits in a solid card at the top, so map labels never show through it, and the answer rises from the bottom. On a wide screen both stack in one column on the left and the globe has the rest. `body[data-view]` says which screen is up (`show` in `app.js`).
 
 ## Files
 - `index.html`, `app.js`: the app (no build step). `learn-data.js`: hand-written Learn courses. `spot-data.js`: landmark "Spot it" tips (rivers, lakes, coasts, straight lines) for finding places on the satellite map. `names-data.js`: name meanings and word-part decoders. `sw.js`: offline cache.
@@ -67,7 +68,7 @@ The globe is the interface; everything else is type on the night sky. Lamp light
 - `tools/src/borders.json`: countries and states in one shared 1:10m topology, built by `tools/build_borders.js` from Natural Earth 10m files and the curated names in `tools/src/orig/` (run with `PCT=16`).
 - `tools/src/new_regions.json`: current provinces for the countries that changed after Natural Earth was drawn: Vietnam (34 provinces, 2025), Morocco (12 regions, 2015), DR Congo (26 provinces, 2015), Norway (15 counties, 2024), Kazakhstan (Abai, Jetisu and Ulytau, 2022), Ethiopia (Southern Nations split in four, 2020-2023), Indonesia (38 provinces: North Kalimantan, 2012, and four new ones in Papua, 2022) and the Philippines (18 regions: Negros Island Region, 2024, and Sulu moved from Bangsamoro to Zamboanga Peninsula, 2025). `tools/fetch_new_regions.py` gets them from Overture Maps and `tools/redraw_regions.js` cuts them into `borders.json`. The same script joins Pakistan's former Tribal Areas to Khyber Pakhtunkhwa (2018). Ivory Coast has no drawn regions, so its 14 districts are only names on its cities (`city_fixes.js`).
 
-Imagery and labels: Esri World Imagery, World Dark Gray Base and World Boundaries and Places. Borders and places: Natural Earth (public domain). Provinces of Vietnam, Morocco, DR Congo, Norway, Kazakhstan, Ethiopia, Indonesia and the Philippines: © OpenStreetMap contributors, Overture Maps Foundation, under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/), so the borders in `data/geo.json`, `tools/src/borders.json` and `tools/src/new_regions.json` are shared under the ODbL too. Small towns: [GeoNames](https://www.geonames.org) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Terrain: Mapterhorn. Globe: MapLibre GL JS. Type: [Overpass](https://github.com/RedHatOfficial/Overpass) (SIL Open Font License), served from `fonts/`.
+Imagery and labels: Esri World Imagery, World Dark Gray Base and World Boundaries and Places. Borders and places: Natural Earth (public domain). Provinces of Vietnam, Morocco, DR Congo, Norway, Kazakhstan, Ethiopia, Indonesia and the Philippines: © OpenStreetMap contributors, Overture Maps Foundation, under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/), so the borders in `data/geo.json`, `tools/src/borders.json` and `tools/src/new_regions.json` are shared under the ODbL too. Small towns: [GeoNames](https://www.geonames.org) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Terrain: Mapterhorn. Globe: MapLibre GL JS.
 
 ## iPhone app (TestFlight)
 The `ios/` folder is a Capacitor shell that opens the live site (`server.url` in `capacitor.config.json`), so every merge to `main` reaches the app as soon as GitHub Pages deploys, with no new TestFlight build. Opening the app on an out-of-date copy reloads it at once, and coming back to it picks up new versions too, unless you are in the middle of something: then a button offers the update. Either way you stay where you were. With no connection it shows a friendly offline screen (`tools/app/offline.html`) that reconnects on its own. Progress in the app is separate from Safari's.

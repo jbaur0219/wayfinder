@@ -800,12 +800,34 @@ function setCard(name, sub, tag, cls, extra) {
   measure();
 }
 const kindWord = it => it.kind === "city" ? (it.cap === 1 ? "Capital city" : it.tier === 5 && it.pop < 50000 ? "Town" : "City") : it.kind === "region" ? cap1(it.t.split("|")[0]) : it.kind === "nature" || it.kind === "site" ? it.t : "Country";
-// Small towns and match rounds name the state too, as in "City in Oklahoma, United States".
-const inState = it => it.kind === "city" && (it.tier === 5 || mode === "match") && stateOf(it) && it.a1 !== bareName(it) ? it.a1 + ", " : "";
+// The countries where the real MapTap names the state or province with the place, as in "Pune, Maharashtra, India". Its
+// games of September to December 2026 name one in exactly these; in Germany, France, Japan and the rest, only the country.
+const NAMES_STATE = new Set(["United States", "Canada", "Mexico", "Brazil", "Argentina", "India", "China", "Australia", "Russia", "Indonesia", "United Kingdom"]);
+// Cities that are a province of their own, so naming it would only repeat them, as in "Beijing, Beijing".
+const OWN_STATE = new Set(["United-States-Washington-D-C", "Mexico-Mexico-City", "Argentina-Buenos-Aires", "India-Chandigarh", "India-Puducherry", "China-Beijing", "China-Shanghai", "China-Tianjin", "China-Chongqing", "Russia-Moscow", "Russia-St-Petersburg", "Indonesia-Jakarta"].map(x => "c-" + x));
+// The United Kingdom has no outlines here, and MapTap goes by its four nations. Everything not listed is in England.
+const UK_NATION = new Map(Object.entries({
+  Scotland: ["Edinburgh", "Glasgow", "Aberdeen", "Inverness", "Dundee", "Lerwick", "Kirkwall", "Elgin", "Peterhead", "Dumfries", "Edinburgh Castle", "Loch Ness", "Culloden", "Skara Brae", "Callanish Stones"],
+  Wales: ["Cardiff", "Swansea", "Newport", "Bangor", "Saint Davids"],
+  "Northern Ireland": ["Belfast", "Derry", "Newry", "Giant's Causeway"]
+}).flatMap(([k, l]) => l.map(n => [n, k])));
+// Landmarks take the state they stand in. These are just offshore of our simplified outlines, or across a river from the right one.
+const SITE_STATE = { "Alcatraz": "California", "Banda Islands": "Maluku", "Botany Bay": "New South Wales", "Churchill": "Manitoba", "Dry Tortugas": "Florida", "Exxon Valdez Spill": "Alaska", "Fernando de Noronha": "Pernambuco", "Gateway Arch": "Missouri", "Iguazu Falls": "Paraná", "Jamestown": "Virginia", "Kitty Hawk": "North Carolina", "Krakatoa": "Lampung", "Plains of Abraham": "Quebec", "Point Reyes": "California", "Solovetsky Islands": "Arkhangelsk", "Statue of Liberty": "New York" };
+const STATE_NAME = { Federal: "Federal District", Jewish: "Jewish Autonomous Oblast" };
+const RU_NOT_OBLAST = /Krai|Republic|Okrug|Oblast|Moscow|Petersburg|Bashkortostan|Karelia|Kabardino/;
+// The state shown with a question's place, or "" where MapTap doesn't name one.
+function stateLabel(it) {
+  if (!isPt(it) || !NAMES_STATE.has(it.co) || OWN_STATE.has(it.id)) return "";
+  if (it.co === "United Kingdom") return UK_NATION.get(it.n) || "England";
+  if (it.st === undefined) { const f = it.kind === "city" ? stateOf(it) : regionByName(it.co, SITE_STATE[it.n] || "") || regionAt([it.lon, it.lat], it.co); it.st = f ? f.n || f.properties.n : ""; }
+  const n = STATE_NAME[it.st] || it.st.replace(" (city)", "");
+  return n && it.co === "Russia" && n === it.st && !RU_NOT_OBLAST.test(n) ? n + " Oblast" : n;
+}
 function showCard(it, tagText, tagCls) {
-  // Daily: the city and its country, nothing else. Where those are the same word (Singapore), the continent.
-  if (mode === "daily") setCard(bareName(it), it.co.startsWith(it.n) ? COUNTRY.get(it.co).cont : it.co, tagText, tagCls);
-  else setCard(inState(it) ? bareName(it) : it.n, kindWord(it) + (it.kind === "nature" ? ", anywhere in the world" : " in " + (it.kind === "country" ? COUNTRY.get(it.n).cont : inState(it) + it.co)), tagText, tagCls);
+  const st = stateLabel(it), at = (st ? st + ", " : "") + it.co;
+  // Daily: the city and where it is, nothing else. Where city and country are the same word (Singapore), the continent.
+  if (mode === "daily") setCard(bareName(it), it.co.startsWith(it.n) ? COUNTRY.get(it.co).cont : at, tagText, tagCls);
+  else setCard(st ? bareName(it) : it.n, kindWord(it) + (it.kind === "nature" ? ", anywhere in the world" : " in " + (it.kind === "country" ? COUNTRY.get(it.n).cont : at)), tagText, tagCls);
   paintRounds();
 }
 // The five rounds of a match or the Daily under the question. A round fills in as soon as it is scored.
@@ -904,7 +926,7 @@ function reveal(it, g, res, again) { // again: the same answer put back on scree
     if (g) G.line(g, at);
     G.mark(at, it.n);
     title = res.dist == null ? "Here it is" : res.dist < 15 ? "Right on it" : fmtKm(res.dist) + " away";
-    if (it.a1 && it.a1 !== it.n && bareName(it) === it.n) line = "In " + esc(it.a1) + ".";
+    if (it.a1 && it.a1 !== it.n && bareName(it) === it.n && (!stateLabel(it) || it.co === "United Kingdom")) line = "In " + esc(it.a1) + ".";
   } else if (it.kind === "nature") {
     const tapped = g && !res.inside ? natAt(g, ITEMS.filter(x => x.kind === "nature" && x.g === it.g && x !== it)) : null;
     G.shapes(tapped ? [[tapped.f, "#ff6b57"], [it.f, "#43d39a"]] : [[it.f, "#43d39a"]]);
@@ -943,7 +965,7 @@ function useHint() {
   if (it.kind === "nature" || it.kind === "site") txt = esc(it.hook);
   else if (it.kind === "city") {
     const st = it.a1 && regionByName(it.co, it.a1), f = st ? st.f : it.a1 ? null : regionAt([it.lon, it.lat], it.co); // the city's own state, even when its dot sits just over a simplified border
-    if (f) { G.shapes([[f, "#ffc23d"]]); txt = "It's somewhere in <strong>" + esc(f.properties.n) + "</strong>."; G.fitLL(boundsLL(f.box), 900, 9); }
+    if (f) { G.shapes([[f, "#ffc23d"]]); txt = stateLabel(it) ? "This is <strong>" + esc(stateLabel(it)) + "</strong>." : "It's somewhere in <strong>" + esc(f.properties.n) + "</strong>."; G.fitLL(boundsLL(f.box), 900, 9); }
     else txt = "It's in the <strong>" + compass([it.lon, it.lat], c) + "</strong> of " + esc(it.co) + ".";
   } else if (it.kind === "region") {
     const big = ITEMS.filter(x => x.kind === "city" && x.co === it.co && x.a1 === it.n && norm(x.n) !== norm(it.n)).sort((a, b) => b.pop - a.pop)[0];
@@ -2597,7 +2619,7 @@ document.addEventListener("visibilitychange", () => {
 const busy = () => !!(L || lDone || mode === "study" || Q && (Q.guess || Q.hint || Q.done) || mode === "match" && S.match.cur?.sc.length || mode === "daily" || !$("modal").hidden || $("sheet").classList.contains("open"));
 
 /* ================= boot ================= */
-if (/[?&]debug\b/.test(location.search)) window.__wf = { goHome, openTab, homeTap, lResults, flag, lAnswer, lGo, showSummary, map, BYID, labelPt, startLesson, openSheet, setMode, newMatch, matchScore, dailyItems, placePin, guess, onGo, ITEMS, pickEndless, pickReview, citiesOf, COUNTRY, REGIONS_BY_CO, studySelect, neutralView, course, lAsk, nextQuestion, get Q() { return Q; }, set Q(v) { Q = v; }, get L() { return L; }, get S() { return S; } };
+if (/[?&]debug\b/.test(location.search)) window.__wf = { stateLabel, goHome, openTab, homeTap, lResults, flag, lAnswer, lGo, showSummary, map, BYID, labelPt, startLesson, openSheet, setMode, newMatch, matchScore, dailyItems, placePin, guess, onGo, ITEMS, pickEndless, pickReview, citiesOf, COUNTRY, REGIONS_BY_CO, studySelect, neutralView, course, lAsk, nextQuestion, get Q() { return Q; }, set Q(v) { Q = v; }, get L() { return L; }, get S() { return S; } };
 if ("serviceWorker" in navigator && location.protocol === "https:") addEventListener("load", () => navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {}));
 /* Live updates: GitHub Pages lets browsers (and the iPhone app's web view) cache files for 10 minutes, so ask
    the server directly whether index.html or app.js changed. Opening the app on a stale copy reloads at once,

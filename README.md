@@ -11,7 +11,7 @@ A tab bar with four places: **Play** (the globe, what to ask and where, and Dail
 - **Endless**: tap the globe to place each named place and get 0-100 points. Only places you have not been asked yet.
 - **Match**: five rounds from famous to obscure, scored out of 1,000 (rounds count 1, 1, 2, 3, 3). Asks cities, small towns, landmarks and a few nature places, and picks a continent and country first so big countries don't crowd out the rest. No hints.
 - **Review**: places that are due, the ones you are closest to forgetting first, then weak spots.
-- **Daily 5**: the same five places for everyone each day, scored out of 500, with a shareable result.
+- **Daily**: five random cities a day, the same for everyone, each round harder than the last, scored out of 500, with a shareable result. The question is just the city and its country. The cities come from five hand-sorted lists in `daily-data.js`, by how well known they are, and one only returns once its list has run out (about 70 days for the famous ones, nearly a year for the hardest).
 - **Explore**: satellite imagery with names, city dots and your progress colored in. Search anything and fly to it.
 
 ## Learn
@@ -61,7 +61,7 @@ Keyboard: Enter guess/next · H hint · S show answer · R recenter · L layers 
 It should feel like it came with the phone: the system typeface (San Francisco on Apple devices), a floating tab bar, dark glass panels over a daylight globe, grouped lists on pages, and capsule buttons. There are three buttons: a filled blue one for the one thing to do next, a quiet gray one beside it, and a round one for icons. Blue is anything you press, coral is only the pin and the brand, green, yellow and red only mean a score, teal is a landmark, gold is a name clue. The name you are asked about always sits in a solid card at the top, so map labels never show through it, and the answer rises from the bottom. On a wide screen both stack in one column on the left and the globe has the rest. `body[data-view]` says which screen is up (`show` in `app.js`).
 
 ## Files
-- `index.html`, `app.js`: the app (no build step). `learn-data.js`: hand-written Learn courses. `spot-data.js`: landmark "Spot it" tips (rivers, lakes, coasts, straight lines) for finding places on the satellite map. `names-data.js`: name meanings and word-part decoders. `sw.js`: offline cache.
+- `index.html`, `app.js`: the app (no build step). `learn-data.js`: hand-written Learn courses. `spot-data.js`: landmark "Spot it" tips (rivers, lakes, coasts, straight lines) for finding places on the satellite map. `names-data.js`: name meanings and word-part decoders. `daily-data.js`: the cities Daily can ask, sorted from famous to obscure (`tools/check_daily.js` checks it). `sw.js`: offline cache.
 - `fsrs.js`: the FSRS-7 model, bundled from ts-fsrs by `tools/build_fsrs.js` (only rerun to upgrade it).
 - `data/geo.json`: borders, regions and 2,600 cities, built by `tools/build_data.js` from `tools/src` (Natural Earth derived).
 - `tools/src/city_fixes.js`: corrections to Natural Earth's city list (wrong provinces, false capitals, misplaced cities). `tools/check_cities.js` compares every city with GeoNames.

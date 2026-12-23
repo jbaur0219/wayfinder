@@ -9,7 +9,7 @@ start: "2026-12-01",
 rounds: [
 { // 1: world famous
   "Argentina": "Buenos Aires", "Australia": "Sydney, Melbourne", "Austria": "Vienna", "Belgium": "Brussels", "Brazil": "Rio de Janeiro, São Paulo", "Canada": "Toronto, Vancouver, Montréal",
-  "Chile": "Santiago", "China": "Beijing, Shanghai", "Colombia": "Bogota", "Cuba": "Havana", "Czechia": "Prague", "Egypt": "Cairo", "Finland": "Helsinki", "France": "Paris", "Germany": "Berlin",
+  "Chile": "Santiago", "China": "Beijing, Shanghai", "Colombia": "Bogotá", "Cuba": "Havana", "Czechia": "Prague", "Egypt": "Cairo", "Finland": "Helsinki", "France": "Paris", "Germany": "Berlin",
   "Greece": "Athens", "Hong Kong S.A.R.": "Hong Kong", "Hungary": "Budapest", "Iceland": "Reykjavík", "India": "Mumbai, New Delhi", "Indonesia": "Jakarta", "Iran": "Tehran", "Iraq": "Baghdad",
   "Ireland": "Dublin", "Israel": "Jerusalem", "Italy": "Rome, Venice", "Japan": "Tokyo", "Kenya": "Nairobi", "Mexico": "Mexico City", "Netherlands": "Amsterdam", "New Zealand": "Auckland",
   "Norway": "Oslo", "Peru": "Lima", "Philippines": "Manila", "Poland": "Warsaw", "Portugal": "Lisbon", "Russia": "Moscow", "Singapore": "Singapore", "South Africa": "Cape Town",
@@ -41,7 +41,7 @@ rounds: [
   "Paraguay": "Asunción", "Peru": "Cusco", "Philippines": "Cebu, Davao", "Poland": "Gdańsk, Wrocław", "Portugal": "Porto", "Puerto Rico": "San Juan", "Russia": "Vladivostok, Kazan, Novosibirsk, Volgograd, Sochi",
   "Rwanda": "Kigali", "Saudi Arabia": "Jeddah, Medina", "Slovenia": "Ljubljana", "Somalia": "Mogadishu", "South Africa": "Durban, Pretoria", "South Korea": "Busan", "Spain": "Bilbao, Málaga, Zaragoza, Palma",
   "Sudan": "Khartoum", "Sweden": "Malmö", "Switzerland": "Bern, Basel", "Syria": "Aleppo", "Tajikistan": "Dushanbe", "Tanzania": "Dar es Salaam, Zanzibar", "Thailand": "Chiang Mai, Phuket", "The Bahamas": "Nassau",
-  "Turkey": "İzmir, Antalya", "Turkmenistan": "Ashgabat", "Ukraine": "Odessa, Lviv, Kharkiv", "United Kingdom": "Cardiff, Leeds, Birmingham, Bristol, Cambridge",
+  "Turkey": "İzmir, Antalya", "Turkmenistan": "Ashgabat", "Ukraine": "Odesa, Lviv, Kharkiv", "United Kingdom": "Cardiff, Leeds, Birmingham, Bristol, Cambridge",
   "United States": "Salt Lake City, Memphis, Anchorage, Portland, Minneapolis, St. Louis, Charlotte, Cleveland, Pittsburgh, Austin, San Antonio, Albuquerque, Buffalo, El Paso, Oklahoma City, Tampa, Cincinnati, Milwaukee",
   "Uzbekistan": "Tashkent, Samarkand", "Vietnam": "Da Nang", "Yemen": "Sanaa", "Zambia": "Lusaka"
 },
@@ -66,27 +66,27 @@ rounds: [
   "Uzbekistan": "Bukhara", "Venezuela": "Maracaibo", "Vietnam": "Hue, Haiphong, Nha Trang", "Yemen": "Aden", "Zimbabwe": "Bulawayo"
 },
 { // 5: the ones that decide it
-  "Afghanistan": "Mazar-i-Sharif, Herat, Bamian", "Albania": "Shkodër, Gjirokastër", "Algeria": "Tamanrasset, Ghardaia, Annaba", "Angola": "Huambo, Lubango", "Argentina": "Neuquén, Posadas, Comodoro Rivadavia, Puerto Madryn, Río Gallegos, Tandil",
-  "Armenia": "Gyumri", "Aruba": "Oranjestad", "Australia": "Kalgoorlie, Mount Isa, Broken Hill, Rockhampton, Launceston, Geraldton", "Azerbaijan": "Ganca, Lankaran", "Bangladesh": "Khulna, Rajshahi", "Belarus": "Vitsyebsk, Pinsk",
+  "Afghanistan": "Mazar-i-Sharif, Herat, Bamyan", "Albania": "Shkodër, Gjirokastër", "Algeria": "Tamanrasset, Ghardaia, Annaba", "Angola": "Huambo, Lubango", "Argentina": "Neuquén, Posadas, Comodoro Rivadavia, Puerto Madryn, Río Gallegos, Tandil",
+  "Armenia": "Gyumri", "Aruba": "Oranjestad", "Australia": "Kalgoorlie, Mount Isa, Broken Hill, Rockhampton, Launceston, Geraldton", "Azerbaijan": "Ganja, Lankaran", "Bangladesh": "Khulna, Rajshahi", "Belarus": "Vitsyebsk, Pinsk",
   "Benin": "Parakou", "Bolivia": "Tarija, Riberalta", "Bosnia and Herzegovina": "Banja Luka, Tuzla", "Botswana": "Maun, Francistown", "Brazil": "Cuiabá, Porto Seguro, Santarém, Boa Vista, Teresina, Ilhéus, Passo Fundo", "Bulgaria": "Burgas, Ruse",
   "Burkina Faso": "Bobo Dioulasso", "Cambodia": "Battambang", "Cameroon": "Garoua, Bamenda", "Canada": "Thunder Bay, Whitehorse, Iqaluit, Moncton, Fort McMurray, Kelowna, Prince George, Charlottetown, Medicine Hat", "Cape Verde": "Mindelo",
   "Chad": "Abéché, Moundou", "Chile": "Arica, Puerto Montt, Iquique, Calama, Coyhaique", "China": "Lanzhou, Hohhot, Xining, Yichang, Baotou, Sanya, Ordos, Dandong, Wenzhou", "Colombia": "Leticia, Pasto, Bucaramanga, Popayán",
   "Croatia": "Osijek, Pula", "Cuba": "Camagüey, Cienfuegos", "Curaçao": "Willemstad", "Czechia": "Olomouc, Karlovy Vary", "DR Congo": "Mbandaka, Kananga, Matadi", "Denmark": "Esbjerg", "Ecuador": "Loja, Esmeraldas", "Egypt": "Hurghada, El Arish",
   "Equatorial Guinea": "Bata", "Ethiopia": "Dire Dawa, Gondar, Mekele", "Finland": "Rovaniemi, Vaasa, Kuopio, Joensuu", "France": "Limoges, Perpignan, Brest, Ajaccio, Clermont-Ferrand, Besançon, Le Mans", "Georgia": "Kutaisi",
-  "Germany": "Lübeck, Erfurt, Kassel, Trier, Regensburg", "Ghana": "Tamale", "Greece": "Ioanina, Volos, Kavala, Kalamata", "Greenland": "Tasiilaq, Sisimiut", "Guinea": "Kankan", "Hungary": "Pécs, Miskolc", "Iceland": "Höfn, Ísafjörður",
+  "Germany": "Lübeck, Erfurt, Kassel, Trier, Regensburg", "Ghana": "Tamale", "Greece": "Ioannina, Volos, Kavala, Kalamata", "Greenland": "Tasiilaq, Sisimiut", "Guinea": "Kankan", "Hungary": "Pécs, Miskolc", "Iceland": "Höfn, Ísafjörður",
   "India": "Imphal, Jodhpur, Raipur, Guwahati, Leh, Coimbatore, Gwalior, Ranchi", "Indonesia": "Manado, Ambon, Kupang, Pontianak, Jayapura, Padang, Balikpapan", "Iran": "Zahedan, Kerman, Yazd, Rasht", "Italy": "Perugia, Lecce, Trento, Sassari, Bergamo",
-  "Ivory Coast": "Bouaké, Korhogo", "Japan": "Kushiro, Tottori-shi, Matsue, Kōchi, Aomori, Asahikawa", "Kazakhstan": "Aktau, Semey, Shymkent, Baikonur, Atyrau", "Kenya": "Garissa, Eldoret", "Kyrgyzstan": "Osh, Karakol", "Laos": "Pakxe, Savannakhet",
+  "Ivory Coast": "Bouaké, Korhogo", "Japan": "Kushiro, Tottori, Matsue, Kōchi, Aomori, Asahikawa", "Kazakhstan": "Aktau, Semey, Shymkent, Baikonur, Atyrau", "Kenya": "Garissa, Eldoret", "Kyrgyzstan": "Osh, Karakol", "Laos": "Pakse, Savannakhet",
   "Latvia": "Daugavpils, Liepāja", "Libya": "Sabha, Misrata, Sirte", "Lithuania": "Klaipėda", "Madagascar": "Toamasina, Toliara, Antsiranana", "Malawi": "Blantyre, Mzuzu", "Malaysia": "Miri, Ipoh, Sandakan", "Mali": "Gao, Mopti",
   "Mauritania": "Nouadhibou, Atar", "Mexico": "Hermosillo, Tuxtla Gutiérrez, Zacatecas, Villahermosa, Tampico, Durango, San Luis Potosí", "Mongolia": "Erdenet, Khovd", "Montenegro": "Nikšić", "Morocco": "Oujda, Essaouira, Laâyoune",
-  "Mozambique": "Nampula, Pemba, Tete", "Myanmar": "Myitkyina, Sittwe", "Namibia": "Walvis Bay, Swakopmund, Rundu", "Nepal": "Biratnagar, Nepalganj", "New Zealand": "Invercargill, Gisborne, Greymouth, Whangarei", "Nicaragua": "Bluefields",
+  "Mozambique": "Nampula, Pemba, Tete", "Myanmar": "Myitkyina, Sittwe", "Namibia": "Walvis Bay, Swakopmund, Rundu", "Nepal": "Biratnagar, Nepalgunj", "New Zealand": "Invercargill, Gisborne, Greymouth, Whangarei", "Nicaragua": "Bluefields",
   "Niger": "Agadez, Zinder", "Nigeria": "Maiduguri, Sokoto, Calabar", "North Korea": "Chongjin, Wonsan", "North Macedonia": "Bitola, Ohrid", "Norway": "Bodø, Kristiansand, Hammerfest, Ålesund, Longyearbyen", "Oman": "Salalah, Sur",
   "Pakistan": "Sukkur, Gilgit, Bahawalpur", "Papua New Guinea": "Lae, Wewak", "Paraguay": "Encarnación", "Peru": "Puno, Piura, Tacna, Puerto Maldonado", "Philippines": "Tacloban, Puerto Princesa, General Santos", "Poland": "Białystok, Rzeszów, Olsztyn",
-  "Portugal": "Évora, Faro", "Romania": "Iași, Sibiu, Oradea, Suceava", "Russia": "Yakutsk, Archangel, Magadan, Norilsk, Chita, Petropavlovsk-Kamchatsky, Astrakhan, Ufa, Khabarovsk, Vorkuta", "Saudi Arabia": "Tabuk, Abha, Hail",
-  "Senegal": "Ziguinchor, Saint-Louis", "Slovakia": "Košice, Žilina", "Slovenia": "Maribor", "Somalia": "Kismaayo, Bosaso", "South Africa": "Polokwane, East London, Mbombela", "South Korea": "Mokpo, Gangneung", "South Sudan": "Malakal, Wau",
-  "Spain": "Badajoz, Oviedo, Almería, Burgos, Pamplona", "Sudan": "Port Sudan, Nyala, El Fasher", "Sweden": "Kiruna, Luleå, Östersund", "Syria": "Latakia, Dayr az Zawr", "Tajikistan": "Khujand, Khorugh", "Tanzania": "Mwanza, Kigoma, Mbeya",
-  "Thailand": "Hat Yai, Udon Thani, Ubon Ratchathani", "Tunisia": "Tataouine, Gafsa", "Turkey": "Erzurum, Van, Diyarbakır, Samsun", "Turkmenistan": "Mary, Türkmenbaşy", "Uganda": "Gulu, Mbarara", "Ukraine": "Chernivtsi, Poltava, Uzhgorod",
+  "Portugal": "Évora, Faro", "Romania": "Iași, Sibiu, Oradea, Suceava", "Russia": "Yakutsk, Arkhangelsk, Magadan, Norilsk, Chita, Petropavlovsk-Kamchatsky, Astrakhan, Ufa, Khabarovsk, Vorkuta", "Saudi Arabia": "Tabuk, Abha, Hail",
+  "Senegal": "Ziguinchor, Saint-Louis", "Slovakia": "Košice, Žilina", "Slovenia": "Maribor", "Somalia": "Kismayo, Bosaso", "South Africa": "Polokwane, East London, Mbombela", "South Korea": "Mokpo, Gangneung", "South Sudan": "Malakal, Wau",
+  "Spain": "Badajoz, Oviedo, Almería, Burgos, Pamplona", "Sudan": "Port Sudan, Nyala, El Fasher", "Sweden": "Kiruna, Luleå, Östersund", "Syria": "Latakia, Deir ez-Zor", "Tajikistan": "Khujand, Khorugh", "Tanzania": "Mwanza, Kigoma, Mbeya",
+  "Thailand": "Hat Yai, Udon Thani, Ubon Ratchathani", "Tunisia": "Tataouine, Gafsa", "Turkey": "Erzurum, Van, Diyarbakır, Samsun", "Turkmenistan": "Mary, Türkmenbaşy", "Uganda": "Gulu, Mbarara", "Ukraine": "Chernivtsi, Poltava, Uzhhorod",
   "United Kingdom": "Carlisle, Dundee, Exeter, Kirkwall, Lerwick, Derry",
   "United States": "Grand Forks, Yuma, Laredo, Amarillo, Missoula, Rapid City, Flagstaff, Roanoke, Erie, Shreveport, Casper, Pocatello, Lubbock, Bellingham, Yakima, Sioux City, Dothan, Minot, Grand Junction, Terre Haute, La Crosse, Bozeman, Hattiesburg, Twin Falls",
-  "Uruguay": "Salto, Paysandú", "Uzbekistan": "Nukus, Termiz", "Venezuela": "Ciudad Bolívar, Mérida, Maturín", "Vietnam": "Da Lat, Can Tho, Vinh", "Zambia": "Livingstone, Ndola", "Zimbabwe": "Mutare"
+  "Uruguay": "Salto, Paysandú", "Uzbekistan": "Nukus, Termez", "Venezuela": "Ciudad Bolívar, Mérida, Maturín", "Vietnam": "Da Lat, Can Tho, Vinh", "Zambia": "Livingstone, Ndola", "Zimbabwe": "Mutare"
 }
 ] };

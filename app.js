@@ -89,6 +89,81 @@ const RENAMED = {
   "c-Indonesia-Bandjarmasin": "c-Indonesia-Banjarmasin", "c-Indonesia-Pakalongan": "c-Indonesia-Pekalongan", "c-Indonesia-Palangkaraya": "c-Indonesia-Palangka-Raya",
   "c-Pakistan-Sialkote": "c-Pakistan-Sialkot", "c-Pakistan-Sheikhu-Pura": "c-Pakistan-Sheikhupura", "c-Pakistan-Saidu": "c-Pakistan-Mingora"
 };
+// Cities and towns whose spelling was corrected, by country: "Old>New" as in their ids. The names are in tools/src/city_fixes.js.
+const RENAMED_CITIES = {
+  "Afghanistan": "Bamian>Bamyan Feyzabad>Fayzabad Gardiz>Gardez Kondoz>Kunduz Meymaneh>Maymana",
+  "Algeria": "Tiarat>Tiaret Tlimcen>Tlemcen Boumerdas>Boumerdes",
+  "Angola": "Mbanza-Congo>Mbanza-Kongo",
+  "Azerbaijan": "Ganca>Ganja Naxcivan>Nakhchivan Saki>Sheki Sumqayt>Sumgait Yevlax>Yevlakh Divichibazar>Shabran Kyurdarmir>Kurdamir",
+  "Belgium": "Antwerpen>Antwerp Brugge>Bruges Gent>Ghent",
+  "Bhutan": "Shemgang>Zhemgang",
+  "Brazil": "Campos>Campos-dos-Goytacazes",
+  "Bulgaria": "Khaskovo>Haskovo Veliko-Turnovo>Veliko-Tarnovo",
+  "Cambodia": "Kompong-Chhnang>Kampong-Chhnang",
+  "China": "Huaiyin>Huai-an Jian>Ji-an Jianmen>Tianmen Jiaojing>Jiaojiang Jinxi>Huludao Luan>Lu-an Maanshan>Ma-anshan Mudangiang>Mudanjiang Ninde>Ningde Shenyeng>Shenyang Taian>Tai-an Xian>Xi-an Xiangtai>Xingtai Xuanzhou>Xuancheng Yaan>Ya-an Yingkow>Yingkou Zhaotang>Zhaotong Eerguna>Ergun Jinshanlu>Altay Rikaze>Shigatse Yulinshi>Yulin-Shaanxi",
+  "Comoros": "Moutsamoudou>Mutsamudu",
+  "Congo-Brazzaville": "Loubomo>Dolisie",
+  "Cyprus": "Lemosos>Limassol",
+  "Czechia": "Pizen>Plzen Usti-Nad-Labem>Usti-nad-Labem",
+  "Denmark": "K-benhavn>Copenhagen Arhus>Aarhus",
+  "East-Timor": "Baukau>Baucau Manatutu>Manatuto Pante-Makasar>Pante-Macassar",
+  "Egypt": "Bur-Said>Port-Said Dumyat>Damietta Matruh>Marsa-Matruh",
+  "El-Salvador": "Nueva-San-Salvador>Santa-Tecla",
+  "Ethiopia": "Dese>Dessie Jima>Jimma Hagere-Hiywet>Ambo",
+  "Germany": "Nurnberg>Nuremberg Eisleben-Lutherstadt>Eisleben Hansestadt-Salzwedel>Salzwedel Lubin>Lubben Marburg-an-der-Lahn>Marburg Universitats-und-Hansestadt-Greifswald>Greifswald",
+  "Ghana": "Kpandu>Kpando Obuase>Obuasi Wankyi>Wenchi",
+  "Greece": "Alexandroupoli>Alexandroupolis Hania>Chania Ioanina>Ioannina Iraklio>Heraklion Patra>Patras Rodos>Rhodes Seres>Serres Korinthos>Corinth Thivai>Thebes",
+  "Honduras": "Puerto-Cortez>Puerto-Cortes",
+  "Iceland": "Nor-ur-ing>Husavik",
+  "India": "Allahabad>Prayagraj Barddhaman>Bardhaman Davangere>Davanagere Haora>Howrah Jullundur>Jalandhar Nasik>Nashik Rajapalaiyam>Rajapalayam Raurkela>Rourkela Sholapur>Solapur Simla>Shimla Vishakhapatnam>Visakhapatnam Kulu>Kullu",
+  "Iran": "Bandar-e-Bushehr>Bushehr Bandar-e-Abbas>Bandar-Abbas Herat>Harat",
+  "Iraq": "Az-Aubayr>Az-Zubayr Irbil>Erbil Abu-Ghurayb>Abu-Ghraib Al-Fallujah>Fallujah Baynjiwayn>Penjwen Koysinceq>Koy-Sanjaq",
+  "Italy": "Siracusa>Syracuse",
+  "Japan": "Honmachi>Yatsushiro Tottori-shi>Tottori",
+  "Jordan": "Al-Aqabah>Aqaba Az-Zarqa>Zarqa",
+  "Kazakhstan": "Aqtobe>Aktobe Petropavlovsk>Petropavl Qaraghandy>Karaganda Qyzylorda>Kyzylorda Taldyqorghan>Taldykorgan",
+  "Laos": "Louangphrabang>Luang-Prabang Pakxe>Pakse Ban-Houayxay>Houayxay Muang-Phon-Hong>Phonhong Muang-Phonsavan>Phonsavan",
+  "Lebanon": "Saida>Sidon Tarabulus>Tripoli",
+  "Lesotho": "Mafetang>Mafeteng",
+  "Libya": "Banghazi>Benghazi Darnah>Derna Marzuq>Murzuq Tubruq>Tobruk",
+  "Malaysia": "Kelang>Klang Kota-Baharu>Kota-Bharu Kuala-Kubu-Baharu>Kuala-Kubu-Bharu",
+  "Mexico": "Heroica-Ciudad-de-Juchitan-de-Zaragoza>Juchitan",
+  "Mongolia": "Dalandzadgad>Dalanzadgad",
+  "Morocco": "Ad-Dakhla>Dakhla Goulimine>Guelmim",
+  "Myanmar": "Pa-an>Hpa-An",
+  "Nepal": "Dhangarhi>Dhangadhi Nepalganj>Nepalgunj",
+  "Nigeria": "Oshogbo>Osogbo",
+  "North-Korea": "Hyeson>Hyesan",
+  "Palestine": "Al-Khalil>Hebron",
+  "Papua-New-Guinea": "Mt-Hagen>Mount-Hagen",
+  "Philippines": "Magugpo-Poblacion>Tagum NIA-Valencia>Valencia",
+  "Qatar": "Al-Khawr>Al-Khor Musayid>Mesaieed",
+  "Romania": "Alba-Lulia>Alba-Iulia Rimnicu-Vilcea>Ramnicu-Valcea Sfintu-Gheorghe>Sfantu-Gheorghe Tirgu-Mures>Targu-Mures",
+  "Russia": "Archangel>Arkhangelsk Komsomolsk-na-Amure>Komsomolsk-on-Amur Naberezhnyye-Chelny>Naberezhnye-Chelny Orel>Oryol Rostov>Rostov-on-Don Velikiy-Novgorod>Veliky-Novgorod Volzhskiy>Volzhsky",
+  "Saudi-Arabia": "Makkah>Mecca Yanbu-al-Bahr>Yanbu",
+  "Somalia": "Baydhabo>Baidoa Kismaayo>Kismayo",
+  "Somaliland": "Burco>Burao",
+  "South-Africa": "Port-Elizabeth>Gqeberha",
+  "South-Korea": "Songnam>Seongnam Chinju>Jinju Santyoku>Samcheok",
+  "Sudan": "Al-Ubayyid>El-Obeid Medani>Wad-Madani",
+  "Sweden": "Goteborg>Gothenburg",
+  "Switzerland": "Luzern>Lucerne Saint-Gallen>St-Gallen Sitten>Sion",
+  "Syria": "Ar-Raqqah>Raqqa Dayr-az-Zawr>Deir-ez-Zor Hamah>Hama Ayn-al-Arab>Kobani",
+  "Taiwan": "Douliou>Douliu",
+  "Tajikistan": "Qurghonteppa>Bokhtar",
+  "Thailand": "Sakhon-Nakhon>Sakon-Nakhon Supham-Buri>Suphan-Buri",
+  "Tunisia": "L-Ariana>Ariana Qairouan>Kairouan",
+  "Turkey": "Afyon>Afyonkarahisar Icel>Mersin Sakarya>Adapazar",
+  "Ukraine": "Khmelnytskyy>Khmelnytskyi Kirovohrad>Kropyvnytskyi Kryvyy-Rih>Kryvyi-Rih Makiyivka>Makiivka Mykolayiv>Mykolaiv Odessa>Odesa Uzhgorod>Uzhhorod Vinnytsya>Vinnytsia Zaporizhzhya>Zaporizhzhia Chystyakove>Chystiakove Hayvoron>Haivoron Izyum>Izium Kadiyivka>Kadiivka Kamyanets-Podilskyi>Kamianets-Podilskyi Kamyanske>Kamianske Kupyansk>Kupiansk Pervomaysk>Pervomaisk Slovyansk>Sloviansk Volodymyr-Volynskyi>Volodymyr Zvyahel>Zviahel",
+  "United-Arab-Emirates": "Al-Ayn>Al-Ain Al-Fujayrah>Fujairah Ras-al-Khaymah>Ras-Al-Khaimah Khawr-Fakkan>Khor-Fakkan Umm-Al-Quwain-City>Umm-Al-Quwain",
+  "United-Kingdom": "Stoke>Stoke-on-Trent",
+  "United-States": "Barlett>Bartlett Ft-Worth>Fort-Worth",
+  "Uzbekistan": "Fargona>Fergana Qoqon>Kokand Termiz>Termez Urgentch>Urgench Xiva>Khiva",
+  "Vietnam": "Play-Ku>Pleiku Qui-Nhon>Quy-Nhon",
+  "Yemen": "Al-Hudaydah>Hodeidah"
+};
+for (const co in RENAMED_CITIES) for (const p of RENAMED_CITIES[co].split(" ")) { const [a, b] = p.split(">"); RENAMED["c-" + co + "-" + a] = "c-" + co + "-" + b; }
+const newId = id => RENAMED[id] || id;
 function renameKeys(o) { for (const a in RENAMED) if (o[a]) { if (!o[RENAMED[a]]) o[RENAMED[a]] = o[a]; delete o[a]; } }
 // These countries got new provinces (the first six in state v5, the rest in v6), so their lessons are grouped differently: a finished
 // lesson or map test there was about the old map. Those marks are cleared once; what is known about each place that still exists is kept.
@@ -104,9 +179,9 @@ function loadState(raw) {
   if (raw.items) { s.items = raw.items; renameKeys(s.items); for (const id in s.items) upgradeRecord(s.items[id], id); }
   if (raw.days) s.days = raw.days;
   if (raw.q) s.q = raw.q;
-  if (raw.daily) s.daily = raw.daily;
+  if (raw.daily) { s.daily = raw.daily; for (const d of Object.values(s.daily)) if (d && Array.isArray(d.ids)) d.ids = d.ids.map(newId); }
   const day = s.daily[localDate()]; if (day && !day.ids) delete s.daily[localDate()]; // started before Daily was five cities: today begins again
-  if (raw.match && Array.isArray(raw.match.hist)) s.match = { cur: raw.match.cur || null, hist: raw.match.hist };
+  if (raw.match && Array.isArray(raw.match.hist)) { s.match = { cur: raw.match.cur || null, hist: raw.match.hist }; for (const m of [s.match.cur, ...s.match.hist]) if (m && Array.isArray(m.ids)) m.ids = m.ids.map(newId); }
   if (raw.best) s.best = raw.best;
   if (raw.intro) s.intro = true;
   if (raw.mode) s.mode = raw.mode;
@@ -290,7 +365,7 @@ const REGION_TIER2 = new Set(["Argentina", "Russia", "South Africa", "Turkey", "
 const CONTINENTS = [["Africa", "Africa"], ["Asia", "Asia"], ["Europe", "Europe"], ["North America", "N. America"], ["South America", "S. America"], ["Oceania", "Oceania"]];
 const TFIX = { intendancy: "department", commissiary: "department", "captial district": "capital district" };
 const slug = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");
-const norm = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const norm = s => s.normalize("NFD").replace(/[\u0300-\u036f'’]/g, "").toLowerCase();
 function bboxOf(g) { const [[w, s], [e, n]] = d3.geoBounds(g); return [w, s, e, n]; }
 const inBox = (b, [x, y]) => y >= b[1] - 0.01 && y <= b[3] + 0.01 && (b[0] <= b[2] ? x >= b[0] - 0.01 && x <= b[2] + 0.01 : x >= b[0] || x <= b[2]);
 function boundsLL(b) { let [w, s, e, n] = b; if (w > e) e += 360; return [[w, s], [e, n]]; }
@@ -2563,7 +2638,7 @@ function pack(v) {
 }
 function unpack(v) {
   if (!v || typeof v !== "object") return v;
-  if (v.$) { const it = BYID.get(v.$); if (!it) throw new Error("place is gone: " + v.$); return it; }
+  if (v.$) { const it = BYID.get(v.$) || BYID.get(newId(v.$)); if (!it) throw new Error("place is gone: " + v.$); return it; }
   if (v.$s) return new Set(v.$s.map(unpack));
   if (v.$m) return new Map(v.$m.map(unpack));
   if (Array.isArray(v)) return v.map(unpack);
@@ -2697,8 +2772,8 @@ setTimeout(bootDone, 12000);
 if (window.ResizeObserver) { const ro = new ResizeObserver(measure); ["bar", "card", "home"].forEach(id => ro.observe($(id))); }
 document.addEventListener("touchstart", () => {}, { passive: true }); // without this iPhones never show a button as pressed
 const natP = fetch("data/nature.json?v=1").then(r => r.ok ? r.json() : null).catch(() => null); // the app works without it
-const placeP = fetch("data/places.json?v=2").then(r => r.ok ? r.json() : null).catch(() => null); // small towns and landmarks
-const dataP = fetch("data/geo.json?v=10").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+const placeP = fetch("data/places.json?v=3").then(r => r.ok ? r.json() : null).catch(() => null); // small towns and landmarks
+const dataP = fetch("data/geo.json?v=11").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
 Promise.all([dataP, mapReady, natP, placeP]).then(([D, , N, P]) => {
   if (P) D.cities.push(...P.towns);
   const { cityFeats } = buildData(D);

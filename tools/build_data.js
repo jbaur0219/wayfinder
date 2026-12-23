@@ -23,6 +23,8 @@ const fixFor = (table, k) => k in table ? (used.add(k), table[k]) : undefined;
 for (const g of regions.objects.regions.geometries) { const p = g.properties, k = p.co + "|" + p.n, n = fixFor(FIX.REGION_NAME, k); if (n) p.n = n; }
 for (let i = cities.length - 1; i >= 0; i--) { const row = fixFor(FIX.ROW, keyOf(cities[i])); if (row === null) cities.splice(i, 1); else if (row) cities[i] = row; }
 cities.push(...FIX.ADD);
+for (const c of cities) { const n = (FIX.CITY_NAME[c[1]] || {})[c[0]]; if (n) { used.add(keyOf(c)); c[0] = n; } } // from here on every table uses the right name
+for (const co in FIX.CITY_NAME) for (const n in FIX.CITY_NAME[co]) if (!used.has(co + "|" + n)) throw new Error("city_fixes.js: no such city: " + co + "|" + n);
 const rowKeys = new Set([...Object.values(FIX.ROW), ...FIX.ADD].filter(Boolean).map(keyOf));
 const notCap = new Set(FIX.NOT_CAPITAL), isCap = new Set(FIX.CAPITAL);
 for (const c of cities) {

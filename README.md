@@ -53,7 +53,7 @@ Esri's names layer is a picture that still has the old provinces and their borde
 ## Controls
 Play: two rows say where and what; tap them to change it, or tap a country on the globe. Settings are the gear at the top.
 Where: nothing is ticked while the whole world or a whole continent is playing, so the first tap on a country picks just that one, more taps add to it, and Clear goes back. Kinds of places: tick any, or tap Only.
-Questions name the state or province with a city or landmark ("Karnataka, India") in the countries where the real MapTap does: the US, Canada, Mexico, Brazil, Argentina, India, China, Australia, Russia, Indonesia, and the UK (as England, Scotland, Wales or Northern Ireland). Everywhere else they name only the country. The list is `NAMES_STATE` in `app.js`; cities that are their own province, such as Beijing, show only the country.
+Questions name the state or province with a city or landmark ("Karnataka, India") in the countries where the real MapTap does: the US, Canada, Mexico, Brazil, Argentina, India, China, Australia, Russia, Indonesia, and the UK (as England, Scotland, Wales or Northern Ireland). Everywhere else they name only the country. Screens that don't ask anything (Meet, Explore, search, results, Progress) name the state in every country. The list is `NAMES_STATE` in `app.js`; cities that are their own province, such as Beijing, show only the country.
 
 Layers (on the map): satellite or plain map, country borders and state lines (off / after guess / always; lessons and Explore show them), place names (after guess / always / off), city dots and progress coloring in Explore.
 Phones: drag a sheet down to close it, swipe from the left edge to go back in Learn.

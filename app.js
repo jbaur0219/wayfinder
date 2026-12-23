@@ -165,12 +165,14 @@ const STATUS_COLOR = ["match", ["feature-state", "st"], "mastered", "#43d39a", "
 // City contrast: the imagery is graded as it is drawn so that built-up land stands out. Pale, near-gray ground
 // (roofs, concrete, roads) is lifted, vegetation, soil and sand are darkened, and water turns a calm deep blue.
 // It looks only at each pixel's own color, never at our data, so it can't hint at an answer. It fades in from
-// the whole globe and is gone by street level: at both ends the untouched photo is best. MapLibre has no such setting, so one
-// line of its raster shader is swapped for this, with raster-contrast as the strength (CITY_K = full). If a new
-// MapLibre words that line differently, nothing breaks: the map just gets that much plain contrast.
-const CITY_K = 0.3, CITY_LINE = "rgb=(rgb-0.5)*u_contrast_factor+0.5;";
+// the whole globe, where the untouched photo is best. Around zoom 10.5 Esri switches to much brighter close-up photos,
+// so there it turns into a plain darker tone (near) that keeps the map as dark as it was from further out, down to the street.
+// MapLibre has no such setting, so one line of its raster shader is swapped for this, with raster-contrast as the
+// strength (CITY_K = full) and raster-brightness-max as the close-up amount (1 = none, NEAR_B = full). If a new
+// MapLibre words that line differently, nothing breaks: the map just gets plain contrast, and a bit darker up close.
+const CITY_K = 0.3, NEAR_B = 0.8, CITY_LINE = "rgb=(rgb-0.5)*u_contrast_factor+0.5;";
 const CITY_GRADE = `
-float k=(1.0-1.0/u_contrast_factor)/${CITY_K};
+float k=(1.0-1.0/u_contrast_factor)/${CITY_K},near=clamp((1.0-u_brightness_high)/${(1 - NEAR_B).toFixed(2)},0.0,1.0);
 if (k>0.001) {
   const vec3 W=vec3(0.3,0.59,0.11);
   float hi=max(rgb.r,max(rgb.g,rgb.b)),lo=min(rgb.r,min(rgb.g,rgb.b)),l=dot(rgb,W),tint=(hi-lo)/(hi+0.02);
@@ -178,11 +180,12 @@ if (k>0.001) {
   city*=1.0-0.8*smoothstep(0.62,0.8,l)*smoothstep(0.1,0.25,tint); // pale sand is not a city
   float ground=0.55+0.15*smoothstep(0.2,0.36,l)*smoothstep(-0.04,0.05,rgb.r-rgb.g)-0.06*smoothstep(0.4,0.7,l); // brown towns in green country
   float gain=max(mix(ground,1.32,city),smoothstep(0.62,0.85,lo)); // snow and salt stay white
+  gain=mix(gain,mix(0.42,0.73,smoothstep(0.15,0.8,l))+0.1*city,near);
   vec3 o=rgb*gain;
-  o=mix(vec3(dot(o,W)),o,mix(1.22,1.0,max(city,smoothstep(0.5,0.8,lo))));
+  o=mix(vec3(dot(o,W)),o,mix(mix(1.22,1.0,max(city,smoothstep(0.5,0.8,lo))),1.18,near));
   float water=smoothstep(0.0,0.05,rgb.b-rgb.r)*(1.0-smoothstep(0.35,0.6,lo))*smoothstep(0.3,0.5,rgb.b/(rgb.g+0.01)); // hazy forest is far greener than any water
-  o=mix(o,l*vec3(0.14,0.45,0.78)+vec3(0.0,0.03,0.1),water*0.75);
-  rgb=mix(rgb,clamp(o,0.0,1.0),min(k,1.0));
+  o=mix(o,l*vec3(0.14,0.45,0.78)+vec3(0.0,0.03,0.1),water*mix(0.75,0.25,near));
+  rgb=mix(rgb,clamp(o,0.0,1.0),min(k,1.0))/u_brightness_high; // MapLibre multiplies by it right after this
 }`;
 const map = new maplibregl.Map({
   container: "map", center: [-20, 20], zoom: isPhone() ? 0.5 : 1.3, maxZoom: 18.5,
@@ -210,7 +213,8 @@ const map = new maplibregl.Map({
     },
     layers: [
       { id: "sat", type: "raster", source: "sat", layout: { visibility: S.opt.base === "sat" ? "visible" : "none" },
-        paint: { "raster-contrast": ["interpolate", ["linear"], ["zoom"], 1.5, 0, 4.5, CITY_K, 10.5, CITY_K, 13.5, 0] } },
+        paint: { "raster-contrast": ["interpolate", ["linear"], ["zoom"], 1.5, 0, 4.5, CITY_K],
+          "raster-brightness-max": ["interpolate", ["linear"], ["zoom"], 9.5, 1, 10.75, NEAR_B] } },
       { id: "dark", type: "raster", source: "dark", layout: { visibility: "none" } },
       // Esri's plain tiles have borders and country names baked in, so while guessing (and in lessons) the
       // plain map is drawn from our own coastlines in the same colors.

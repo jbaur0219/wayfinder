@@ -22,12 +22,20 @@ const find = (list, ll, max) => within(list, ll) || shore(list, ll, max);
 const grid = new Map(), cell = (x, y) => Math.floor(x) + "," + Math.floor(y);
 const put = ll => { const k = cell(ll[0], ll[1]); grid.has(k) ? grid.get(k).push(ll) : grid.set(k, [ll]); };
 const nearest = ll => { let m = 400; const w = Math.min(8, Math.ceil(1 / Math.max(0.12, Math.cos(ll[1] * Math.PI / 180)))); for (let i = -w; i <= w; i++) for (let j = -1; j <= 1; j++) for (const o of grid.get(cell(ll[0] + i, ll[1] + j)) || []) m = Math.min(m, km(o, ll)); return m; };
-D.cities.forEach(c => put([c[4], c[3]]));
+// Spacing uses the points from before tools/fetch_city_points.py ([lat, lon, old lat, old lon]), so correcting a dot never swaps which towns are in the game.
+const POINTS = JSON.parse(fs.readFileSync(path.join(__dirname, "src", "city_points.json"), "utf8"));
+D.cities.forEach(c => { const p = POINTS[c[1] + "|" + c[0]]; put(p ? [p[3], p[2]] : [c[4], c[3]]); });
 
 // How well known a town is: the number of names it has in other languages says more than its population.
 // Being the main town for a long way around counts too: that is what separates Bangor or Gander from a suburb.
+// GeoNames gives some hamlets the population of a bigger place with the same name: a Maku in Bushehr and the train station of Garmsar.
+const NOT_IT = new Set([125206, 32723]);
+// Nothing but fields, forest or desert there on the satellite map, unknown to OpenStreetMap, or a second copy of a town already in the list.
+const GHOST = new Set(["Mongolia|Choyr (Dornogovi)", "North Korea|Songwon", "North Korea|Changam-chon", "Somalia|El Dibir", "DR Congo|Mwene", "DR Congo|Bakwa", "DR Congo|Tshilenge",
+  "Nigeria|Chakwama", "Bangladesh|Nagar Naluakot", "Bangladesh|Mohammadpur", "Vietnam|Phước Hòa", "Philippines|Jose Rizal"]);
 const byCC = new Map();
 for (const c of G) {
+  if (NOT_IT.has(c.geonameid)) continue;
   c.ll = [c.longitude, c.latitude]; c.alt = c.alternatenames.filter(Boolean).length; c.far = nearest(c.ll);
   if (c.far < 18 || (c.alt < 8 && c.population < 150000 && c.far < 390)) continue; // suburbs and places nobody would ask
   if (/[0-9]|raion|district|township|municipality|county|subdistrict/i.test(c.name)) continue;
@@ -59,6 +67,12 @@ for (const [cc, list] of byCC) {
     towns.push([name, co.n, a1 ? a1.n : "", r3(c.latitude), r3(c.longitude), c.population, 5, 0]);
   }
 }
+for (let i = towns.length - 1; i >= 0; i--) {
+  const k = towns[i][1] + "|" + towns[i][0], p = POINTS[k];
+  if (GHOST.delete(k)) towns.splice(i, 1);
+  else if (p) [towns[i][3], towns[i][4]] = p;
+}
+if (GHOST.size) throw new Error("no such town: " + [...GHOST].join(", "));
 // Right place, but the simplified map has no shape there, or draws it as part of a neighbor or of France.
 const OK = new Set(["Rock of Gibraltar", "Iwo Jima", "Banda Islands", "Victoria Falls", "Dry Tortugas", "Great Blue Hole", "Mount Pelée", "Guiana Space Centre", "Devil's Island", "Iguazu Falls", "Fernando de Noronha", "Bikini Atoll", "Battle of Tarawa", "Pitcairn"]);
 let bad = 0;

@@ -2,7 +2,7 @@
 // Towns come from GeoNames (CC BY 4.0) as packed in the Python package geonamescache, data/cities1000.json.
 // Usage: NODE_PATH=<dir with d3-geo, topojson-client> node tools/build_places.js <cities1000.json>
 const fs = require("fs"), path = require("path"), d3 = require("d3-geo"), topo = require("topojson-client");
-const D = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "geo.json"), "utf8")), SITES = require("./src/sites.js");
+const D = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "geo.json"), "utf8")), SITES = require("./src/sites.js"), { TOWN_NAME } = require("./src/city_fixes.js");
 const G = Object.values(JSON.parse(fs.readFileSync(process.argv[2], "utf8")));
 const norm = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const slug = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, ""); // same ids as app.js
@@ -66,6 +66,12 @@ for (const [cc, list] of byCC) {
     have.add(slug(co.n) + "|" + slug(name)); got.push(c); n++;
     towns.push([name, co.n, a1 ? a1.n : "", r3(c.latitude), r3(c.longitude), c.population, 5, 0]);
   }
+}
+for (const co in TOWN_NAME) for (const n in TOWN_NAME[co]) {
+  const t = towns.find(t => t[1] === co && t[0] === n), id = slug(co) + "|" + slug(TOWN_NAME[co][n]);
+  if (!t) throw new Error("city_fixes.js: no such town: " + co + "|" + n);
+  if (id !== slug(co) + "|" + slug(n) && have.has(id)) throw new Error("two places called " + id);
+  t[0] = TOWN_NAME[co][n]; have.add(id);
 }
 for (let i = towns.length - 1; i >= 0; i--) {
   const k = towns[i][1] + "|" + towns[i][0], p = POINTS[k];

@@ -312,7 +312,7 @@ cities: {
 },
 "India": {
   "Kolkata": ["On the Hooghly River, a branch of the Ganges delta, upstream from the Sundarbans.", [[88.35, 22.55, "Hooghly River"]]],
-  "Allahabad": ["Where the Ganges and the Yamuna meet (now called Prayagraj).", [[81.89, 25.42, "Ganges meets Yamuna"]]],
+  "Prayagraj": ["Where the Ganges and the Yamuna meet (called Allahabad until 2018).", [[81.89, 25.42, "Ganges meets Yamuna"]]],
   "Mumbai": ["On a narrow peninsula of former islands, sticking south into the Arabian Sea.", [[72.83, 18.93, "the peninsula"]]]
 },
 "Iraq": {

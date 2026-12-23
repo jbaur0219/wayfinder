@@ -24,12 +24,12 @@ CHOICE = {
     "geonames": {
         "Argentina|Santa Fe", "Brazil|Belém", "Brazil|Manaus", "Brazil|Marabá", "Brazil|Porto Velho", "Cambodia|Tbeng Meanchey", "China|Baotou",
         "China|Bengbu", "China|Binzhou", "China|Bozhou", "China|Changzhou", "China|Chenzhou", "China|Dongying", "China|Haikou", "China|Hangu",
-        "China|Hechi", "China|Hengyang", "China|Huainan", "China|Huangshi", "China|Jian", "China|Jinan", "China|Jingdezhen", "China|Jiujiang",
+        "China|Hechi", "China|Hengyang", "China|Huainan", "China|Huangshi", "China|Ji'an", "China|Jinan", "China|Jingdezhen", "China|Jiujiang",
         "China|Korla", "China|Loudi", "China|Luoyang", "China|Meishan", "China|Mengzi", "China|Nantong", "China|Pingxiang", "China|Quanzhou",
-        "China|Shihezi", "China|Suining", "China|Taian", "China|Taizhou", "China|Weifang", "China|Weinan", "China|Xiangtan", "China|Xinyang",
-        "China|Yaan", "China|Yinchuan", "China|Yining", "China|Yuci", "China|Yueyang", "China|Zaozhuang", "China|Zhenjiang", "Colombia|Bogota",
+        "China|Shihezi", "China|Suining", "China|Tai'an", "China|Taizhou", "China|Weifang", "China|Weinan", "China|Xiangtan", "China|Xinyang",
+        "China|Ya'an", "China|Yinchuan", "China|Yining", "China|Yuci", "China|Yueyang", "China|Zaozhuang", "China|Zhenjiang", "Colombia|Bogotá",
         "Costa Rica|Tamarindo", "Egypt|Hurghada", "India|Gwalior", "India|Kochi", "India|Sangli", "Indonesia|Balikpapan", "Indonesia|Batam",
-        "Indonesia|Jambi", "Indonesia|Tarakan", "Iran|Abadan", "Iran|Bandar-e Bushehr", "Iran|Lar", "Iraq|Baghdad", "Italy|Monte Argentario",
+        "Indonesia|Jambi", "Indonesia|Tarakan", "Iran|Abadan", "Iran|Bushehr", "Iran|Lar", "Iraq|Baghdad", "Italy|Monte Argentario",
         "Japan|Kōriyama", "Japan|Maizuru", "Japan|Tsukuba", "Kenya|Voi", "Libya|Bani Walid", "Mozambique|Chimoio", "Nigeria|Gombe", "Russia|Pechora",
         "Rwanda|Kigali", "Saudi Arabia|Al-Ula", "Saudi Arabia|Jeddah", "Sierra Leone|Freetown", "South Africa|Soweto", "South Korea|Cheonan",
         "South Korea|Gongju", "South Korea|Gwangju", "South Korea|Yangju", "Spain|Las Palmas", "Taiwan|Sanzhi", "Tanzania|Kasulu", "Thailand|Phayao",
@@ -38,8 +38,8 @@ CHOICE = {
     },
     "keep": {
         "China|Xinxiang", "China|Yantai", "China|Baoji", "China|Rizhao", "China|Wuhu", "China|Wuzhou", "China|Zhengzhou", "China|Yancheng",
-        "China|Dezhou", "China|Dongguan", "China|Xiamen", "China|Yiyang", "China|Jiaozuo", "China|Fushun", "China|Ürümqi", "China|Maanshan",
-        "China|Shangqiu", "China|Wenzhou", "China|Jinxi", "South Korea|Yeosu", "South Korea|Daejeon", "Japan|Ishigaki",
+        "China|Dezhou", "China|Dongguan", "China|Xiamen", "China|Yiyang", "China|Jiaozuo", "China|Fushun", "China|Ürümqi", "China|Ma'anshan",
+        "China|Shangqiu", "China|Wenzhou", "China|Huludao", "South Korea|Yeosu", "South Korea|Daejeon", "Japan|Ishigaki",
         "Bangladesh|Dhaka", "China|Hangzhou", "China|Jinshi", "China|Mianyang", "China|Tianjin", "China|Zhanjiang", "Ivory Coast|Débélé",
         "Kiribati|Tarawa"
     },  # our old point was the best: the others marked a new city hall across town (some of these agree with each other)
@@ -47,28 +47,28 @@ CHOICE = {
 # In New Zealand the points are the middle of each council area, often in the hills.
 GEONAMES_COUNTRIES = {"New Zealand"}
 SEEN = {
-    "China|Jianmen", "China|Jiaojing", "China|Mudangiang",
+    "China|Tianmen", "China|Jiaojiang", "China|Mudanjiang",
     "Albania|Kopliku i Siperm", "Algeria|Algiers", "Angola|Cameia", "Argentina|Posadas", "Azerbaijan|Baku", "Belarus|Mazyr", "Benin|Dassa-Zoumè",
-    "Bosnia and Herzegovina|Sarajevo", "Botswana|Mochudi", "Botswana|Tshabong", "Brazil|Brasília", "Brazil|Campo Grande", "Brazil|Jaboatao",
+    "Bosnia and Herzegovina|Sarajevo", "Botswana|Mochudi", "Botswana|Tshabong", "Brazil|Brasília", "Brazil|Campo Grande", "Brazil|Jaboatão",
     "Brunei|Kuala Belait", "Canada|Abbotsford", "Canada|Kitchener", "Canada|Toronto", "Central African Republic|Bangui", "China|Dunhuang",
     "China|Hailar", "China|Jiamusi", "China|Jinghong", "China|Liaocheng", "China|Nanchang", "China|Qinzhou", "China|Tianshui", "China|Xilin Hot",
     "China|Xuzhou", "China|Yingtan", "China|Yumen", "China|Zhangjiakou", "China|Zhuozhou", "Colombia|Barranquilla", "Colombia|Buenaventura",
     "Colombia|Cartagena", "Colombia|Tumaco", "Congo (Brazzaville)|Divenié", "Curaçao|Willemstad", "Egypt|Shalateen", "Egypt|Sharm el-Sheikh",
     "Equatorial Guinea|Añisoc", "Eritrea|Dehalak Kebir", "Gabon|Tsogni", "Georgia|Rustavi", "Guinea|Conakry", "Guinea|Kamsar", "Guinea|Kindia",
-    "Honduras|Dulce Nombre de Culmí", "Honduras|Puerto Cortez", "India|Bhilai", "India|Gandhinagar", "India|Hyderabad", "India|Indore",
-    "India|Jaipur", "India|Jodhpur", "India|Mangaluru", "India|Ranchi", "India|Tuticorin", "India|Vishakhapatnam", "Indonesia|Jakarta",
+    "Honduras|Dulce Nombre de Culmí", "Honduras|Puerto Cortés", "India|Bhilai", "India|Gandhinagar", "India|Hyderabad", "India|Indore",
+    "India|Jaipur", "India|Jodhpur", "India|Mangaluru", "India|Ranchi", "India|Tuticorin", "India|Visakhapatnam", "Indonesia|Jakarta",
     "Indonesia|Palembang", "Iran|Bandar-e Emam Khomeyni", "Iraq|Basra", "Iraq|Najaf", "Ivory Coast|Abidjan", "Japan|Kagoshima", "Japan|Kanazawa",
     "Japan|Kitakyūshū", "Japan|Miyakojima", "Japan|Saga", "Japan|Tokyo", "Japan|Yamagata", "Kazakhstan|Almaty", "Kazakhstan|Astana",
     "Kazakhstan|Oral", "Laos|Luang Namtha", "Laos|Thakhek", "Madagascar|Antsiranana", "Madagascar|Morondava", "Malawi|Lilongwe", "Mali|Bamako",
     "Mauritania|Nouadhibou", "Mexico|Manzanillo", "Mexico|Tampico", "Mexico|Tijuana", "Myanmar|Kalemyo",
     "Myanmar|Kēng Tung", "Myanmar|Naypyidaw", "Nepal|Pokhara", "Nicaragua|Managua", "Nigeria|Dutse", "North Korea|Tokchon", "Oman|Muscat",
     "Pakistan|Islamabad", "Pakistan|Lahore", "Panama|Unión Chocó", "Paraguay|Ciudad del Este", "Paraguay|Villarrica", "Peru|Piura",
-    "Romania|Piatra-Neamt", "Russia|Barnaul", "Russia|Bryansk", "Russia|Gorno Altaysk", "Russia|Krasnoyarsk", "Russia|Lipetsk",
+    "Romania|Piatra Neamț", "Russia|Barnaul", "Russia|Bryansk", "Russia|Gorno Altaysk", "Russia|Krasnoyarsk", "Russia|Lipetsk",
     "Russia|Petropavlovsk-Kamchatsky", "Russia|Prokopyevsk", "Russia|Raduzhny", "Russia|Saratov", "Russia|Tolyatti", "Russia|Udachny",
     "Saudi Arabia|Al Jubayl", "Saudi Arabia|Najran", "Saudi Arabia|Riyadh", "Somalia|Buaale", "South Africa|Thohoyandou", "South Korea|Busan",
     "South Korea|Suwon", "Suriname|Paramaribo", "Sweden|Kiruna", "Taiwan|New Taipei", "Taiwan|Taichung", "Taiwan|Taipei", "Tajikistan|Dushanbe",
-    "Tanzania|Kibaha", "Thailand|Lop Buri", "Thailand|Nonthaburi", "Turkmenistan|Türkmenbaşy", "United Arab Emirates|Al Ayn",
-    "United Arab Emirates|Dubai", "United States|Cedar Rapids", "United States|Chicago", "United States|Fort Wayne", "United States|Ft.  Worth",
+    "Tanzania|Kibaha", "Thailand|Lop Buri", "Thailand|Nonthaburi", "Turkmenistan|Türkmenbaşy", "United Arab Emirates|Al Ain",
+    "United Arab Emirates|Dubai", "United States|Cedar Rapids", "United States|Chicago", "United States|Fort Wayne", "United States|Fort Worth",
     "United States|Hilton Head Island", "United States|Lexington", "United States|Lincoln", "United States|Riverside",
     "United States|St. Petersburg", "United States|Tucson", "Uzbekistan|Angren", "Uzbekistan|Tashkent", "Venezuela|Barquisimeto",
     "Venezuela|Caracas", "Venezuela|Ciudad Guayana", "Venezuela|Punta Cardón", "Vietnam|Ho Chi Minh City", "Zambia|Chingola", "Zimbabwe|Lupane"
@@ -80,12 +80,7 @@ POINT = {
 }
 # Spelled differently from every name in the two sources.
 ALIAS = {
-    "Romania|Alba Lulia": "Alba Iulia", "Romania|Sfintu-Gheorghe": "Sfântu Gheorghe", "Norway|Bærum": "Sandvika", "Kuwait|Hawalli": "حولي",
-    "United States|Barlett": "Bartlett", "Iraq|Az Aubayr": "Az Zubayr", "Azerbaijan|Sumqayt": "Sumqayıt", "North Korea|Hyeson": "Hyesan",
-    "China|Ninde": "Ningde", "Czechia|Pizen": "Plzeň", "China|Xiangtai": "Xingtai", "China|Jiaojing": "Jiaojiang", "India|Raurkela": "Rourkela",
-    "Iran|Khomeini Shahr": "Khomeyni Shahr", "Algeria|Tlimcen": "Tlemcen", "Algeria|Tiarat": "Tiaret", "Cyprus|Lemosos": "Limassol",
-    "China|Jianmen": "Tianmen", "China|Zhaotang": "Zhaotong", "China|Mudangiang": "Mudanjiang", "Uzbekistan|Urgentch": "Urgench",
-    "Lesotho|Mafetang": "Mafeteng", "China|Shenyeng": "Shenyang",
+    "Norway|Bærum": "Sandvika", "Kuwait|Hawalli": "حولي", "Azerbaijan|Sumgait": "Sumqayıt", "Iran|Khomeini Shahr": "Khomeyni Shahr",
 }
 
 LETTERS = str.maketrans({"ı": "i", "đ": "d", "ł": "l", "ø": "o", "ß": "ss", "æ": "ae", "ə": "a", "ð": "d", "þ": "th"})

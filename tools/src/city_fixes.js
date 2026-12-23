@@ -11,11 +11,11 @@ const REGION = {
   "Indonesia|Bekasi": "West Java", "Russia|Abakan": "Republic of Khakassia", "Russia|Podolsk": "Moscow Oblast", "Russia|Sevastopol": "Sevastopol",
   "Venezuela|Los Teques": "Miranda", "Vietnam|Can Tho": "Cần Thơ", "Myanmar|Naypyidaw": "Naypyidaw Union Territory",
   "Philippines|Tacloban": "Eastern Visayas", "New Zealand|Wellington": "Wellington", "Peru|Callao": "Callao",
-  "Japan|Hakodate": "Hokkaidō", "Egypt|Hurghada": "Red Sea", "Morocco|Ad Dakhla": "Dakhla-Oued Ed-Dahab", "France|Cayenne": "French Guiana",
+  "Japan|Hakodate": "Hokkaidō", "Egypt|Hurghada": "Red Sea", "Morocco|Dakhla": "Dakhla-Oued Ed-Dahab", "France|Cayenne": "French Guiana",
   "Colombia|San Andrés": "San Andrés y Providencia", "DR Congo|Goma": "North Kivu",
   // Everywhere else: wrong region.
-  "Nepal|Kathmandu": "Bagmati", "Nepal|Lalitpur": "Bagmati", "Nepal|Pokhara": "Gandaki", "Nepal|Biratnagar": "Koshi", "Nepal|Nepalganj": "Lumbini",
-  "Nepal|Dhangarhi": "Sudurpashchim", "Romania|Tulcea": "Tulcea", "Albania|Tirana": "Tirana", "Tunisia|L'Ariana": "Ariana", "Vatican|Vatican City": "",
+  "Nepal|Kathmandu": "Bagmati", "Nepal|Lalitpur": "Bagmati", "Nepal|Pokhara": "Gandaki", "Nepal|Biratnagar": "Koshi", "Nepal|Nepalgunj": "Lumbini",
+  "Nepal|Dhangadhi": "Sudurpashchim", "Romania|Tulcea": "Tulcea", "Albania|Tirana": "Tirana", "Tunisia|Ariana": "Ariana", "Vatican|Vatican City": "",
   "United Kingdom|London": "Greater London", "United Kingdom|Reading": "Berkshire", "United Kingdom|Middlesbrough": "Middlesbrough",
   "Paraguay|San Lorenzo": "Central", "Syria|Douma": "Rif Dimashq", "Lebanon|Zahlé": "Beqaa", "Moldova|Tiraspol": "Transnistria",
   "Eritrea|Asmara": "Maekel", "Eritrea|Keren": "Anseba", "Eritrea|Mendefera": "Debub", "Eritrea|Massawa": "Semenawi Keyih Bahri",
@@ -23,7 +23,7 @@ const REGION = {
   "Congo (Brazzaville)|Brazzaville": "Brazzaville", "Congo (Brazzaville)|Pointe-Noire": "Pointe-Noire", "Benin|Cotonou": "Littoral",
   "Guyana|Georgetown": "Demerara-Mahaica", "Iceland|Reykjavík": "Capital Region", "Papua New Guinea|Port Moresby": "National Capital District",
   "Solomon Islands|Honiara": "Honiara", "Turkmenistan|Ashgabat": "Ashgabat", "Tajikistan|Dushanbe": "Dushanbe", "North Macedonia|Skopje": "Skopje",
-  "Uganda|Mbale": "Mbale", "Uganda|Arua": "Arua", "Libya|Tripoli": "Tripoli", "Libya|Darnah": "Derna", "Libya|Gharyan": "Jabal al Gharbi",
+  "Uganda|Mbale": "Mbale", "Uganda|Arua": "Arua", "Libya|Tripoli": "Tripoli", "Libya|Derna": "Derna", "Libya|Gharyan": "Jabal al Gharbi",
   // Regions that have since been split, renamed or abolished.
   "Bangladesh|Rangpur": "Rangpur", "Bangladesh|Mymensingh": "Mymensingh", "Bangladesh|Jamalpur": "Mymensingh", "Ghana|Sunyani": "Bono",
   "Kenya|Nyeri": "Nyeri", "Kenya|Embu": "Embu", "Kenya|Kakamega": "Kakamega", "Kenya|Garissa": "Garissa", "Kenya|Nakuru": "Nakuru",
@@ -39,7 +39,7 @@ const REGION = {
   "Ivory Coast|Abengourou": "Comoé", "Ivory Coast|Yamoussoukro": "Yamoussoukro", "Ivory Coast|Abidjan": "Abidjan",
   // Garbled, misspelled or missing in the source.
   "Tunisia|Medenine": "Medenine", "Tunisia|Kasserine": "Kasserine", "Algeria|Tébessa": "Tébessa", "Algeria|Sétif": "Sétif", "Algeria|Tamanrasset": "Tamanrasset",
-  "Azerbaijan|Ganca": "Ganja", "Azerbaijan|Saki": "Shaki", "Palestine|Al Khalil": "West Bank", "Palestine|Gaza City": "Gaza Strip",
+  "Azerbaijan|Ganja": "Ganja", "Azerbaijan|Sheki": "Sheki", "Palestine|Hebron": "West Bank", "Palestine|Gaza City": "Gaza Strip",
   "Syria|Dar'a": "Daraa", "Syria|Al Hasakah": "Al-Hasakah", "Syria|Latakia": "Latakia", "Syria|Homs": "Homs", "Syria|Aleppo": "Aleppo",
   "Iraq|Samarra": "Salah ad-Din", "Iraq|As Samawah": "Al-Muthanna", "Paraguay|Ciudad del Este": "Alto Paraná", "Mozambique|Lichinga": "Niassa",
   "Cambodia|Prey Veng": "Prey Veng", "Guatemala|Quetzaltenango": "Quetzaltenango"
@@ -48,23 +48,23 @@ const REGION = {
 // Marked "Admin-1 capital" in the source, but the region's capital is another city.
 const NOT_CAPITAL = [
   "Afghanistan|Baghlan", "Bangladesh|Jamalpur", "Botswana|Francistown", "Botswana|Lobatse", "Brazil|Niterói", "Brazil|Timon", "Chile|San Fernando",
-  "China|Fushun", "China|Zhaotang", "Cuba|Manzanillo", "DR Congo|Mwene-Ditu", "DR Congo|Uvira",
-  "Ethiopia|Arba Minch", "Ethiopia|Asela", "Ethiopia|Debre Markos", "Ethiopia|Dese", "Ethiopia|Gondar", "Ethiopia|Jima", "Ethiopia|Nekemte",
-  "France|Metz", "Greece|Alexandroupoli", "Greece|Chalkida", "Greece|Hania", "Greece|Kalamata", "Greece|Katerini", "Greece|Kavala", "Greece|Rodos",
-  "Greece|Seres", "Greece|Volos", "Greece|Xanthi", "Guinea|Gueckedou", "Guinea|Kissidougou", "Guinea|Siguiri", "Indonesia|Sumenep", "Indonesia|Tuban",
+  "China|Fushun", "China|Zhaotong", "Cuba|Manzanillo", "DR Congo|Mwene-Ditu", "DR Congo|Uvira",
+  "Ethiopia|Arba Minch", "Ethiopia|Asela", "Ethiopia|Debre Markos", "Ethiopia|Dessie", "Ethiopia|Gondar", "Ethiopia|Jimma", "Ethiopia|Nekemte",
+  "France|Metz", "Greece|Alexandroupolis", "Greece|Chalkida", "Greece|Chania", "Greece|Kalamata", "Greece|Katerini", "Greece|Kavala", "Greece|Rhodes",
+  "Greece|Serres", "Greece|Volos", "Greece|Xanthi", "Guinea|Gueckedou", "Guinea|Kissidougou", "Guinea|Siguiri", "Indonesia|Sumenep", "Indonesia|Tuban",
   "Iraq|Samarra", "Ivory Coast|Agboville", "Ivory Coast|Bouaflé", "Ivory Coast|Divo", "Ivory Coast|Soubré", "Japan|Kitakyūshū", "Japan|Tomakomai", "Kazakhstan|Shymkent",
-  "Malaysia|Kelang", "Morocco|Kenitra", "Morocco|Meknes", "Morocco|Safi", "Morocco|Settat", "Morocco|Taza", "Mozambique|Maxixe", "Nepal|Bhairawa", "Nepal|Dhangarhi", "Nepal|Nepalganj", "New Zealand|Hastings", "New Zealand|Tauranga",
-  "Nigeria|Gashua", "Nigeria|Onitsha", "Norway|Bærum", "Norway|Trondheim", "Poland|Elbląg", "Russia|Komsomolsk na Amure", "Russia|Sevastopol",
+  "Malaysia|Klang", "Morocco|Kenitra", "Morocco|Meknes", "Morocco|Safi", "Morocco|Settat", "Morocco|Taza", "Mozambique|Maxixe", "Nepal|Bhairawa", "Nepal|Dhangadhi", "Nepal|Nepalgunj", "New Zealand|Hastings", "New Zealand|Tauranga",
+  "Nigeria|Gashua", "Nigeria|Onitsha", "Norway|Bærum", "Norway|Trondheim", "Poland|Elbląg", "Russia|Komsomolsk-on-Amur", "Russia|Sevastopol",
   "Rwanda|Butare", "Rwanda|Gisenyi", "Rwanda|Gitarama", "Rwanda|Ruhengeri", "South Sudan|Yei", "Sudan|El Manaqil", "Sudan|Kosti", "Sudan|Omdurman",
   "Tajikistan|Kulob", "Togo|Bassar", "Togo|Kpalimé", "Turkmenistan|Türkmenbaşy", "Uganda|Entebbe", "Uruguay|Punta del Este",
   "Vietnam|Châu Đốc", "Vietnam|Quảng Trị", "Vietnam|Vung Tau",
   // capitals of provinces merged away in 2025, or whose new province is run from another city
   "Vietnam|Bạc Liêu", "Vietnam|Bến Tre", "Vietnam|Cao Lãnh", "Vietnam|Hai Duong", "Vietnam|Hoa Binh", "Vietnam|Kon Tum", "Vietnam|Lào Cai", "Vietnam|Long Xuyen",
-  "Vietnam|Phan Rang", "Vietnam|Phan Thiet", "Vietnam|Play Ku", "Vietnam|Sóc Trăng", "Vietnam|Tây Ninh", "Vietnam|Thái Bình", "Vietnam|Thu Dau Mot", "Vietnam|Tra Vinh", "Vietnam|Tuy Hòa",
+  "Vietnam|Phan Rang", "Vietnam|Phan Thiet", "Vietnam|Pleiku", "Vietnam|Sóc Trăng", "Vietnam|Tây Ninh", "Vietnam|Thái Bình", "Vietnam|Thu Dau Mot", "Vietnam|Tra Vinh", "Vietnam|Tuy Hòa",
   "Zambia|Livingstone"
 ];
 const CAPITAL = [
-  "DR Congo|Kolwezi", "DR Congo|Tshikapa", "France|Strasbourg", "Indonesia|Gorontalo", "Japan|Fukuoka", "Japan|Sapporo",
+  "Turkey|Adapazarı", "DR Congo|Kolwezi", "DR Congo|Tshikapa", "France|Strasbourg", "Indonesia|Gorontalo", "Japan|Fukuoka", "Japan|Sapporo",
   // regional centers. Bacolod shares Negros with Dumaguete; Bangsamoro is still run from Cotabato while its new seat in Parang is built (August 2026).
   "Philippines|Bacolod", "Philippines|Baguio", "Philippines|Cagayan de Oro", "Philippines|Cebu", "Philippines|Cotabato", "Philippines|Davao", "Philippines|Iloilo", "Philippines|Legazpi", "Philippines|Tacloban"
 ];
@@ -76,7 +76,7 @@ const ROW = {
   "Mexico|Mazatlán": ["Mazatlán", "Mexico", "Sinaloa", 23.222, -106.419, 368204, 4, 0],
   "Niger|Niamey": ["Niamey", "Niger", "Niamey", 13.514, 2.11, 915000, 2, 1],
   "Mauritania|Saint-Louis": ["Saint-Louis", "Senegal", "Saint-Louis", 16.018, -16.49, 220792, 4, 2],
-  // Old, renamed or garbled city names. app.js moves saved progress to the new names (RENAMED).
+  // Old, renamed or garbled city names. app.js moves saved progress to the new names (RENAMED). Plain spelling fixes are in CITY_NAME below.
   "Kazakhstan|Nur-Sultan": ["Astana", "Kazakhstan", "Astana", 51.181, 71.428, 345604, 2, 1],
   "Kazakhstan|Mangyshlak": ["Aktau", "Kazakhstan", "Mangystau", 43.65, 51.167, 147443, 4, 2],
   "Kazakhstan|Oostanay": ["Kostanay", "Kazakhstan", "Kostanay", 53.221, 63.628, 236901, 4, 2],
@@ -91,6 +91,7 @@ const ROW = {
   "Pakistan|Sheikhu Pura": ["Sheikhupura", "Pakistan", "Punjab", 31.72, 73.99, 361303, 4, 0],
   "Pakistan|Sialkote": ["Sialkot", "Pakistan", "Punjab", 32.52, 74.56, 477396, 4, 0],
   "Pakistan|Saidu": ["Mingora", "Pakistan", "Khyber Pakhtunkhwa", 34.78, 72.363, 279914, 4, 0], // the big city beside Saidu Sharif, which had the whole Swat district's population
+  "Turkey|Sakarya": null, // the province's name, on a second dot at its capital Adapazarı
   "Algeria|Arak": null, // a desert hamlet carrying the population of Arak, Iran
   "Saudi Arabia|Al Hillah": null // a village carrying the population of Al Hillah, Iraq
 };
@@ -143,9 +144,115 @@ const ADD = [
 // Dots more than 12 km from the city itself, moved to the GeoNames position [lat, lon].
 // (Left alone: Xinxiang, Xuzhou and Yining, where GeoNames points at the county of the same name.)
 const MOVE = {
-  "Afghanistan|Bamian": [34.822, 67.827], "China|Liuzhou": [24.324, 109.407], "China|Maoming": [21.666, 110.914], "China|Shuangyashan": [46.677, 131.133], "China|Tianshui": [34.58, 105.742], "China|Tongchuan": [34.899, 108.951],
+  "Afghanistan|Bamyan": [34.822, 67.827], "China|Liuzhou": [24.324, 109.407], "China|Maoming": [21.666, 110.914], "China|Shuangyashan": [46.677, 131.133], "China|Tianshui": [34.58, 105.742], "China|Tongchuan": [34.899, 108.951],
   "China|Yongzhou": [26.424, 111.613], "China|Zhuozhou": [39.484, 116.005], "India|Bhatpara": [22.866, 88.401], "India|Bhuj": [23.254, 69.669],
   "Iran|Kashan": [34.002, 51.439], "Japan|Sendai": [38.267, 140.867], "Mexico|Irapuato": [20.671, -101.356], "Norway|Bærum": [59.891, 10.528], "Russia|Tolyatti": [53.53, 49.346], "Tunisia|Kasserine": [35.168, 8.837], "Venezuela|Mérida": [8.579, -71.169]
+};
+
+// City names that are misspelled, garbled, outdated or not the usual English one: { country: { name in cities.json: right name } }.
+// Compared with GeoNames and with the English names in OpenStreetMap. The other tables here, city_points.json and the app use the right name.
+// A new name here changes the city's id, so add it to RENAMED_CITIES in app.js too (tools/check_names.js checks that), and to the hand-written lists.
+const CITY_NAME = {
+  "Afghanistan": { "Bamian": "Bamyan", "Feyzabad": "Fayzabad", "Gardiz": "Gardez", "Kondoz": "Kunduz", "Meymaneh": "Maymana" },
+  "Algeria": { "Tiarat": "Tiaret", "Tlimcen": "Tlemcen" },
+  "Angola": { "Mbanza-Congo": "Mbanza Kongo" },
+  "Azerbaijan": { "Ganca": "Ganja", "Naxcivan": "Nakhchivan", "Saki": "Sheki", "Sumqayt": "Sumgait", "Yevlax": "Yevlakh" },
+  "Belgium": { "Antwerpen": "Antwerp", "Brugge": "Bruges", "Gent": "Ghent" },
+  "Brazil": { "Campos": "Campos dos Goytacazes", "Jaboatao": "Jaboatão" },
+  "Bulgaria": { "Khaskovo": "Haskovo" },
+  "Cambodia": { "Kompong Chhnang": "Kampong Chhnang" },
+  "China": { "Huaiyin": "Huai'an", "Jian": "Ji'an", "Jianmen": "Tianmen", "Jiaojing": "Jiaojiang", "Jinxi": "Huludao", "Luan": "Lu'an", "Maanshan": "Ma'anshan", "Mudangiang": "Mudanjiang", "Ninde": "Ningde", "Shenyeng": "Shenyang", "Taian": "Tai'an", "Xian": "Xi'an", "Xiangtai": "Xingtai", "Xuanzhou": "Xuancheng", "Yaan": "Ya'an", "Yingkow": "Yingkou", "Zhaotang": "Zhaotong" },
+  "Colombia": { "Bogota": "Bogotá" },
+  "Congo (Brazzaville)": { "Loubomo": "Dolisie" },
+  "Cuba": { "Pinar del Rio": "Pinar del Río" },
+  "Cyprus": { "Lemosos": "Limassol" },
+  "Czechia": { "Pizen": "Plzeň", "Usti Nad Labem": "Ústí nad Labem" },
+  "Denmark": { "København": "Copenhagen" },
+  "Dominican Republic": { "Higuey": "Higüey" },
+  "Egypt": { "Bur Said": "Port Said", "Dumyat": "Damietta", "Matruh": "Marsa Matruh" },
+  "El Salvador": { "Nueva San Salvador": "Santa Tecla" },
+  "Ethiopia": { "Dese": "Dessie", "Jima": "Jimma" },
+  "Germany": { "Nürnberg": "Nuremberg" },
+  "Greece": { "Alexandroupoli": "Alexandroupolis", "Hania": "Chania", "Ioanina": "Ioannina", "Iraklio": "Heraklion", "Patra": "Patras", "Rodos": "Rhodes", "Seres": "Serres" },
+  "India": { "Allahabad": "Prayagraj", "Barddhaman": "Bardhaman", "Davangere": "Davanagere", "Haora": "Howrah", "Jullundur": "Jalandhar", "Nasik": "Nashik", "Rajapalaiyam": "Rajapalayam", "Raurkela": "Rourkela", "Sholapur": "Solapur", "Simla": "Shimla", "Vishakhapatnam": "Visakhapatnam" },
+  "Iran": { "Bandar-e Bushehr": "Bushehr", "Bandar-e-Abbas": "Bandar Abbas" },
+  "Iraq": { "Az Aubayr": "Az Zubayr", "Irbil": "Erbil" },
+  "Jordan": { "Al Aqabah": "Aqaba", "Az Zarqa": "Zarqa" },
+  "Kazakhstan": { "Aqtobe": "Aktobe", "Petropavlovsk": "Petropavl", "Qaraghandy": "Karaganda", "Qyzylorda": "Kyzylorda", "Taldyqorghan": "Taldykorgan" },
+  "Laos": { "Louangphrabang": "Luang Prabang", "Pakxe": "Pakse" },
+  "Lebanon": { "Saida": "Sidon", "Ṭarābulus": "Tripoli" },
+  "Lesotho": { "Mafetang": "Mafeteng" },
+  "Libya": { "Banghazi": "Benghazi", "Darnah": "Derna", "Marzuq": "Murzuq", "Tubruq": "Tobruk" },
+  "Malaysia": { "Kelang": "Klang", "Kota Baharu": "Kota Bharu" },
+  "Mexico": { "Ciudad Obregon": "Ciudad Obregón", "Nezahualcoyotl": "Nezahualcóyotl" },
+  "Morocco": { "Ad Dakhla": "Dakhla", "Goulimine": "Guelmim" },
+  "Myanmar": { "Pa-an": "Hpa-An" },
+  "Nepal": { "Dhangarhi": "Dhangadhi", "Nepalganj": "Nepalgunj" },
+  "Nicaragua": { "Granada\u200e": "Granada" },
+  "Nigeria": { "Oshogbo": "Osogbo" },
+  "North Korea": { "Hyeson": "Hyesan" },
+  "Palestine": { "Al Khalil": "Hebron" },
+  "Papua New Guinea": { "Mt.  Hagen": "Mount Hagen" },
+  "Romania": { "Alba Lulia": "Alba Iulia", "Piatra-Neamt": "Piatra Neamț", "Rimnicu Vilcea": "Râmnicu Vâlcea", "Sfintu-Gheorghe": "Sfântu Gheorghe", "Tirgu Mures": "Târgu Mureș" },
+  "Russia": { "Archangel": "Arkhangelsk", "Komsomolsk na Amure": "Komsomolsk-on-Amur", "Naberezhnyye Chelny": "Naberezhnye Chelny", "Orel": "Oryol", "Rostov": "Rostov-on-Don", "Velikiy Novgorod": "Veliky Novgorod", "Volzhskiy": "Volzhsky" },
+  "Saudi Arabia": { "Makkah": "Mecca", "Yanbu al Bahr": "Yanbu" },
+  "Somalia": { "Baydhabo": "Baidoa", "Kismaayo": "Kismayo" },
+  "Somaliland": { "Burco": "Burao" },
+  "South Africa": { "Port Elizabeth": "Gqeberha" },
+  "South Korea": { "Songnam": "Seongnam" },
+  "Spain": { "Granada\u200e": "Granada" },
+  "Sudan": { "Al-Ubayyid": "El Obeid", "Medani": "Wad Madani" },
+  "Sweden": { "Göteborg": "Gothenburg" },
+  "Switzerland": { "Luzern": "Lucerne", "Saint Gallen": "St. Gallen" },
+  "Syria": { "Ar Raqqah": "Raqqa", "Dayr az Zawr": "Deir ez-Zor", "Hamah": "Hama" },
+  "Taiwan": { "Douliou": "Douliu" },
+  "Tajikistan": { "Qurghonteppa": "Bokhtar" },
+  "Thailand": { "Sakhon Nakhon": "Sakon Nakhon", "Supham Buri": "Suphan Buri" },
+  "Tunisia": { "L'Ariana": "Ariana", "Qairouan": "Kairouan" },
+  "Turkey": { "Afyon": "Afyonkarahisar", "Corum": "Çorum", "Icel": "Mersin" },
+  "Ukraine": { "Khmelnytskyy": "Khmelnytskyi", "Kirovohrad": "Kropyvnytskyi", "Kryvyy Rih": "Kryvyi Rih", "Makiyivka": "Makiivka", "Mykolayiv": "Mykolaiv", "Odessa": "Odesa", "Uzhgorod": "Uzhhorod", "Vinnytsya": "Vinnytsia", "Zaporizhzhya": "Zaporizhzhia" },
+  "United Arab Emirates": { "Al Ayn": "Al Ain", "Al Fujayrah": "Fujairah", "Ras al Khaymah": "Ras Al Khaimah" },
+  "United Kingdom": { "Stoke": "Stoke-on-Trent" },
+  "United States": { "Barlett": "Bartlett", "Ft.  Worth": "Fort Worth", "St.  Paul": "St. Paul", "Washington,  D.C.": "Washington, D.C." },
+  "Uzbekistan": { "Fargona": "Fergana", "Qoqon": "Kokand", "Termiz": "Termez", "Urgentch": "Urgench" },
+  "Vietnam": { "Play Ku": "Pleiku", "Qui Nhon": "Quy Nhon" },
+  "Yemen": { "Al Hudaydah": "Hodeidah" }
+};
+// The same for the small towns that tools/build_places.js takes from GeoNames.
+const TOWN_NAME = {
+  "Algeria": { "Boumerdas": "Boumerdès" },
+  "Azerbaijan": { "Divichibazar": "Shabran", "Kyurdarmir": "Kurdamir" },
+  "Bhutan": { "Shemgang": "Zhemgang" },
+  "Bulgaria": { "Veliko Tŭrnovo": "Veliko Tarnovo" },
+  "China": { "Eerguna": "Ergun", "Jinshanlu": "Altay", "Rikaze": "Shigatse", "Yulinshi": "Yulin (Shaanxi)" },
+  "Comoros": { "Moutsamoudou": "Mutsamudu" },
+  "Denmark": { "Århus": "Aarhus" },
+  "East Timor": { "Baukau": "Baucau", "Manatutu": "Manatuto", "Pante Makasar": "Pante Macassar" },
+  "Ethiopia": { "Hagere Hiywet": "Ambo" },
+  "Germany": { "Eisleben Lutherstadt": "Eisleben", "Hansestadt Salzwedel": "Salzwedel", "Lubin": "Lübben", "Marburg an der Lahn": "Marburg", "Universitäts- und Hansestadt Greifswald": "Greifswald" },
+  "Ghana": { "Kpandu": "Kpando", "Obuase": "Obuasi", "Wankyi": "Wenchi" },
+  "Greece": { "Kórinthos": "Corinth", "Thívai": "Thebes" },
+  "Honduras": { "Puerto Cortez": "Puerto Cortés" },
+  "Iceland": { "Norðurþing": "Húsavík" },
+  "India": { "Kulu": "Kullu" },
+  "Iran": { "Herat": "Harat" },
+  "Iraq": { "Abu Ghurayb": "Abu Ghraib", "Al Fallujah": "Fallujah", "Baynjiwayn": "Penjwen", "Koysinceq": "Koy Sanjaq" },
+  "Italy": { "Siracusa": "Syracuse" },
+  "Japan": { "Honmachi": "Yatsushiro", "Tottori-shi": "Tottori" },
+  "Laos": { "Ban Houayxay": "Houayxay", "Muang Phôn-Hông": "Phonhong", "Muang Phônsavan": "Phonsavan" },
+  "Malaysia": { "Kuala Kubu Baharu": "Kuala Kubu Bharu" },
+  "Mexico": { "Heroica Ciudad de Juchitán de Zaragoza": "Juchitán" },
+  "Moldova": { "Căuşeni": "Căușeni", "Edineţ": "Edineț", "Floreşti": "Florești", "Hînceşti": "Hîncești", "Rîbniţa": "Rîbnița", "Rîşcani": "Rîșcani", "Teleneşti": "Telenești" },
+  "Mongolia": { "Dalandzadgad": "Dalanzadgad", "Moron": "Mörön" },
+  "Philippines": { "Magugpo Poblacion": "Tagum", "NIA Valencia": "Valencia" },
+  "Qatar": { "Al Khawr": "Al Khor", "Musayid": "Mesaieed" },
+  "Romania": { "Sighetu Marmaţiei": "Sighetu Marmației", "Vişeu de Sus": "Vișeu de Sus" },
+  "South Korea": { "Chinju": "Jinju", "Santyoku": "Samcheok" },
+  "Switzerland": { "Sitten": "Sion" },
+  "Syria": { "Ayn al Arab": "Kobani" },
+  "Ukraine": { "Chystyakove": "Chystiakove", "Hayvoron": "Haivoron", "Izyum": "Izium", "Kadiyivka": "Kadiivka", "Kamyanets-Podilskyi": "Kamianets-Podilskyi", "Kamyanske": "Kamianske", "Kupyansk": "Kupiansk", "Pervomaysk": "Pervomaisk", "Slovyansk": "Sloviansk", "Volodymyr-Volynskyi": "Volodymyr", "Zvyahel": "Zviahel" },
+  "United Arab Emirates": { "Khawr Fakkan": "Khor Fakkan", "Umm Al Quwain City": "Umm Al Quwain" },
+  "Uzbekistan": { "Xiva": "Khiva" }
 };
 
 // Region names that are wrong or misspelled in borders.json. Key "Country|Old name". app.js moves saved progress to the new names (RENAMED).
@@ -153,4 +260,4 @@ const REGION_NAME = {
   "Peru|Cusco Departament": "Cusco", "Czechia|Plzeň-": "Plzeň",
   "Ecuador|Napo": "Tungurahua", "Ecuador|Tungurahua": "Napo" // the two outlines had each other's name
 };
-module.exports = { REGION, NOT_CAPITAL, CAPITAL, ROW, ADD, MOVE, REGION_NAME };
+module.exports = { REGION, NOT_CAPITAL, CAPITAL, ROW, ADD, MOVE, REGION_NAME, CITY_NAME, TOWN_NAME };

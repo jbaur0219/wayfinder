@@ -105,6 +105,7 @@ function loadState(raw) {
   if (raw.days) s.days = raw.days;
   if (raw.q) s.q = raw.q;
   if (raw.daily) s.daily = raw.daily;
+  const day = s.daily[localDate()]; if (day && !day.ids) delete s.daily[localDate()]; // started before Daily was five cities: today begins again
   if (raw.match && Array.isArray(raw.match.hist)) s.match = { cur: raw.match.cur || null, hist: raw.match.hist };
   if (raw.best) s.best = raw.best;
   if (raw.intro) s.intro = true;
@@ -566,7 +567,7 @@ function pickEndless() {
   const fresh = pool.filter(notRecent);
   return rnd(fresh.length ? fresh : pool);
 }
-// Whatever a match asked comes back in Review too, even when that kind of place isn't picked in the menu.
+// Whatever a match or the Daily asked comes back in Review too, even when that kind of place isn't picked in the menu.
 const inReview = it => inScope(it) || !!(rec(it.id) || {}).mt;
 const dueList = now => ITEMS.filter(it => inReview(it) && isDue(rec(it.id), now));
 // Review: fresh misses first, then whatever you are closest to forgetting, then weak spots.
@@ -590,7 +591,7 @@ function learn(it, score, grade = gradeFor(it, score)) {
   const now = Date.now(), r = S.items[it.id] || (S.items[it.id] = { s: 0, c: 0, m: 0 });
   schedule(r, it.id, grade, now);
   S.q++; r.s++; r.ls = score; r.lt = now; delete r.dq;
-  if (mode === "match") r.mt = 1;
+  if (mode === "match" || mode === "daily") r.mt = 1;
   if (score >= 70) r.c++;
   else { if (score < 40) r.m++; r.dq = S.q + (score < 40 ? 3 : 4); }
   const day = S.days[localDate(now)] || (S.days[localDate(now)] = { n: 0, sum: 0, ok: 0 });
@@ -601,19 +602,37 @@ function learn(it, score, grade = gradeFor(it, score)) {
 
 /* ================= daily 5 ================= */
 function seeded(str) { let h = 1779033703 ^ str.length; for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = h << 13 | h >>> 19; } return () => { h = Math.imul(h ^ h >>> 16, 2246822507); h = Math.imul(h ^ h >>> 13, 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; }; }
+// Five cities a day, one from each list in daily-data.js, so every round is harder than the one before. Each list is shuffled
+// once and then worked through day by day, so everyone gets the same five and a city only returns once its list has run out.
+let dailyPlan = null;
 function dailyItems(date) {
-  const r = seeded("wayfinder-" + date), pick = a => a[Math.floor(r() * a.length)];
-  const cities = ITEMS.filter(i => i.kind === "city" && i.tier <= 2).sort((a, b) => a.id < b.id ? -1 : 1);
-  const regions = ITEMS.filter(i => i.kind === "region" && i.tier <= 2).sort((a, b) => a.id < b.id ? -1 : 1);
-  const out = [], used = new Set();
-  const take = (pool, n) => { let guard = 0; while (n > 0 && guard++ < 500) { const it = pick(pool); if (used.has(it.co)) continue; used.add(it.co); out.push(it); n--; } };
-  take(cities, 3); take(regions, 2);
-  for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
-  return out;
+  const had = S.daily[date]; // a day already started keeps its cities, even when the lists change under it
+  if (had && had.ids && had.ids.every(id => BYID.has(id))) return had.ids.map(id => BYID.get(id));
+  if (dailyPlan && dailyPlan.date === date) return dailyPlan.items;
+  const D = window.WF_DAILY, days = Math.max(0, Math.round((Date.parse(date) - Date.parse(D.start)) / DAY));
+  const lists = D.rounds.map((round, i) => {
+    const r = seeded("wayfinder-daily-" + i), l = Object.entries(round).flatMap(([co, names]) => names.split(", ").map(n => ({ co, id: "c-" + slug(co) + "-" + slug(n) })));
+    for (let k = l.length - 1; k > 0; k--) { const j = Math.floor(r() * (k + 1)); [l[k], l[j]] = [l[j], l[k]]; }
+    return l;
+  });
+  let picks;
+  for (let d = 0; d <= days; d++) { // five countries, and no more than two from one continent
+    const cos = new Set(), conts = {}, contOf = c => (COUNTRY.get(c.co) || {}).cont;
+    picks = lists.map(l => {
+      const at = Math.max(0, l.findIndex(c => !cos.has(c.co) && (conts[contOf(c)] || 0) < 2)), [c] = l.splice(at, 1);
+      l.push(c); cos.add(c.co); conts[contOf(c)] = (conts[contOf(c)] || 0) + 1;
+      return c;
+    });
+  }
+  // If the small towns didn't load, the next city on the list that did stands in.
+  const items = picks.map((c, i) => BYID.get(c.id) || BYID.get(lists[i].find(x => BYID.has(x.id) && !picks.some(p => p.co === x.co)).id));
+  dailyPlan = { date, items };
+  return items;
 }
 const today = () => localDate();
 const dayAvg = d => d.pn ? Math.round(d.pts / d.pn) : "–"; // points shown on guesses; lessons have none
-function dailyState() { const d = today(); return S.daily[d] || (S.daily[d] = { sc: [] }); }
+let dailyDay = today(); // the day being played: a game that runs past midnight stays on its own day
+function dailyState() { return S.daily[dailyDay] || (S.daily[dailyDay] = { ids: dailyItems(dailyDay).map(it => it.id), sc: [], km: [] }); }
 const dailyDone = (d = today()) => S.daily[d] && S.daily[d].sc.length >= 5;
 function dailyStreak() { let n = 0, t = Date.now(); if (!dailyDone(localDate(t))) t -= DAY; while (dailyDone(localDate(t))) { n++; t -= DAY; } return n; }
 function playStreak() { let n = 0, t = Date.now(); if (!S.days[localDate(t)]) t -= DAY; while (S.days[localDate(t)]) { n++; t -= DAY; } return n; }
@@ -750,7 +769,9 @@ const kindWord = it => it.kind === "city" ? (it.cap === 1 ? "Capital city" : it.
 // Small towns and match rounds name the state too, as in "City in Oklahoma, United States".
 const inState = it => it.kind === "city" && (it.tier === 5 || mode === "match") && stateOf(it) && it.a1 !== bareName(it) ? it.a1 + ", " : "";
 function showCard(it, tagText, tagCls) {
-  setCard(inState(it) ? bareName(it) : it.n, kindWord(it) + (it.kind === "nature" ? ", anywhere in the world" : " in " + (it.kind === "country" ? COUNTRY.get(it.n).cont : inState(it) + it.co)), tagText, tagCls);
+  // Daily: the city and its country, nothing else. Where those are the same word (Singapore), the continent.
+  if (mode === "daily") setCard(bareName(it), it.co.startsWith(it.n) ? COUNTRY.get(it.co).cont : it.co, tagText, tagCls);
+  else setCard(inState(it) ? bareName(it) : it.n, kindWord(it) + (it.kind === "nature" ? ", anywhere in the world" : " in " + (it.kind === "country" ? COUNTRY.get(it.n).cont : inState(it) + it.co)), tagText, tagCls);
   const dd = $("dailyDots");
   if (mode === "daily" || mode === "match") { const ds = mode === "match" ? S.match.cur : dailyState(); dd.hidden = false; paintSteps([0, 1, 2, 3, 4].map(i => i < ds.sc.length ? [1, scoreCol(ds.sc[i])] : [0])); }
   else dd.hidden = true;
@@ -769,7 +790,7 @@ function nextQuestion() {
   let it;
   if (mode === "daily") {
     const ds = dailyState(); if (ds.sc.length >= 5) return showSummary("daily");
-    it = dailyItems(today())[ds.sc.length];
+    it = dailyItems(dailyDay)[ds.sc.length];
   } else if (mode === "match") {
     const m = S.match.cur; if (matchDone()) return showSummary("match");
     it = BYID.get(m.ids[m.sc.length]);
@@ -829,7 +850,7 @@ function guess(giveUp) {
   const day = S.days[today()]; day.pn = (day.pn || 0) + 1; day.pts = (day.pts || 0) + res.pts; save();
   session.n++; session.sum += res.pts; session.streak = res.score >= 70 ? session.streak + 1 : 0;
   if (session.streak > S.best) S.best = session.streak;
-  if (mode === "daily") { dailyState().sc.push(res.pts); save(); }
+  if (mode === "daily") { const ds = dailyState(); ds.sc.push(res.pts); (ds.km = ds.km || []).push(res.dist == null ? null : Math.round(res.dist)); save(); }
   if (mode === "match") {
     const m = S.match.cur;
     res.round = m.sc.length; m.sc.push(res.pts); m.km.push(res.dist == null ? null : Math.round(res.dist));
@@ -990,7 +1011,7 @@ function practiceNature(g) { S.set.kinds = ["nature"]; S.set.nat = g ? [g] : [];
 function setMode(m) {
   if (!DATA_OK) return;
   if (m === "learn" || m === "home") return goHome(m === "learn" ? m : null);
-  if (m === "daily" && dailyDone()) return showSummary("daily");
+  if (m === "daily") { dailyDay = today(); if (dailyDone()) return showSummary("daily"); }
   clearTimeout(autoT);
   if (mode === "learn") lClear();
   leaveHome();
@@ -1104,7 +1125,7 @@ function renderHome() {
     endless: () => pool.length ? ["New places, one after another, for as long as you like.", "Play"] : ["Nothing to ask with these settings. Pick more kinds of places.", ""],
     match: () => [on ? "Round " + (mc.sc.length + 1) + " of 5 is waiting. " + plural(matchTotal(mc.sc), "point") + " so far." : "Five rounds from famous to obscure, scored out of 1,000." + (mh.length ? " Your best is " + Math.max(...mh.map(h => h.t)) + "." : ""), on ? "Continue match" : "Play match"],
     review: () => due ? [plural(due, "place") + (due === 1 ? " is" : " are") + " fading. Bring " + (due === 1 ? "it" : "them") + " back before you forget.", "Review " + due] : weak ? ["Nothing is due. Go over your weak spots instead.", "Drill " + plural(weak, "weak spot")] : ["Nothing to review yet." + nextUp(), ""],
-    daily: () => dailyDone() ? ["Done for today: " + ds.sc.reduce((a, b) => a + b, 0) + " of 500. Five new places at midnight.", "See results"] : ["The same five places for everyone today, scored out of 500." + (ds && ds.sc.length ? " Round " + (ds.sc.length + 1) + " is waiting." : ""), "Play Daily 5"],
+    daily: () => dailyDone() ? ["Done for today: " + ds.sc.reduce((a, b) => a + b, 0) + " of 500. Five new cities at midnight.", "See results"] : ["Five cities, from easy to hard. New ones every day." + (ds && ds.sc.length ? " Round " + (ds.sc.length + 1) + " is waiting." : ""), "Play Daily 5"],
     study: () => ["Satellite down to street level, with names on. Tap anything to see what it is.", "Open map"]
   }[STRIP.some(([k]) => k === m) ? m : "endless"]();
   const td = S.days[today()], run = playStreak();
@@ -1176,7 +1197,7 @@ $("homeBtn").addEventListener("click", () => mode === "learn" ? lExit() : goHome
 function stepMode(d) { const i = STRIP.findIndex(([k]) => k === S.mode) + d; if (STRIP[i]) pickMode(STRIP[i][0]); }
 // A finished match or Daily 5: back to the night, with the five places lit and named.
 function showSummary(kind) {
-  const list = kind === "match" ? S.match.cur.ids.map(id => BYID.get(id)) : dailyItems(today()), sc = kind === "match" ? S.match.cur.sc : dailyState().sc;
+  const list = kind === "match" ? S.match.cur.ids.map(id => BYID.get(id)) : dailyItems(dailyDay), sc = kind === "match" ? S.match.cur.sc : dailyState().sc;
   goHome(kind); drift.stop();
   lSetMarks(list.map((it, i) => it && { dot: true, ll: ptOf(it), text: bareName(it), cls: sc[i] >= 70 ? "ok" : "bad" }).filter(Boolean));
   kind === "match" ? matchSummary() : dailySummary();
@@ -1447,13 +1468,13 @@ function intro() {
   S.intro = true; save();
 }
 function dailySummary() {
-  const ds = S.daily[today()]; if (!ds || ds.sc.length < 5) return;
-  const items = dailyItems(today()), total = ds.sc.reduce((a, b) => a + b, 0);
+  const ds = S.daily[dailyDay]; if (!ds || ds.sc.length < 5) return;
+  const items = dailyItems(dailyDay), back = items.filter(it => { const r = rec(it.id); return r && r.ls < 70; }).length, total = ds.sc.reduce((a, b) => a + b, 0);
   const emo = ds.sc.map(s => s >= 95 ? "🟩" : s >= 80 ? "🟢" : s >= 50 ? "🟨" : "🟥").join("");
   const share = "Wayfinder Daily 5 · " + new Date().toLocaleDateString(undefined, { month: "short", day: "numeric" }) + "\n" + emo + " " + total + "/500\n" + location.href.split(/[?#]/)[0];
-  modal("<div class='hero'><b>" + total + "</b><span>out of 500 in today's Daily 5</span></div><div class='rounds'>" + ds.sc.map((s, i) => "<i style='background:" + scoreCol(s) + ";animation-delay:" + i * 90 + "ms'></i>").join("") + "</div><p>" + (total >= 475 ? "Outstanding." : total >= 440 ? "Strong round." : total >= 375 ? "Solid. The misses are queued for review." : "The misses are queued in Review.") + " Daily streak: <strong>" + dailyStreak() + "</strong>.</p>" +
-    "<table class='dsum'>" + items.map((it, i) => "<tr><td>" + esc(it.n) + " <span class='muted'>" + esc(it.co) + "</span></td><td style='color:" + scoreCol(ds.sc[i]) + "'>" + ds.sc[i] + "</td></tr>").join("") + "</table>" +
-    "<p class='muted'>New places at midnight.</p><div class='btnrow'><button class='ghost' id='shareBtn'>Share</button><button class='go' id='keepBtn'>Play Endless</button></div>");
+  modal("<div class='hero'><b>" + total + "</b><span>out of 500 in today's Daily 5</span></div><div class='rounds'>" + ds.sc.map((s, i) => "<i style='background:" + scoreCol(s) + ";animation-delay:" + i * 90 + "ms'></i>").join("") + "</div><p>" + (total >= 475 ? "Outstanding. " : total >= 440 ? "Strong round. " : total >= 375 ? "Solid. " : "") + (back ? plural(back, "city") + " added to Review." : "Nothing to review.") + " Daily streak: <strong>" + dailyStreak() + "</strong>.</p>" +
+    "<table class='dsum'>" + items.map((it, i) => "<tr><td>" + esc(bareName(it)) + " <span class='muted'>" + (!ds.km || ds.km[i] === undefined ? esc(it.co) : ds.km[i] == null ? "no guess" : ds.km[i] < 1 ? "right on it" : fmtKm(ds.km[i]) + " off") + "</span></td><td style='color:" + scoreCol(ds.sc[i]) + "'>" + ds.sc[i] + "</td></tr>").join("") + "</table>" +
+    "<p class='muted'>Five new cities at midnight.</p><div class='btnrow'><button class='ghost' id='shareBtn'>Share</button><button class='go' id='keepBtn'>Play Endless</button></div>");
   $("shareBtn").onclick = () => shareText(share);
   $("keepBtn").onclick = () => { closeModal(); setMode("endless"); };
 }
@@ -2433,7 +2454,7 @@ function freeze() {
   // Mid-flight there is no view worth keeping: the screen flies to its own again, as home always does.
   const cam = map.isMoving() || mode === "home" ? null : { center: c, zoom: map.getZoom() };
   return pack({
-    v: 1, t: now, day: today(), mode, session, recent, cam: cam && { center: [cam.center.lng, cam.center.lat], zoom: cam.zoom }, Q,
+    v: 1, t: now, day: mode === "daily" ? dailyDay : today(), mode, session, recent, cam: cam && { center: [cam.center.lng, cam.center.lat], zoom: cam.zoom }, Q,
     L: L && { ...L, C: null, g: null, group: L.g && L.g.name, t0: 0, ms: (hidAt || now) - L.t0 }, lDone,
     sel: mode === "study" ? studySel : null, sum: !$("modal").hidden,
     sheet: open ? { tab, learnCo, page: tab === "learn" ? learnPage : playPage } : null
@@ -2476,8 +2497,8 @@ function resumeQuiz(v) {
     return true;
   }
   // An open round has to be the one the match or the Daily 5 is up to.
-  const at = m ? m.ids[m.sc.length] : v.mode === "daily" ? (dailyItems(today())[dailyState().sc.length] || {}).id : q.item.id;
-  if (!q.done && q.item.id !== at) { setMode(v.mode); return true; }
+  const at = m ? m.ids[m.sc.length] : v.mode === "daily" ? (dailyItems(dailyDay)[dailyState().sc.length] || {}).id : q.item.id;
+  if (q.done ? v.mode === "daily" && !dailyItems(dailyDay).includes(q.item) : q.item.id !== at) { setMode(v.mode); return true; }
   mode = v.mode; session = v.session; recent.push(...v.recent);
   ask(q.item, q.tag);
   if (q.done) { Q = q; if (q.guess) G.setPin(q.guess); reveal(q.item, q.guess, q.res, true); return true; }
@@ -2511,7 +2532,7 @@ document.addEventListener("visibilitychange", () => {
 const busy = () => !!(L || lDone || mode === "study" || Q && (Q.guess || Q.hint || Q.done) || mode === "match" && S.match.cur?.sc.length || mode === "daily" || !$("modal").hidden || $("sheet").classList.contains("open"));
 
 /* ================= boot ================= */
-if (/[?&]debug\b/.test(location.search)) window.__wf = { goHome, pickMode, homeTap, lAnswer, lGo, showSummary, map, BYID, labelPt, startLesson, openSheet, setMode, newMatch, matchScore, placePin, guess, onGo, ITEMS, pickEndless, pickReview, citiesOf, COUNTRY, REGIONS_BY_CO, studySelect, neutralView, course, lAsk, nextQuestion, get Q() { return Q; }, set Q(v) { Q = v; }, get L() { return L; }, get S() { return S; } };
+if (/[?&]debug\b/.test(location.search)) window.__wf = { goHome, pickMode, homeTap, lAnswer, lGo, showSummary, map, BYID, labelPt, startLesson, openSheet, setMode, newMatch, matchScore, dailyItems, placePin, guess, onGo, ITEMS, pickEndless, pickReview, citiesOf, COUNTRY, REGIONS_BY_CO, studySelect, neutralView, course, lAsk, nextQuestion, get Q() { return Q; }, set Q(v) { Q = v; }, get L() { return L; }, get S() { return S; } };
 if ("serviceWorker" in navigator && location.protocol === "https:") addEventListener("load", () => navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {}));
 /* Live updates: GitHub Pages lets browsers (and the iPhone app's web view) cache files for 10 minutes, so ask
    the server directly whether index.html or app.js changed. Opening the app on a stale copy reloads at once,
@@ -2520,7 +2541,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") addEventList
 if (location.protocol === "https:") (() => {
   // The script URLs exactly as index.html loads them (with any ?v=), so the cache checks below match them.
   const src = n => { const el = document.querySelector('script[src*="' + n + '"]'); return el ? el.getAttribute("src") : n; };
-  const files = ["./", src("app.js"), src("fsrs.js"), src("learn-data.js"), src("spot-data.js"), src("names-data.js")], seen = {};
+  const files = ["./", src("app.js"), src("fsrs.js"), src("learn-data.js"), src("spot-data.js"), src("names-data.js"), src("daily-data.js")], seen = {};
   const tagOf = r => r.ok && (r.headers.get("etag") || r.headers.get("last-modified"));
   let stale = false;
   const check = async (list = files) => {

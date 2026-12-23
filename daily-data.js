@@ -1,7 +1,7 @@
 /* Wayfinder Daily: the cities each round can ask, from ones everybody knows (round 1) to ones almost nobody does (round 5).
    Sorted by hand by how well known a city is, not by size: Reykjavík is easier than Zibo.
    rounds: one { country: "City, City" } per round, names as in data/geo.json and data/places.json (commas left out).
-   The question only shows the city and its country, so never list a name with brackets, such as "Portland (Maine)".
+   The question shows the city and its country (its state too, but only in some countries), so never list a name with brackets, such as "Portland (Maine)".
    tools/check_daily.js finds typos and cities listed twice; run it after editing. */
 window.WF_DAILY = {
 // Days are counted from here. Moving it, or changing the lists, changes which cities come up on every day not yet played.

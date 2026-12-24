@@ -25,6 +25,8 @@ WIDTH_KM = {5: .45, 6: .5, 7: 1.7, 8: 1.7, 9: 2.4, 10: 4.8}   # by Strahler stre
 # Blue Marble to MapTap's colors: [offset, r, g, b] for each of r, g, b
 GRADE = np.array([[.001, 1.424, -.202, -.376], [.002, -.089, 1.296, -.364], [.019, -.139, -.261, 1.224]])
 JPEG_Q = 90
+RIVER_FLOW = 5                              # cubic meters a second; dry riverbeds and lesser rivers aren't drawn
+CLASSES = [0, .7, 1, 1.4, 2, 2.8, 4, 5.6, 8, 11, 16, 99]   # lakes by radius in km (see lake_size), so small ones can show up gradually
 GLOBE_Z, WATER_Z = 5, range(3, 8)
 
 
@@ -32,8 +34,15 @@ def sources(src):
     import geopandas as gpd
     ocean = gpd.read_file(f"{src}/ocean.shp", engine="pyogrio")
     lakes = gpd.read_file(f"{src}/lakes.shp", engine="pyogrio", where=f"Lake_area>={LAKE_KM2}", columns=["Lake_area"]).to_crs(3857)
-    rivers = gpd.read_file(f"{src}/rivers.shp", engine="pyogrio", where="ORD_STRA>=5", columns=["HYRIV_ID", "NEXT_DOWN", "ORD_STRA"])
-    return ocean.geometry.values, lakes.geometry.values, join(rivers)
+    rivers = gpd.read_file(f"{src}/rivers.shp", engine="pyogrio", where=f"ORD_STRA>=5 AND DIS_AV_CMS>={RIVER_FLOW}", columns=["HYRIV_ID", "NEXT_DOWN", "ORD_STRA", "DIS_AV_CMS"])
+    return ocean.geometry.values, lakes.geometry.values, lake_size(lakes), join(rivers)
+
+
+def lake_size(lakes):
+    """Radius of the biggest circle that fits in each lake, in km. Mercator stretch stays in, because the map comes closer there too."""
+    import shapely
+    line = shapely.maximum_inscribed_circle(shapely.make_valid(shapely.simplify(lakes.geometry.values, 150)), tolerance=100)
+    return shapely.length(line) / 1000
 
 
 def join(rivers):
@@ -68,11 +77,11 @@ def join(rivers):
 
 # ---------------------------------------------------------------- globe
 def globe_init(src):
-    global BM, OCEAN, LAKES, RIV, SIZE, T_O, T_L, T_R
+    global BM, OCEAN, LAKES, RADIUS, T_O, T_L
     import shapely
     BM = np.asarray(Image.open(f"{src}/july21.jpg").convert("RGB"))
-    OCEAN, LAKES, (RIV, SIZE) = SRC
-    T_O, T_L, T_R = (shapely.STRtree(a) for a in (OCEAN, LAKES, RIV))
+    OCEAN, LAKES, RADIUS, _ = SRC
+    T_O, T_L = shapely.STRtree(OCEAN), shapely.STRtree(LAKES)
 
 
 def paint(draw, geom, to):
@@ -103,23 +112,22 @@ def globe_tile(t):
     # water: how much of each pixel is covered
     box = shapely.box(x0 - span / 50, y1 - span * 1.02, x0 + span * 1.02, y1 + span / 50)
     to = lambda c: list(map(tuple, np.column_stack([(c[:, 0] - x0) / span * S * Q, (y1 - c[:, 1]) / span * S * Q])))
-    m = Image.new("L", (S * Q, S * Q))
-    d = ImageDraw.Draw(m)
-    for arr, tree in ((OCEAN, T_O), (LAKES, T_L)):
-        for i in tree.query(box):
+    # MapTap's far-out tiles are coarser than ours (KM a pixel), so a small lake is only a faint tint there, and rivers don't show.
+    # From zoom 4 the vector water lies on top and adds the smaller lakes itself.
+    KM = 9.8 if z < 4 else 4.9 if z < 5 else 2.44
+    cover = 0
+    lakes = T_L.query(box)
+    show = np.clip(RADIUS[lakes] / (1.7 * KM), 0, 1).round(1)
+    if z >= 4:
+        show = np.floor(show)
+    for arr, idx, alpha in [(OCEAN, T_O.query(box), 1)] + [(LAKES, lakes[show == a], a) for a in np.unique(show) if a]:
+        m = Image.new("L", (S * Q, S * Q))
+        d = ImageDraw.Draw(m)
+        for i in idx:
             g = arr[i] if z > 3 else shapely.simplify(arr[i], span / S / 3)
             if not g.is_empty:
                 paint(d, g, to)
-    cover = np.asarray(m.resize((S, S), Image.BOX), np.float32) / 255
-    if z >= 4:
-        for o, km in WIDTH_KM.items():
-            m = Image.new("L", (S * Q, S * Q)); d = ImageDraw.Draw(m)
-            midlat = math.atan(math.sinh((y1 - span / 2) / 6378137))
-            w = km * 1000 / math.cos(midlat) / span * S * Q
-            hit = T_R.query(box); hit = hit[SIZE[hit] == o]
-            for g in shapely.simplify(RIV[hit], span / S / 2):
-                d.line(to(np.asarray(g.coords)), fill=255, width=max(1, round(w)), joint="curve")
-            cover = np.maximum(cover, np.asarray(m.resize((S, S), Image.BOX), np.float32) / 255 * min(1, w / max(1, round(w))))
+        cover = np.maximum(cover, np.asarray(m.resize((S, S), Image.BOX), np.float32) / 255 * float(alpha))
     c = cover[..., None]
     p = p * (1 - c) + np.array(EDGE, np.float32) * c
     # MapTap stores its water in the darker shade and swaps it for navy on screen, wherever a pixel is close enough to it.
@@ -136,8 +144,8 @@ def globe_tile(t):
 
 # ---------------------------------------------------------------- water
 def water_init():
-    global OCEAN, LAKES, RIV, SIZE
-    OCEAN, LAKES, (RIV, SIZE) = SRC
+    global OCEAN, LAKES, RADIUS, RIV, SIZE
+    OCEAN, LAKES, RADIUS, (RIV, SIZE) = SRC
 
 
 def water_zoom(job):
@@ -153,24 +161,33 @@ def water_zoom(job):
     if z < 5:
         ir = ir[SIZE[ir] >= (7 if z == 3 else 6)]
     strip = lambda a: shapely.clip_by_rect(a, x0 - pad, -HALF, x0 + span + pad, HALF)
-    polys = shapely.make_valid(shapely.simplify(np.concatenate([strip(OCEAN[io]), strip(LAKES[il])]), tol))
+    # The ocean comes cut into squares. Join them before simplifying, or the cuts would open up as thin lines across the sea.
+    sea = shapely.simplify(shapely.unary_union(shapely.set_precision(strip(OCEAN[io]), 1)), tol)
+    polys = shapely.make_valid(np.concatenate([[sea], shapely.simplify(strip(LAKES[il]), tol)]))
     lines, size = shapely.simplify(strip(RIV[ir]), tol), SIZE[ir]
+    kind = np.concatenate([[len(CLASSES) - 1], np.digitize(RADIUS[il], CLASSES) - 1])
     tp, tl = shapely.STRtree(polys), shapely.STRtree(lines)
     out = []
     for y in range(n):
         y1 = HALF - y * span
         b = (x0 - pad, y1 - span - pad, x0 + span + pad, y1 + pad)
         cell = shapely.box(*b)
-        P = [g for g in shapely.clip_by_rect(polys[tp.query(cell)], *b) if not g.is_empty]
+        q = tp.query(cell)
+        P = {}
+        for g, k in zip(shapely.clip_by_rect(polys[q], *b), kind[q]):
+            if not g.is_empty:
+                P.setdefault(int(k), []).append(g)
         q = tl.query(cell)
         L = [(g, s) for g, s in zip(shapely.clip_by_rect(lines[q], *b), size[q]) if not g.is_empty]
         layers = []
         if P:
-            u = shapely.make_valid(shapely.unary_union(shapely.set_precision(P, span / 8192)))
-            if u.covers(cell):
-                u = cell                                              # open sea: one identical tile everywhere
-            u = [g for g in getattr(u, "geoms", [u]) if g.geom_type.endswith("Polygon")]
-            layers.append({"name": "water", "features": [{"geometry": g, "properties": {}} for g in u]})
+            feats = []
+            for k, shapes in sorted(P.items()):
+                u = shapely.make_valid(shapely.unary_union(shapely.set_precision(shapes, span / 8192)))
+                if u.covers(cell):
+                    u = cell                                          # open sea: one identical tile everywhere
+                feats += [{"geometry": g, "properties": {"r": CLASSES[k]}} for g in getattr(u, "geoms", [u]) if g.geom_type.endswith("Polygon")]
+            layers.append({"name": "water", "features": feats})
         by = {}
         for g, s in L:
             by.setdefault(int(s), []).extend(x for x in getattr(g, "geoms", [g]) if x.geom_type == "LineString")
@@ -198,14 +215,14 @@ def water():
         w.finalize({"tile_type": TileType.MVT, "tile_compression": Compression.GZIP, "min_zoom": WATER_Z[0], "max_zoom": WATER_Z[-1],
                     "min_lon_e7": -1800000000, "min_lat_e7": -850511287, "max_lon_e7": 1800000000, "max_lat_e7": 850511287,
                     "center_zoom": 3, "center_lon_e7": 0, "center_lat_e7": 0},
-                   {"attribution": "OpenStreetMap, HydroSHEDS", "vector_layers": [{"id": "water", "fields": {}}, {"id": "river", "fields": {"w": "Number"}}]})
+                   {"attribution": "OpenStreetMap, HydroSHEDS", "vector_layers": [{"id": "water", "fields": {"r": "Number"}}, {"id": "river", "fields": {"w": "Number"}}]})
     print("water tiles", len(tiles), os.path.getsize(f"{HERE}/water.pmtiles") >> 10, "KB")
 
 
 if __name__ == "__main__":
     src, what = sys.argv[1], sys.argv[2:] or ["globe", "water"]
     SRC = sources(src)
-    print("read", len(SRC[0]), "ocean,", len(SRC[1]), "lakes,", len(SRC[2][0]), "rivers", flush=True)
+    print("read", len(SRC[0]), "ocean,", len(SRC[1]), "lakes,", len(SRC[3][0]), "rivers", flush=True)
     if "globe" in what:
         with Pool(4, globe_init, (src,)) as pool:
             pool.map(globe_tile, [(z, x, y) for z in range(GLOBE_Z + 1) for x in range(2 ** z) for y in range(2 ** z)], chunksize=8)

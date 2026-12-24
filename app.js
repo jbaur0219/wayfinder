@@ -247,12 +247,19 @@ const SAT_SIZE = (devicePixelRatio || 1) > 1.4 ? 128 : 256;
 //   water  every ocean, lakes over 50 km2 and larger rivers in one flat navy. Rivers have a fixed real-world width.
 //   sat    Esri's street-level photos, only from closer in than MapTap goes. There the painted water clears away too.
 const NAVY = "#081f5a", NAVY_EDGE = "#00053f", STREET = 12;
-const S2_FADE = ["interpolate", ["linear"], ["zoom"], 3.8, 0, 4.5, 0.25, 5.4, 0.5, 5.8, 0.75, 6.2, 1];
-const WATER_FADE = ["interpolate", ["linear"], ["zoom"], 3.6, 0, 3.9, 1, 8.8, 1, 9.8, 0];
+// MapTap goes through five sets of pictures as its camera comes closer, each sharper and with more Sentinel in it than the
+// last. STEPS are the map zooms where the next set takes over (on a phone, at the equator), S2_MIX is Sentinel's share in
+// each, and RIVERS how strongly rivers show: its blending washes them out from afar.
+const STEPS = [4.06, 5.16, 5.62, 6.06], S2_MIX = [0, 0.25, 0.5, 0.75, 1], RIVERS = [0, 0.06, 0.27, 0.65, 1], BIG_RIVERS = [0, 0.3, 0.55, 0.7, 1];
+// A value for each set, easing over quickly at the steps. shift moves the steps: see mapSteps.
+const bySet = (vals, shift = 0, ...more) => ["interpolate", ["linear"], ["zoom"], ...STEPS.flatMap((z, i) => [z + shift - 0.1, vals[i], z + shift + 0.1, vals[i + 1]]), ...more];
+const WATER_END = [8.8, 1, 9.8, 0];
 // A river's width in pixels: w is its width in km, already stretched for its latitude the way the map is.
-// It has a dark rim (RIM pixels) inside its edge, so a narrow river is all rim.
-const RIM = 0.6, riverW = f => ["interpolate", ["exponential", 2], ["zoom"], ...[3, 4, 5, 6, 7, 8, 9, 10].flatMap(z => [z, f(["*", ["get", "w"], 0.012776 * 2 ** z])])];
-const SAT_LAYERS = ["earth", "s2", "sat", "river-edge", "water-edge", "river", "water"];
+// Its dark rim takes up RIM km in all, so a narrow river is all rim.
+const RIM = 0.9, riverW = f => ["interpolate", ["exponential", 2], ["zoom"], ...[3, 4, 5, 6, 7, 8, 9, 10].flatMap(z => [z, f(["*", ["get", "w"], 0.012776 * 2 ** z], 0.012776 * 2 ** z)])];
+// Lakes fade in by size (r is the radius in km that fits inside; the sea has 99): the coarser the set, the fainter a small one.
+const lakes = ks => ["interpolate", ["linear"], ["zoom"], 3.6, 0, ...bySet(ks.map(k => ["min", 1, ["*", ["max", 0.5, ["get", "r"]], k]])).slice(3), ...WATER_END];
+const SAT_LAYERS = ["earth", "s2", "sat", "river-edge", "river", "bigriver-edge", "bigriver", "water", "water-edge"];
 // The photos are recolored as they are drawn: the hue turns a little toward yellow-green, colors get richer, brightness
 // stays (Esri's brighter photos are also darkened to match). MapLibre can't do that by itself, so one line of its raster
 // shader is swapped, and raster-contrast says which photos a layer holds (GRADE_S2 or GRADE_SAT; 0 leaves it alone).
@@ -261,9 +268,10 @@ const GRADE_S2 = 0.1, GRADE_SAT = 0.2, GRADE_LINE = "rgb=(rgb-0.5)*u_contrast_fa
 const GRADE = `
 if (u_contrast_factor>1.05) {
   bool street=u_contrast_factor>1.2;
+  if (!street) rgb=clamp(rgb+0.15*(rgb-textureLod(u_image0,v_pos0,1.5).rgb),0.0,1.0);
   float hi=max(rgb.r,max(rgb.g,rgb.b)),lo=min(rgb.r,min(rgb.g,rgb.b)),d=hi-lo+1e-5;
   float h=hi==rgb.r?(rgb.g-rgb.b)/d:hi==rgb.g?(rgb.b-rgb.r)/d+2.0:(rgb.r-rgb.g)/d+4.0;
-  float s=min((hi-lo)/(hi+1e-5)*(street?1.45:1.27),1.0),v=street?mix(hi*0.85,hi,smoothstep(0.7,1.0,lo)):min(hi*1.02,1.0);
+  float s=min((hi-lo)/(hi+1e-5)*(street?1.45:1.23),1.0),v=street?mix(hi*0.85,hi,smoothstep(0.7,1.0,lo)):min(hi*1.02,1.0);
   vec3 k=mod(vec3(5.0,3.0,1.0)+h+0.124,6.0);
   rgb=v-v*s*clamp(min(k,4.0-k),0.0,1.0);
 }`;
@@ -277,9 +285,9 @@ const map = new maplibregl.Map({
     projection: { type: "globe" },
     sky: { "atmosphere-blend": 0 }, // the ring of light is ours (halo)
     sources: {
-      earth: { type: "raster", tiles: [new URL("data/earth/", location.href).href + "{z}/{x}/{y}.webp?v=1"], tileSize: 512, maxzoom: 5, attribution: "Blue Marble: NASA" },
+      earth: { type: "raster", tiles: [new URL("data/earth/", location.href).href + "{z}/{x}/{y}.webp?v=3"], tileSize: 512, maxzoom: 5, attribution: "Blue Marble: NASA" },
       s2: { type: "raster", tiles: ["https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg"], tileSize: SAT_SIZE, maxzoom: 14, attribution: "<a href='https://cloudless.eox.at' target='_blank' rel='noopener'>EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2024)" },
-      ...(window.pmtiles ? { water: { type: "vector", url: "pmtiles://" + new URL("data/water.pmtiles?v=1", location.href).href, attribution: "Water © OpenStreetMap, HydroSHEDS" } } : {}),
+      ...(window.pmtiles ? { water: { type: "vector", url: "pmtiles://" + new URL("data/water.pmtiles?v=4", location.href).href, attribution: "Water © OpenStreetMap contributors, HydroSHEDS" } } : {}),
       sat: { type: "raster", tiles: [ESRI + "World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false"], tileSize: SAT_SIZE, maxzoom: 19, attribution: "Imagery © Esri, Maxar, Earthstar Geographics" },
       dark: { type: "raster", tiles: [ESRI + "Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"], tileSize: 256, maxzoom: 16, attribution: "Basemap © Esri" },
       ref: { type: "raster", tiles: [ESRI + "Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"], tileSize: 256, maxzoom: 19, attribution: "Labels © Esri" },
@@ -297,14 +305,16 @@ const map = new maplibregl.Map({
     },
     layers: [
       { id: "earth", type: "raster", source: "earth" },
-      { id: "s2", type: "raster", source: "s2", minzoom: 3.8, maxzoom: STREET + 0.7, paint: { "raster-contrast": GRADE_S2, "raster-opacity": S2_FADE } },
+      { id: "s2", type: "raster", source: "s2", minzoom: STEPS[0] - 0.1, maxzoom: STREET + 0.7, paint: { "raster-contrast": GRADE_S2, "raster-opacity": bySet(S2_MIX) } },
       { id: "sat", type: "raster", source: "sat", minzoom: STREET, paint: { "raster-contrast": GRADE_SAT, "raster-opacity": ["interpolate", ["linear"], ["zoom"], STREET, 0, STREET + 0.6, 1] } },
       // Where painted water meets land MapTap has a thin, darker rim.
       ...(window.pmtiles ? [
-        { id: "river-edge", type: "line", source: "water", "source-layer": "river", minzoom: 3.6, maxzoom: 9.8, layout: LINE_LAYOUT, paint: { "line-color": NAVY_EDGE, "line-opacity": WATER_FADE, "line-width": riverW(w => w) } },
-        { id: "river", type: "line", source: "water", "source-layer": "river", minzoom: 3.6, maxzoom: 9.8, layout: LINE_LAYOUT, paint: { "line-color": NAVY, "line-opacity": WATER_FADE, "line-width": riverW(w => ["max", 0, ["-", w, 2 * RIM]]) } },
-        { id: "water", type: "fill", source: "water", "source-layer": "water", minzoom: 3.6, maxzoom: 9.8, paint: { "fill-color": NAVY, "fill-opacity": WATER_FADE } },
-        { id: "water-edge", type: "line", source: "water", "source-layer": "water", minzoom: 3.6, maxzoom: 9.8, paint: { "line-color": NAVY_EDGE, "line-opacity": WATER_FADE, "line-width": 0.9 } }
+        ...["river", "bigriver"].flatMap((id, big) => [
+          { id: id + "-edge", type: "line", source: "water", "source-layer": "river", filter: [big ? ">=" : "<", ["get", "w"], 4.6], minzoom: 3.6, maxzoom: 9.8, layout: LINE_LAYOUT, paint: { "line-color": NAVY_EDGE, "line-opacity": bySet(big ? BIG_RIVERS : RIVERS, 0, ...WATER_END), "line-width": riverW(w => w) } },
+          { id, type: "line", source: "water", "source-layer": "river", filter: [big ? ">=" : "<", ["get", "w"], 4.6], minzoom: 3.6, maxzoom: 9.8, layout: LINE_LAYOUT, paint: { "line-color": NAVY, "line-opacity": bySet([0, 0, 0, 0, 1], 0, ...WATER_END), "line-width": riverW((w, km) => ["max", 0, ["-", w, RIM * km]]) } }
+        ]),
+        { id: "water", type: "fill", source: "water", "source-layer": "water", minzoom: 3.6, maxzoom: 9.8, paint: { "fill-color": NAVY, "fill-opacity": lakes([0.08, 0.16, 0.36, 0.96, 1.9]) } },
+        { id: "water-edge", type: "line", source: "water", "source-layer": "water", minzoom: 3.6, maxzoom: 9.8, paint: { "line-color": NAVY_EDGE, "line-opacity": lakes([0.03, 0.05, 0.15, 0.6, 1.9]), "line-width": 0.6 } }
       ] : []),
       { id: "dark", type: "raster", source: "dark", layout: { visibility: "none" } },
       // Esri's plain tiles have borders and country names baked in, so while guessing (and in lessons) the
@@ -344,6 +354,23 @@ const map = new maplibregl.Map({
 const lens = () => map.setVerticalFieldOfView(Math.min(62, 2 * Math.atan(Math.tan(25 * Math.PI / 180) * innerHeight / Math.max(1, innerHeight - (isPhone() ? 166 : 110))) * 180 / Math.PI));
 lens();
 map.on("resize", lens);
+// The camera's real height decides which set shows, and at the same map zoom it is lower toward the poles and on a short
+// screen, so the steps move with it.
+let stepShift = 0;
+function mapSteps() {
+  if (!map.getLayer("s2")) return;
+  const shift = Math.log2(Math.max(0.1, Math.cos(map.getCenter().lat * Math.PI / 180)) * map.transform.cameraToCenterDistance / 759);
+  if (Math.abs(shift - stepShift) < 0.05) return;
+  stepShift = shift;
+  map.setLayerZoomRange("s2", Math.max(1, STEPS[0] - 0.1 + shift), STREET + 0.7);
+  map.setPaintProperty("s2", "raster-opacity", bySet(S2_MIX, shift));
+  if (!map.getLayer("river")) return;
+  for (const [id, v] of [["river-edge", RIVERS], ["bigriver-edge", BIG_RIVERS], ["river", [0, 0, 0, 0, 1]], ["bigriver", [0, 0, 0, 0, 1]]])
+    map.setPaintProperty(id, "line-opacity", bySet(v, shift, ...WATER_END));
+}
+map.on("move", mapSteps);
+map.on("resize", mapSteps);
+map.on("style.load", mapSteps);
 map.setPadding({ left: stageLeft(), top: 0, right: 0, bottom: 0 }); // the globe sits beside the words, never under them
 map.addControl(new maplibregl.AttributionControl({ compact: true }), isPhone() ? "bottom-left" : "bottom-right");
 // The ring of light around the globe, measured from MapTap: bands of blue that step down into space and end 11% of the
@@ -1634,7 +1661,7 @@ function renderSettings() {
     "<h4>Your data</h4><p class='muted' style='margin-top:0'>Progress is saved in this browser. Export it to move to another device.</p>" +
     "<div class='btnrow'><button class='ghost' id='expBtn'>Export</button><button class='ghost' id='impBtn'>Import</button><button class='ghost danger' id='resetBtn'>" + (Date.now() - resetArm < 4000 ? "Tap to erase" : "Reset") + "</button></div><input type='file' id='impFile' accept='application/json,.json' hidden>" +
     "<h4>About</h4><p class='muted'>Every place has its own review schedule, set by how close and how quick your answers are and how long you remembered it. It comes back when you have about a 90% chance of still knowing it: easy places wait weeks or months, tricky ones return the next day, misses return within a few questions. A place is mastered once it can wait 3 weeks or more. Timing by FSRS.</p>" +
-    "<p class='muted'>Imagery and names © Esri, Maxar, Earthstar Geographics. Borders and places from Natural Earth, towns from <a href='https://www.geonames.org' target='_blank' rel='noopener'>GeoNames</a> (<a href='https://creativecommons.org/licenses/by/4.0/' target='_blank' rel='noopener'>CC BY 4.0</a>), with city positions and the provinces of eight countries © <a href='https://www.openstreetmap.org/copyright' target='_blank' rel='noopener'>OpenStreetMap contributors</a>, <a href='https://overturemaps.org' target='_blank' rel='noopener'>Overture Maps Foundation</a>. 3D mountains from <a href='https://mapterhorn.com/attribution' target='_blank' rel='noopener'>Mapterhorn</a>. Globe by MapLibre.</p>" +
+    "<p class='muted'>The globe is NASA's Blue Marble. Closer in it is <a href='https://cloudless.eox.at' target='_blank' rel='noopener'>Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2024, <a href='https://creativecommons.org/licenses/by-nc-sa/4.0/' target='_blank' rel='noopener'>CC BY-NC-SA 4.0</a>). Street-level photos and names © Esri, Maxar, Earthstar Geographics. Water from OpenStreetMap and <a href='https://www.hydrosheds.org' target='_blank' rel='noopener'>HydroSHEDS</a> (CC BY 4.0). Borders and places from Natural Earth, towns from <a href='https://www.geonames.org' target='_blank' rel='noopener'>GeoNames</a> (<a href='https://creativecommons.org/licenses/by/4.0/' target='_blank' rel='noopener'>CC BY 4.0</a>), with city positions and the provinces of eight countries © <a href='https://www.openstreetmap.org/copyright' target='_blank' rel='noopener'>OpenStreetMap contributors</a>, <a href='https://overturemaps.org' target='_blank' rel='noopener'>Overture Maps Foundation</a>. 3D mountains from <a href='https://mapterhorn.com/attribution' target='_blank' rel='noopener'>Mapterhorn</a>. Globe by MapLibre.</p>" +
     "<div class='btnrow'><button class='ghost' id='introBtn'>Show the welcome tips</button></div>";
 }
 $("pane-settings").addEventListener("click", e => {
@@ -1656,7 +1683,7 @@ function renderLayers() {
   const sw = (k, l) => "<div class='row'><span class='lbl'>" + l + "</span><button class='sw" + (S.opt[k] ? " on" : "") + "' data-o='" + k + "' role='switch' aria-checked='" + !!S.opt[k] + "' aria-label='" + l + "'></button></div>";
   $("layers").innerHTML = "<span class='grab'></span>" +
     "<div class='basemaps'>" +
-    "<button class='bm" + (S.opt.base === "sat" ? " on" : "") + "' data-b='sat'><i style='background-image:url(data/earth/2/2/1.webp?v=1)'></i><span>Satellite</span></button>" +
+    "<button class='bm" + (S.opt.base === "sat" ? " on" : "") + "' data-b='sat'><i style='background-image:url(data/earth/2/2/1.webp?v=3)'></i><span>Satellite</span></button>" +
     "<button class='bm" + (S.opt.base === "dark" ? " on" : "") + "' data-b='dark'><i style='background-image:url(" + ESRI + "Canvas/World_Dark_Gray_Base/MapServer/tile/3/3/4)'></i><span>Plain</span></button></div>" +
     "<h4>Country borders</h4>" + seg("borders", [["off", "Off"], ["quiz", "After guess"], ["all", "Always"]]) +
     "<h4>State & province lines</h4>" + seg("states", [["off", "Off"], ["quiz", "After guess"], ["all", "Always"]]) +

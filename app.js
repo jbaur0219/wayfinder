@@ -241,43 +241,33 @@ const LINE_LAYOUT = { "line-join": "round", "line-cap": "round" };
 const STATUS_COLOR = ["match", ["feature-state", "st"], "mastered", "#43d39a", "learning", "#ffc23d", "struggling", "#ff6b57", "rgba(0,0,0,0)"];
 // Sharp screens get tiles at half size, so every photo pixel lands on about one screen pixel instead of being blown up.
 const SAT_SIZE = (devicePixelRatio || 1) > 1.4 ? 128 : 256;
-// City contrast: the imagery is graded as it is drawn so that built-up land stands out. What sets a city apart
-// everywhere is that it is gray: lighter than forest and fields, but darker than sand. Esri's photos have a yellow cast
-// that hides this, so the cast is taken out first (wb), and whatever is then close to gray (city) is drawn as real gray
-// with its streets sharpened, at a brightness that differs from the land around it. Everything else keeps its own
-// color, richer and darker, and water turns a calm deep blue. City or not is judged on a slightly blurred copy
-// (soft, a smaller mipmap of the same tile), so single roofs and trees don't make it noisy.
-// It looks only at the photo, never at our data, so it can't hint at an answer. It fades in from the whole globe,
-// where the untouched photo is best. From tile level 12 (SAT_NEAR) Esri has other, brighter photos with less of a cast,
-// so there it is mostly a darker tone (near) that keeps the map as dark as it was from further out, down to the street.
-// MapLibre has no such setting, so one line of its raster shader is swapped for this, with raster-contrast as the
-// strength (CITY_K = full) and raster-brightness-max as the close-up amount (1 = none, NEAR_B = full). If a new
-// MapLibre words that line differently, nothing breaks: the map just gets plain contrast, and a bit darker up close.
-const CITY_K = 0.3, NEAR_B = 0.8, SAT_NEAR = SAT_SIZE === 128 ? 9.5 : 10.5, CITY_LINE = "rgb=(rgb-0.5)*u_contrast_factor+0.5;";
-const CITY_GRADE = `
-float k=(1.0-1.0/u_contrast_factor)/${CITY_K},near=clamp((1.0-u_brightness_high)/${(1 - NEAR_B).toFixed(2)},0.0,1.0);
-if (k>0.001) {
-  const vec3 W=vec3(0.3,0.59,0.11);
-  vec3 soft=mix(textureLod(u_image0,v_pos0,2.0).rgb,textureLod(u_image1,v_pos1,2.0).rgb,u_fade_t);
-  float hi=max(rgb.r,max(rgb.g,rgb.b)),lo=min(rgb.r,min(rgb.g,rgb.b)),l=dot(rgb,W),snow=smoothstep(0.62,0.85,lo);
-  vec3 c=mix(soft,rgb,0.35),wb=c*mix(vec3(0.9,1.0,1.2),vec3(0.98,0.98,1.13),near);
-  float cl=dot(c,W),wh=max(wb.r,max(wb.g,wb.b)),tint=(wh-min(wb.r,min(wb.g,wb.b)))/(wh+0.02);
-  float top=mix(0.25,mix(0.125,0.135,near),smoothstep(0.4,0.58,cl)); // bright ground has to be grayer than dark ground to count
-  float city=1.0-smoothstep(top-0.1,top,tint);
-  city*=smoothstep(-0.05,0.02,c.r-c.b)*smoothstep(0.16,0.32,cl)*(1.0-smoothstep(0.66,0.78,cl)); // not water, shade or pale sand
-  city*=mix(smoothstep(0.03,0.1,(c.r-c.b)/(c.r+0.02)),0.5,near); // from far, snow and ice have no yellow cast but cities do
-  vec3 d=clamp(rgb+(rgb-soft)*mix(0.35,1.6,city)*(1.0-snow)*(1.0-0.75*near),0.0,1.0);
-  float dl=dot(d,W);
-  float ground=0.55+0.13*smoothstep(0.2,0.36,l)*smoothstep(-0.04,0.05,rgb.r-rgb.g)-0.04*smoothstep(0.4,0.7,l); // brown towns in green country
-  float gain=mix(mix(1.35,0.55,smoothstep(0.34,0.6,cl)),0.76,near);
-  ground=mix(ground,mix(0.42,0.7,smoothstep(0.15,0.8,l)),near);
-  vec3 g=mix(vec3(dl),d,mix(1.25,1.18,near)*(1.0-0.2*snow))*mix(vec3(0.97,1.02,0.9),vec3(1.0),max(near,snow))*max(ground,snow); // snow and salt stay white
-  vec3 u=mix(dl*vec3(1.02,1.01,0.94),d,0.2)*max(gain,snow);
-  vec3 o=mix(g,u,city);
-  float water=smoothstep(0.0,0.05,rgb.b-rgb.r)*(1.0-smoothstep(0.35,0.6,lo))*smoothstep(0.3,0.5,rgb.b/(rgb.g+0.01)); // hazy forest is far greener than any water
-  o=mix(o,l*vec3(0.14,0.45,0.78)+vec3(0.0,0.03,0.1),water*mix(0.75,0.25,near));
-  rgb=mix(rgb,clamp(o,0.0,1.0),min(k,1.0))/u_brightness_high; // MapLibre multiplies by it right after this
+// The map is made to look exactly like MapTap's, from the same free sources (measured against it, tools/build_earth.py):
+//   earth  NASA's Blue Marble, recolored and with its water painted in ahead of time. The whole globe from far out.
+//   s2     Sentinel-2 cloudless 2024, which takes over as you zoom in (S2_FADE).
+//   water  every ocean, lakes over 50 km2 and larger rivers in one flat navy. Rivers have a fixed real-world width.
+//   sat    Esri's street-level photos, only from closer in than MapTap goes. There the painted water clears away too.
+const NAVY = "#081f5a", NAVY_EDGE = "#00053f", STREET = 12;
+const S2_FADE = ["interpolate", ["linear"], ["zoom"], 3.8, 0, 4.5, 0.25, 5.4, 0.5, 5.8, 0.75, 6.2, 1];
+const WATER_FADE = ["interpolate", ["linear"], ["zoom"], 3.6, 0, 3.9, 1, 8.8, 1, 9.8, 0];
+// A river's width in pixels: w is its width in km, already stretched for its latitude the way the map is.
+// It has a dark rim (RIM pixels) inside its edge, so a narrow river is all rim.
+const RIM = 0.6, riverW = f => ["interpolate", ["exponential", 2], ["zoom"], ...[3, 4, 5, 6, 7, 8, 9, 10].flatMap(z => [z, f(["*", ["get", "w"], 0.012776 * 2 ** z])])];
+const SAT_LAYERS = ["earth", "s2", "sat", "river-edge", "water-edge", "river", "water"];
+// The photos are recolored as they are drawn: the hue turns a little toward yellow-green, colors get richer, brightness
+// stays (Esri's brighter photos are also darkened to match). MapLibre can't do that by itself, so one line of its raster
+// shader is swapped, and raster-contrast says which photos a layer holds (GRADE_S2 or GRADE_SAT; 0 leaves it alone).
+// If a new MapLibre words that line differently, nothing breaks: the map just gets a bit of plain contrast.
+const GRADE_S2 = 0.1, GRADE_SAT = 0.2, GRADE_LINE = "rgb=(rgb-0.5)*u_contrast_factor+0.5;";
+const GRADE = `
+if (u_contrast_factor>1.05) {
+  bool street=u_contrast_factor>1.2;
+  float hi=max(rgb.r,max(rgb.g,rgb.b)),lo=min(rgb.r,min(rgb.g,rgb.b)),d=hi-lo+1e-5;
+  float h=hi==rgb.r?(rgb.g-rgb.b)/d:hi==rgb.g?(rgb.b-rgb.r)/d+2.0:(rgb.r-rgb.g)/d+4.0;
+  float s=min((hi-lo)/(hi+1e-5)*(street?1.45:1.27),1.0),v=street?mix(hi*0.85,hi,smoothstep(0.7,1.0,lo)):min(hi*1.02,1.0);
+  vec3 k=mod(vec3(5.0,3.0,1.0)+h+0.124,6.0);
+  rgb=v-v*s*clamp(min(k,4.0-k),0.0,1.0);
 }`;
+if (window.pmtiles) maplibregl.addProtocol("pmtiles", new pmtiles.Protocol().tile);
 const map = new maplibregl.Map({
   container: "map", center: [-20, 20], zoom: isPhone() ? 0.5 : 1.3, maxZoom: 18.5,
   pixelRatio: Math.min(devicePixelRatio || 1, 2), attributionControl: false, fadeDuration: 120,
@@ -285,8 +275,11 @@ const map = new maplibregl.Map({
   style: {
     version: 8,
     projection: { type: "globe" },
-    sky: { "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 5, 1, 7, 0] },
+    sky: { "atmosphere-blend": 0 }, // the ring of light is ours (halo)
     sources: {
+      earth: { type: "raster", tiles: [new URL("data/earth/", location.href).href + "{z}/{x}/{y}.webp?v=1"], tileSize: 512, maxzoom: 5, attribution: "Blue Marble: NASA" },
+      s2: { type: "raster", tiles: ["https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg"], tileSize: SAT_SIZE, maxzoom: 14, attribution: "<a href='https://cloudless.eox.at' target='_blank' rel='noopener'>EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2024)" },
+      ...(window.pmtiles ? { water: { type: "vector", url: "pmtiles://" + new URL("data/water.pmtiles?v=1", location.href).href, attribution: "Water © OpenStreetMap, HydroSHEDS" } } : {}),
       sat: { type: "raster", tiles: [ESRI + "World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false"], tileSize: SAT_SIZE, maxzoom: 19, attribution: "Imagery © Esri, Maxar, Earthstar Geographics" },
       dark: { type: "raster", tiles: [ESRI + "Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"], tileSize: 256, maxzoom: 16, attribution: "Basemap © Esri" },
       ref: { type: "raster", tiles: [ESRI + "Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"], tileSize: 256, maxzoom: 19, attribution: "Labels © Esri" },
@@ -303,9 +296,16 @@ const map = new maplibregl.Map({
       spot: { type: "geojson", data: EMPTY }
     },
     layers: [
-      { id: "sat", type: "raster", source: "sat", layout: { visibility: S.opt.base === "sat" ? "visible" : "none" },
-        paint: { "raster-contrast": ["interpolate", ["linear"], ["zoom"], 1.5, 0, 4.5, CITY_K],
-          "raster-brightness-max": ["interpolate", ["linear"], ["zoom"], SAT_NEAR - 0.15, 1, SAT_NEAR + 0.15, NEAR_B] } },
+      { id: "earth", type: "raster", source: "earth" },
+      { id: "s2", type: "raster", source: "s2", minzoom: 3.8, maxzoom: STREET + 0.7, paint: { "raster-contrast": GRADE_S2, "raster-opacity": S2_FADE } },
+      { id: "sat", type: "raster", source: "sat", minzoom: STREET, paint: { "raster-contrast": GRADE_SAT, "raster-opacity": ["interpolate", ["linear"], ["zoom"], STREET, 0, STREET + 0.6, 1] } },
+      // Where painted water meets land MapTap has a thin, darker rim.
+      ...(window.pmtiles ? [
+        { id: "river-edge", type: "line", source: "water", "source-layer": "river", minzoom: 3.6, maxzoom: 9.8, layout: LINE_LAYOUT, paint: { "line-color": NAVY_EDGE, "line-opacity": WATER_FADE, "line-width": riverW(w => w) } },
+        { id: "river", type: "line", source: "water", "source-layer": "river", minzoom: 3.6, maxzoom: 9.8, layout: LINE_LAYOUT, paint: { "line-color": NAVY, "line-opacity": WATER_FADE, "line-width": riverW(w => ["max", 0, ["-", w, 2 * RIM]]) } },
+        { id: "water", type: "fill", source: "water", "source-layer": "water", minzoom: 3.6, maxzoom: 9.8, paint: { "fill-color": NAVY, "fill-opacity": WATER_FADE } },
+        { id: "water-edge", type: "line", source: "water", "source-layer": "water", minzoom: 3.6, maxzoom: 9.8, paint: { "line-color": NAVY_EDGE, "line-opacity": WATER_FADE, "line-width": 0.9 } }
+      ] : []),
       { id: "dark", type: "raster", source: "dark", layout: { visibility: "none" } },
       // Esri's plain tiles have borders and country names baked in, so while guessing (and in lessons) the
       // plain map is drawn from our own coastlines in the same colors.
@@ -332,25 +332,60 @@ const map = new maplibregl.Map({
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, ["case", ["<=", ["get", "tier"], 1], 2.4, 0], 3, ["case", ["<=", ["get", "tier"], 1], 3.4, ["<=", ["get", "tier"], 2], 2.2, 0], 4.5, ["case", ["<=", ["get", "tier"], 2], 4.2, ["<=", ["get", "tier"], 3], 2.8, 0], 6, ["case", ["<=", ["get", "tier"], 2], 5, 3], 10, 6],
         "circle-color": ["match", ["feature-state", "st"], "mastered", "#43d39a", "learning", "#ffc23d", "struggling", "#ff6b57", "#ffffff"],
         "circle-stroke-color": "rgba(0,0,0,.6)", "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 2, ["case", ["<=", ["get", "tier"], 1], 1, 0], 3, ["case", ["<=", ["get", "tier"], 2], 1, 0], 4.5, ["case", ["<=", ["get", "tier"], 3], 1, 0], 6, 1] } }
-    ]
+    ].map(l => S.opt.base === "dark" && SAT_LAYERS.includes(l.id) ? { ...l, layout: { ...l.layout, visibility: "none" } } : l)
   }
 });
 (() => { // shaders compile on the first frame, so this is in time
   const gl = map.painter && map.painter.context && map.painter.context.gl; if (!gl) return;
   const source = gl.shaderSource;
-  gl.shaderSource = function (sh, src) { return source.call(this, sh, src.replace(CITY_LINE, CITY_GRADE)); };
+  gl.shaderSource = function (sh, src) { return source.call(this, sh, src.replace(GRADE_LINE, GRADE)); };
 })();
+// The camera sees the globe through MapTap's lens: 50 degrees over its map, which is shorter than ours by its top bar.
+const lens = () => map.setVerticalFieldOfView(Math.min(62, 2 * Math.atan(Math.tan(25 * Math.PI / 180) * innerHeight / Math.max(1, innerHeight - (isPhone() ? 166 : 110))) * 180 / Math.PI));
+lens();
+map.on("resize", lens);
 map.setPadding({ left: stageLeft(), top: 0, right: 0, bottom: 0 }); // the globe sits beside the words, never under them
 map.addControl(new maplibregl.AttributionControl({ compact: true }), isPhone() ? "bottom-left" : "bottom-right");
-(() => { // a faint, fixed field of stars behind the globe, painted once
-  const c = document.createElement("canvas"), w = c.width = Math.min(2400, screen.width * 2), h = c.height = Math.min(2400, screen.height * 2), g = c.getContext("2d");
-  for (let i = 0; i < w * h / 9000; i++) {
-    const big = Math.random() < 0.06;
-    g.fillStyle = "rgba(" + (Math.random() < 0.3 ? "200,220,255," : "255,255,255,") + (0.12 + Math.random() * (big ? 0.6 : 0.3)) + ")";
-    g.beginPath(); g.arc(Math.random() * w, Math.random() * h, big ? 1.7 : 0.6 + Math.random() * 0.6, 0, 7); g.fill();
+// The ring of light around the globe, measured from MapTap: bands of blue that step down into space and end 11% of the
+// globe's radius out. Each stop is [how far out, as a share of the radius, r, g, b]. It is drawn inside the map (under
+// everything else), so it can never lag behind the globe while you spin or zoom.
+const HALO = [[0.0131, 26, 94, 140], [0.0222, 23, 86, 129], [0.0319, 21, 76, 117], [0.042, 16, 68, 106], [0.0532, 13, 60, 96], [0.0601, 10, 52, 86],
+  [0.067, 6, 44, 76], [0.0739, 6, 38, 64], [0.0808, 2, 30, 57], [0.0876, 2, 25, 50], [0.0945, 2, 20, 44], [0.1014, 2, 15, 39], [0.1071, 2, 11, 35], [0.1133, 2, 10, 33]];
+const halo = {
+  id: "halo", type: "custom", renderingMode: "2d",
+  onAdd(m, gl) {
+    const sh = (type, src) => { const x = gl.createShader(type); gl.shaderSource(x, src); gl.compileShader(x); return x; }, n = HALO.length;
+    const p = this.p = gl.createProgram();
+    gl.attachShader(p, sh(gl.VERTEX_SHADER, "#version 300 es\nin vec2 a;void main(){gl_Position=vec4(a,0.0,1.0);}"));
+    gl.attachShader(p, sh(gl.FRAGMENT_SHADER, `#version 300 es
+precision highp float;
+uniform vec3 g; // the globe on screen: center x, center y, radius
+uniform vec4 s[${n}];
+out vec4 o;
+void main() {
+  float d=distance(gl_FragCoord.xy,g.xy)-g.z;
+  if (d<-3.0||d>s[${n - 1}].x*g.z+1.0) discard;
+  vec4 c=vec4(0.0);
+  for (int i=${n - 1};i>=0;i--) c=mix(c,vec4(s[i].yzw,1.0),clamp(s[i].x*g.z-d+0.5,0.0,1.0));
+  o=c;
+}`));
+    gl.linkProgram(p); gl.useProgram(p);
+    gl.uniform4fv(gl.getUniformLocation(p, "s"), HALO.flatMap(([d, ...c]) => [d, ...c.map(v => v / 255)]));
+    this.g = gl.getUniformLocation(p, "g"); this.a = gl.getAttribLocation(p, "a");
+    this.buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  },
+  render(gl) {
+    const t = map.transform; if (t.pitch > 1) return;
+    const r = t.worldSize / (2 * Math.PI) / Math.cos(t.center.lat * Math.PI / 180), cam = t.cameraToCenterDistance;
+    const edge = cam * r / Math.sqrt(cam * (cam + 2 * r)), c = t.centerPoint, k = gl.drawingBufferWidth / t.width;
+    if (edge > Math.hypot(Math.max(c.x, t.width - c.x), Math.max(c.y, t.height - c.y)) + 4) return; // zoomed in past the edge of the globe
+    gl.useProgram(this.p); gl.uniform3f(this.g, c.x * k, (t.height - c.y) * k, edge * k);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); gl.enableVertexAttribArray(this.a); gl.vertexAttribPointer(this.a, 2, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
-  c.toBlob(b => { if (b) $("map").style.backgroundImage = "url(" + URL.createObjectURL(b) + ")"; });
-})();
+};
+map.on("style.load", () => map.addLayer(halo, map.getStyle().layers[0].id));
 map.touchZoomRotate.disableRotation();
 map.keyboard.disableRotation && map.keyboard.disableRotation();
 map.on("error", () => {});
@@ -527,7 +562,7 @@ let landT = null, landDrawn = false;
 function applyBase(names) {
   const plain = S.opt.base === "dark", blank = plain && !names;
   if (blank && !landDrawn && landT) { landDrawn = true; G.src("land", { type: "Feature", properties: {}, geometry: topojson.merge(landT, landT.objects.countries.geometries) }); }
-  vis("sat", !plain); vis("dark", plain && !blank); vis("plain-sea", blank); vis("plain-land", blank);
+  SAT_LAYERS.forEach(id => vis(id, !plain)); vis("dark", plain && !blank); vis("plain-sea", blank); vis("plain-land", blank);
 }
 function applyLayers() {
   if (!map.getLayer("states")) return;
@@ -817,7 +852,10 @@ const KIND_WORD = { city: "City", region: "State / province", country: "Country"
 // answer, or on the last answer (which is often in the same country).
 const HOME = [15, 20];
 // As big as the globe can be while the whole of it stays clear of the question and the dock.
-const zoomFor = d => Math.max(0.5, Math.min(2.6, 1.6 + Math.log2(d / 446))); // the zoom that makes the globe d pixels wide
+const zoomFor = d => { // the zoom that makes the globe d pixels wide, seen from around 15 degrees north
+  const e = d / 2, cam = map.transform.cameraToCenterDistance, r = (e * e + e * Math.hypot(e, cam)) / cam;
+  return Math.max(0.5, Math.min(3, Math.log2(2 * Math.PI * r * Math.cos(15 * Math.PI / 180) / 512)));
+};
 const WORLD_ZOOM = () => zoomFor(isPhone() ? Math.min(innerWidth * 0.9, innerHeight - 255) : Math.min((innerWidth - stageLeft()) * 0.86, innerHeight * 0.84));
 function neutralView(ms) {
   const z = WORLD_ZOOM(), c = map.getCenter();
@@ -1234,7 +1272,7 @@ const courseCo = () => S.learn.cur && COUNTRY.has(S.learn.cur) ? S.learn.cur : "
 const homeCos = () => tabNow === "learn" ? [courseCo()] : natOnly() || wholeScope() === "*" ? [] : S.set.countries;
 function homeLayers() {
   ["ref", "dots", "dark", "plain-sea", "plain-land", "prog-region", "prog-country", "countries"].forEach(id => vis(id, false));
-  vis("sat", true); vis("lrn-fill", true); vis("lrn-line", true); ownNames.show(false);
+  SAT_LAYERS.forEach(id => vis(id, true)); vis("lrn-fill", true); vis("lrn-line", true); ownNames.show(false);
   const cos = homeCos(); vis("states", cos.length > 0 && cos.length < 9); if (cos.length) filt("states", ["in", ["get", "co"], ["literal", cos]]);
 }
 function goHome(tab = "play", result) {
@@ -1618,7 +1656,7 @@ function renderLayers() {
   const sw = (k, l) => "<div class='row'><span class='lbl'>" + l + "</span><button class='sw" + (S.opt[k] ? " on" : "") + "' data-o='" + k + "' role='switch' aria-checked='" + !!S.opt[k] + "' aria-label='" + l + "'></button></div>";
   $("layers").innerHTML = "<span class='grab'></span>" +
     "<div class='basemaps'>" +
-    "<button class='bm" + (S.opt.base === "sat" ? " on" : "") + "' data-b='sat'><i style='background-image:url(" + ESRI + "World_Imagery/MapServer/tile/3/3/4)'></i><span>Satellite</span></button>" +
+    "<button class='bm" + (S.opt.base === "sat" ? " on" : "") + "' data-b='sat'><i style='background-image:url(data/earth/2/2/1.webp?v=1)'></i><span>Satellite</span></button>" +
     "<button class='bm" + (S.opt.base === "dark" ? " on" : "") + "' data-b='dark'><i style='background-image:url(" + ESRI + "Canvas/World_Dark_Gray_Base/MapServer/tile/3/3/4)'></i><span>Plain</span></button></div>" +
     "<h4>Country borders</h4>" + seg("borders", [["off", "Off"], ["quiz", "After guess"], ["all", "Always"]]) +
     "<h4>State & province lines</h4>" + seg("states", [["off", "Off"], ["quiz", "After guess"], ["all", "Always"]]) +

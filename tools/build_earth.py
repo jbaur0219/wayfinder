@@ -35,7 +35,16 @@ def sources(src):
     ocean = gpd.read_file(f"{src}/ocean.shp", engine="pyogrio")
     lakes = gpd.read_file(f"{src}/lakes.shp", engine="pyogrio", where=f"Lake_area>={LAKE_KM2}", columns=["Lake_area"]).to_crs(3857)
     rivers = gpd.read_file(f"{src}/rivers.shp", engine="pyogrio", where=f"ORD_STRA>=5 AND DIS_AV_CMS>={RIVER_FLOW}", columns=["HYRIV_ID", "NEXT_DOWN", "ORD_STRA", "DIS_AV_CMS"])
-    return ocean.geometry.values, lakes.geometry.values, lake_size(lakes), join(rivers)
+    return past_edges(ocean.geometry.values), lakes.geometry.values, lake_size(lakes), join(rivers)
+
+
+def past_edges(ocean):
+    """Let the sea run on past the date line and the top of the map, so the dark rim isn't drawn along the map's own edges."""
+    import shapely
+    b, near = shapely.bounds(ocean), HALF * .98
+    copy = lambda geoms, dx: shapely.transform(geoms, lambda c: c + [dx, 0])
+    return np.concatenate([ocean, copy(ocean[b[:, 0] < -near], 2 * HALF), copy(ocean[b[:, 2] > near], -2 * HALF),
+                           [shapely.box(-1.1 * HALF, 18764656, 1.1 * HALF, 1.1 * HALF)]])      # north of 84 degrees there is no land
 
 
 def lake_size(lakes):
@@ -154,15 +163,19 @@ def water_zoom(job):
     z, x = job
     n = 2 ** z
     span = 2 * HALF / n
-    pad, tol = span / 64, span / 1600
+    pad, tol = span / 64, span / (1600 if z > 4 else 900)
     x0 = -HALF + x * span
-    col = lambda a: shapely.STRtree(a).query(shapely.box(x0 - pad, -HALF, x0 + span + pad, HALF))
+    col = lambda a: shapely.STRtree(a).query(shapely.box(x0 - pad, -1.1 * HALF, x0 + span + pad, 1.1 * HALF))
     io, il, ir = col(OCEAN), col(LAKES), col(RIV)
     if z < 5:
         ir = ir[SIZE[ir] >= (7 if z == 3 else 6)]
-    strip = lambda a: shapely.clip_by_rect(a, x0 - pad, -HALF, x0 + span + pad, HALF)
+    strip = lambda a: shapely.clip_by_rect(a, x0 - pad, -1.1 * HALF, x0 + span + pad, 1.1 * HALF)
     # The ocean comes cut into squares. Join them before simplifying, or the cuts would open up as thin lines across the sea.
     sea = shapely.simplify(shapely.unary_union(shapely.set_precision(strip(OCEAN[io]), 1)), tol)
+    if z < 5:                                                         # MapLibre can't draw a shape with too many corners, so far out
+        speck = (span / 400) ** 2                                     # leave out islands about a pixel wide
+        big = lambda ring: shapely.area(shapely.Polygon(ring)) > speck
+        sea = shapely.MultiPolygon([shapely.Polygon(g.exterior, [h for h in g.interiors if big(h)]) for g in getattr(sea, "geoms", [sea]) if g.geom_type == "Polygon" and big(g.exterior)])
     polys = shapely.make_valid(np.concatenate([[sea], shapely.simplify(strip(LAKES[il]), tol)]))
     lines, size = shapely.simplify(strip(RIV[ir]), tol), SIZE[ir]
     kind = np.concatenate([[len(CLASSES) - 1], np.digitize(RADIUS[il], CLASSES) - 1])

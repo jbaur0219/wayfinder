@@ -285,9 +285,9 @@ const map = new maplibregl.Map({
     projection: { type: "globe" },
     sky: { "atmosphere-blend": 0 }, // the ring of light is ours (halo)
     sources: {
-      earth: { type: "raster", tiles: [new URL("data/earth/", location.href).href + "{z}/{x}/{y}.webp?v=3"], tileSize: 512, maxzoom: 5, attribution: "Blue Marble: NASA" },
+      earth: { type: "raster", tiles: [new URL("data/earth/", location.href).href + "{z}/{x}/{y}.webp?v=4"], tileSize: 512, maxzoom: 5, attribution: "Blue Marble: NASA" },
       s2: { type: "raster", tiles: ["https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg"], tileSize: SAT_SIZE, maxzoom: 14, attribution: "<a href='https://cloudless.eox.at' target='_blank' rel='noopener'>EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2024)" },
-      ...(window.pmtiles ? { water: { type: "vector", url: "pmtiles://" + new URL("data/water.pmtiles?v=4", location.href).href, attribution: "Water © OpenStreetMap contributors, HydroSHEDS" } } : {}),
+      ...(window.pmtiles ? { water: { type: "vector", url: "pmtiles://" + new URL("data/water.pmtiles?v=6", location.href).href, attribution: "Water © OpenStreetMap contributors, HydroSHEDS" } } : {}),
       sat: { type: "raster", tiles: [ESRI + "World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false"], tileSize: SAT_SIZE, maxzoom: 19, attribution: "Imagery © Esri, Maxar, Earthstar Geographics" },
       dark: { type: "raster", tiles: [ESRI + "Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"], tileSize: 256, maxzoom: 16, attribution: "Basemap © Esri" },
       ref: { type: "raster", tiles: [ESRI + "Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"], tileSize: 256, maxzoom: 19, attribution: "Labels © Esri" },
@@ -362,7 +362,7 @@ function mapSteps() {
   const shift = Math.log2(Math.max(0.1, Math.cos(map.getCenter().lat * Math.PI / 180)) * map.transform.cameraToCenterDistance / 759);
   if (Math.abs(shift - stepShift) < 0.05) return;
   stepShift = shift;
-  map.setLayerZoomRange("s2", Math.max(1, STEPS[0] - 0.1 + shift), STREET + 0.7);
+  map.setLayerZoomRange("s2", Math.max(3.8, STEPS[0] - 0.1 + shift), STREET + 0.7); // never before the painted water covers its sea
   map.setPaintProperty("s2", "raster-opacity", bySet(S2_MIX, shift));
   if (!map.getLayer("river")) return;
   for (const [id, v] of [["river-edge", RIVERS], ["bigriver-edge", BIG_RIVERS], ["river", [0, 0, 0, 0, 1]], ["bigriver", [0, 0, 0, 0, 1]]])
@@ -1683,7 +1683,7 @@ function renderLayers() {
   const sw = (k, l) => "<div class='row'><span class='lbl'>" + l + "</span><button class='sw" + (S.opt[k] ? " on" : "") + "' data-o='" + k + "' role='switch' aria-checked='" + !!S.opt[k] + "' aria-label='" + l + "'></button></div>";
   $("layers").innerHTML = "<span class='grab'></span>" +
     "<div class='basemaps'>" +
-    "<button class='bm" + (S.opt.base === "sat" ? " on" : "") + "' data-b='sat'><i style='background-image:url(data/earth/2/2/1.webp?v=3)'></i><span>Satellite</span></button>" +
+    "<button class='bm" + (S.opt.base === "sat" ? " on" : "") + "' data-b='sat'><i style='background-image:url(data/earth/2/2/1.webp?v=4)'></i><span>Satellite</span></button>" +
     "<button class='bm" + (S.opt.base === "dark" ? " on" : "") + "' data-b='dark'><i style='background-image:url(" + ESRI + "Canvas/World_Dark_Gray_Base/MapServer/tile/3/3/4)'></i><span>Plain</span></button></div>" +
     "<h4>Country borders</h4>" + seg("borders", [["off", "Off"], ["quiz", "After guess"], ["all", "Always"]]) +
     "<h4>State & province lines</h4>" + seg("states", [["off", "Off"], ["quiz", "After guess"], ["all", "Always"]]) +

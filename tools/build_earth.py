@@ -3,13 +3,13 @@
 
   data/earth.pmtiles   NASA Blue Marble (July 2004), recolored, water painted flat navy, zoom 0-5
   data/water.pmtiles   oceans, lakes over 50 km2 and larger rivers as vector shapes, zoom 3-7
-  data/s2.pmtiles      Sentinel-2 again, from ESA WorldCover's 2021 composite, in the colors of the pictures the app shows close in, zoom 3-7
+  data/s2-*.pmtiles    Sentinel-2, from ESA WorldCover's 2021 composite, in EOX's colors (the ones MapTap has), zoom 3-7, in 64 MB pieces
 
-The app keeps all three on the device, so the map never has to load down to about zoom 5.5 and is only soft, never empty, below.
+The app keeps all three on the device, so the map is never empty while the sharper pictures from the net are on their way.
 
 Run: python3 tools/build_earth.py SRC [globe] [water] [s2]     needs: numpy pillow geopandas pyogrio mapbox_vector_tile pmtiles
-s2 needs data/earth.pmtiles and rasterio. It reads the small overviews of about 19,000 files in ESA's public bucket into SRC/s2 (60 GB of
-downloads, 7 GB on disk, about ten minutes, and only once). Don't copy EOX's tiles instead: their free service blocks bulk downloads.
+s2 needs rasterio. It reads the small overviews of about 19,000 files in ESA's public bucket into SRC/s2 (60 GB of
+downloads, 16 GB on disk, about ten minutes, and only once). Don't copy EOX's tiles instead: their free service blocks bulk downloads.
 SRC holds the free sources, unzipped:
   july21.jpg        assets.science.nasa.gov/.../bmng-base/july/world.200407.3x21600x10800.jpg   (NASA, public domain)
   ocean.shp         osmdata.openstreetmap.de  simplified-water-polygons-split-3857              (OpenStreetMap, ODbL)
@@ -25,6 +25,7 @@ Image.MAX_IMAGE_PIXELS = None
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data")
 HALF = 20037508.342789244
 NAVY, EDGE = (8, 31, 90), (0, 5, 63)       # open water, and the darker shade where water and land mix
+PIECE = 64 << 20                            # bytes, as in app.js
 LAKE_KM2 = 50                               # smaller lakes keep their real color
 WIDTH_KM = {5: .45, 6: .5, 7: 1.7, 8: 1.7, 9: 2.4, 10: 4.8}   # by Strahler stream order; smaller rivers aren't drawn
 # Blue Marble to MapTap's colors: [offset, r, g, b] for each of r, g, b
@@ -161,8 +162,9 @@ def webp(im, **how):
 
 
 # ---------------------------------------------------------------- Sentinel-2
-S2_Z, S2_Q, DEG = 7, 60, 250                # sharpest zoom (512 pixel tiles), WebP quality (less for that zoom: GitHub takes no file over 100 MB), pixels kept per degree
-CONTRAST = 1.4
+S2_Z, DEG = 7, 375                        # sharpest zoom (512 pixel tiles), and pixels kept per degree
+S2_Q = {3: 60, 4: 60, 5: 60, 6: 50, 7: 16}       # WebP quality by zoom
+S2_POLAR = {7: 8}                     # the same past 69 degrees north and 60 south, where the map is stretched and nobody plays
 S2_BUCKET = "https://esa-worldcover-s2.s3.eu-central-1.amazonaws.com/"   # ESA WorldCover 2021 composite, CC BY 4.0
 
 
@@ -188,8 +190,23 @@ def s2_degree(key, folder):
             a = d.read([1, 2, 3])
     k = a.shape[1] // DEG
     a = a.reshape(3, DEG, k, DEG, k).astype(np.float32)
-    np.save(f + ".part.npy", (a.sum((2, 4)) / np.maximum((a > 0).sum((2, 4)), 1)).astype(np.uint16))
+    np.save(f + ".part.npy", s2_crisp(a.sum((2, 4)) / np.maximum((a > 0).sum((2, 4)), 1)))
     os.rename(f + ".part.npy", f)
+
+
+CRISP = ((1, .5), (4, .25))                 # how much to strengthen detail finer than so many pixels
+
+
+def s2_crisp(a):
+    """Averaging wears fields and forest edges down. This gives fine detail the strength it has in EOX's map (measured on its pictures)."""
+    def around(v, k):
+        c = np.pad(np.pad(v, ((0, 0), (k, k), (k, k)), "edge").cumsum(1).cumsum(2), ((0, 0), (1, 0), (1, 0)))
+        w = 2 * k + 1
+        return c[:, w:, w:] - c[:, :-w, w:] - c[:, w:, :-w] + c[:, :-w, :-w]
+    a = a.astype(np.float64)
+    ok = (a > 0).all(0, keepdims=True).astype(np.float64)
+    out = a + sum(g * (a - around(a * ok, k) / np.maximum(around(ok, k), 1)) for k, g in CRISP)
+    return np.where(ok > 0, out.clip(a * .4, a * 2.5), a).astype(np.uint16)
 
 
 def s2_look(src):
@@ -206,7 +223,7 @@ def s2_look(src):
     return np.load(f).astype(np.float32)
 
 
-# Light measured by the satellite to screen colors, fitted on a few dozen EOX pictures (rows: S2_TERMS, columns: r, g, b).
+# Light measured by the satellite to screen colors, fitted on a few dozen EOX pictures (rows: 1, each band, its square root, its square; columns: r, g, b).
 S2_TONE = np.array([[-83.0, -39.9, -44.2],
                     [74.7, -63.6, -21.4],
                     [-179.0, 102.2, 15.8],
@@ -216,79 +233,129 @@ S2_TONE = np.array([[-83.0, -39.9, -44.2],
                     [-100.8, 87.0, 97.9],
                     [-5.0, 1.7, -2.9],
                     [21.1, 4.8, 14.4],
-                    [-6.7, 3.5, 0.7]])
+                    [-6.7, 3.5, 0.7]], np.float32)
 
 
-def s2_terms(v):
+def s2_tone(v):
     v = np.minimum(v, 6000) / 1000
-    return np.concatenate([np.ones_like(v[..., :1]), v, np.sqrt(v), v * v], -1)
+    return np.concatenate([np.ones_like(v[..., :1]), v, np.sqrt(v), v * v], -1) @ S2_TONE
 
 
-def s2_colors(src, x, y, size):
-    """One zoom 4 square of the world in screen colors, size pixels wide, and which pixels hold data."""
-    lon = (x + (np.arange(size) + .5) / size) / 16 * 360 - 180
-    lat = np.degrees(np.arctan(np.sinh(math.pi * (1 - 2 * (y + (np.arange(size) + .5) / size) / 16))))
-    raw, la, lo = np.zeros((size, size, 3), np.float32), np.floor(lat).astype(int), np.floor(lon).astype(int)
+def s2_colors(src, z, x, y, size):
+    """One square of the world in plain screen colors, size pixels wide, and which pixels hold data (None if none do)."""
+    n = 1 << z
+    lon = (x + (np.arange(size) + .5) / size) / n * 360 - 180
+    lat = np.degrees(np.arctan(np.sinh(math.pi * (1 - 2 * (y + (np.arange(size) + .5) / size) / n))))
+    raw, la, lo = None, np.floor(lat).astype(int), np.floor(lon).astype(int)
     for a in np.unique(la):
         for o in np.unique(lo):
             f = f"{src}/s2/{'N' if a >= 0 else 'S'}{abs(a):02d}{'E' if o >= 0 else 'W'}{abs(o):03d}.npy"
             if os.path.exists(f):
+                raw = np.zeros((size, size, 3), np.float32) if raw is None else raw
                 r, c = np.where(la == a)[0], np.where(lo == o)[0]
                 d = np.load(f, mmap_mode="r")
-                raw[np.ix_(r, c)] = d[:, np.minimum(((a + 1 - lat[r]) * DEG).astype(int), DEG - 1)][:, :, np.minimum(((lon[c] - o) * DEG).astype(int), DEG - 1)].transpose(1, 2, 0)
-    return (s2_terms(raw) @ S2_TONE.astype(np.float32)).clip(1, 255), (raw > 0).all(-1)
+                raw[r[0]:r[-1] + 1, c[0]:c[-1] + 1] = d[:, np.minimum(((a + 1 - lat[r]) * DEG).astype(int), DEG - 1)][:, :, np.minimum(((lon[c] - o) * DEG).astype(int), DEG - 1)].transpose(1, 2, 0)
+    if raw is None:
+        return None, None
+    glitch = (raw[..., 0] > 2000) & (raw[..., 0] > 2.7 * raw[..., 1]) & (lat > 60)[:, None]     # a few squares in the far north lack green and blue light
+    return s2_tone(raw).clip(1, 255), (raw > 0).all(-1) & ~glitch
 
 
-def grow(a, x, y, size):
-    """The part of a 2048 pixel world map under one zoom 4 square, enlarged smoothly."""
-    p = np.pad(a, ((1, 1), (0, 0), (0, 0)), mode="edge")
-    p = np.concatenate([p[:, -1:], p, p[:, :1]], 1)[y * 128:y * 128 + 130, x * 128:x * 128 + 130]
-    k = size // 128
-    return np.stack([np.asarray(Image.fromarray(p[..., i]).resize((130 * k, 130 * k), Image.BILINEAR))[k:-k, k:-k] for i in range(3)], -1)
+def grow(a, z, x, y, size):
+    """The part of a square world map under one tile, enlarged smoothly."""
+    k = a.shape[0] >> z
+    i, j = [((np.arange(size) + .5) / size + t) * k - .5 for t in (y, x)]
+    i0, j0 = np.floor(i).astype(int), np.floor(j).astype(int)
+    fi, fj = (i - i0).astype(np.float32)[:, None, None], (j - j0).astype(np.float32)[None, :, None]
+    n = a.shape[0]
+    rows = lambda q: a[np.clip(q, 0, n - 1)][:, np.arange(j0[0], j0[-1] + 2) % n]
+    top, low = rows(np.arange(i0[0], i0[-1] + 2)), j0 - j0[0]
+    across = top[:, low] * (1 - fj) + top[:, low + 1] * fj
+    return across[i0 - i0[0]] * (1 - fi) + across[i0 - i0[0] + 1] * fi
 
 
-def s2_mean(job):
-    src, x, y = job
-    rgb, ok = s2_colors(src, x, y, 1024)
-    rgb = np.where(ok[..., None], rgb, grow(LOOK, x, y, 1024))
-    return x, y, rgb.reshape(128, 8, 128, 8, 3).mean((1, 3)), ok.reshape(128, 8, 128, 8).mean((1, 3))
+# The color match works on a grid of 256 by 256 cells over the world, each 8 pixels of EOX's 2048.
+def moments(rgb, w):
+    """Average weight, colors and color products in 16 by 16 cells."""
+    n = rgb.shape[0] // 16
+    all9 = np.concatenate([w[..., None], rgb * w[..., None], (rgb[..., :, None] * rgb[..., None, :]).reshape(*w.shape, 9) * w[..., None]], -1)
+    return all9.reshape(16, n, 16, n, 13).mean((1, 3))
 
 
-def s2_gain(look, mean, land):
-    """Two maps, a and b, so that picture * a - b has EOX's broad colors and its stronger contrast (CONTRAST, measured).
-    EOX's far-out pictures are grainy, so only averages over about 200 km of land count."""
-    w = (land > .9)[..., None].astype(np.float32)
+def s2_measure(job):
+    """How our colors are spread in each cell of one zoom 4 square, and EOX's over the same land."""
+    src, look, x, y = job
+    rgb, ok = s2_colors(src, 4, x, y, 1024)
+    if rgb is None:
+        return x, y, None, None
+    land = ok.reshape(128, 8, 128, 8).mean((1, 3)) > .9
+    return x, y, moments(rgb, ok.astype(np.float32)), moments(look, land.astype(np.float32))
 
-    def broad(a):
-        a = a.reshape(256, 8, 256, 8, -1).sum((1, 3))
+
+def s2_match(ours, goal):
+    """For every cell, the color change that gives our land the average and the spread of colors that EOX's has there."""
+    def spread(m):
         for axis in (0, 1):
-            a = np.roll(a, 1, axis) + 2 * a + np.roll(a, -1, axis)
-        return a
-    n = broad(w)
-    ours, goal = (broad(mean * w) + 1) / (n + 1), (broad(look * w) + 1) / (n + 1)
-    gain, sure = (goal / ours).clip(.6, 1.7), n > 60
-    a, b = np.where(sure, gain * CONTRAST, 1), np.where(sure, gain * ours * (CONTRAST - 1), 0)
-    big = lambda m: np.stack([np.asarray(Image.fromarray(m[..., i].astype(np.float32)).resize((2048, 2048), Image.BICUBIC)) for i in range(3)], -1)
-    return big(a), big(b)
+            m = np.roll(m, 1, axis) + 2 * m + np.roll(m, -1, axis)
+        n = np.maximum(m[..., :1], 1e-6)
+        mean = m[..., 1:4] / n
+        return m[..., 0] / 16, mean, (m[..., 4:] / n).reshape(256, 256, 3, 3) - mean[..., :, None] * mean[..., None, :]
+    def power(c, p):
+        v, q = np.linalg.eigh(c)
+        return (q * np.maximum(v, 2)[..., None, :] ** p) @ q.swapaxes(-1, -2)
+    (_, m1, c1), (n, m2, c2) = spread(ours.astype(np.float64)), spread(goal.astype(np.float64))
+    eye = np.eye(3)
+    half, back = power(c1 + 2 * eye, .5), power(c1 + 2 * eye, -.5)
+    t = back @ power(half @ (c2 + 2 * eye) @ half, .5) @ back
+    v, q = np.linalg.eigh(t)
+    t = (eye * VIVID + (1 - VIVID) * np.array([.3, .59, .11])) @ (q * v.clip(*STRETCH)[..., None, :]) @ q.swapaxes(-1, -2)
+    sure = n > .2
+    t[~sure] = eye
+    move = np.where(sure[..., None], m2 - (t @ m1[..., None])[..., 0], 0)
+    return np.concatenate([t.reshape(256, 256, 9), move], -1).astype(np.float32)
+
+
+VIVID = 1.4                                 # and the differences in hue a bit more: fields and forests are less alike in EOX's map than in ours
+STRETCH = (.7, 4)                           # how far a color spread may be narrowed or widened
+
+
+def s2_picture(src, z, x, y, size):
+    rgb, ok = s2_colors(src, z, x, y, size)
+    look = grow(LOOK, z, x, y, size)
+    if rgb is None:
+        return look.round().clip(0, 255).astype(np.uint8)
+    m = grow(MATCH, z, x, y, size)
+    out = np.stack([(rgb * m[..., i * 3:i * 3 + 3]).sum(-1) + m[..., 9 + i] for i in range(3)], -1)
+    return np.where(ok[..., None], np.maximum(out, rgb * .25), look).round().clip(0, 255).astype(np.uint8)
 
 
 def s2_square(job):
-    """All tiles of one zoom 4 square: our picture, its broad colors pulled to EOX's so that sharper pictures on top don't change them."""
-    src, x4, y4 = job
-    size = 512 << S2_Z - 4
-    rgb, ok = s2_colors(src, x4, y4, size)
-    rgb = np.where(ok[..., None], np.maximum(rgb * grow(GAIN[0], x4, y4, size) - grow(GAIN[1], x4, y4, size), rgb * .3), grow(LOOK, x4, y4, size))
-    im, out = Image.fromarray(rgb.round().clip(0, 255).astype(np.uint8)), []
-    for z in range(S2_Z, 3, -1):
-        n = 1 << z - 4
-        out += [(z, x4 * n + i, y4 * n + j, webp(im.crop((i * 512, j * 512, i * 512 + 512, j * 512 + 512)), quality=12 if z == S2_Z else S2_Q, method=4)) for i in range(n) for j in range(n)]
+    """All tiles of one zoom 5 square, sharpest first."""
+    src, x5, y5 = job
+    im, out = Image.new("RGB", (512 << S2_Z - 5,) * 2), []
+    for i in range(4):
+        for j in range(4):
+            im.paste(Image.fromarray(s2_picture(src, 7, x5 * 4 + i, y5 * 4 + j, im.width // 4)), (i * im.width // 4, j * im.width // 4))
+    for z in range(S2_Z, 4, -1):
+        n = 1 << z - 5
+        q = S2_Q[z] if 7 <= y5 < 23 else S2_POLAR.get(z, S2_Q[z])
+        out += [(z, x5 * n + i, y5 * n + j, webp(im.crop((i * 512, j * 512, i * 512 + 512, j * 512 + 512)), quality=q, method=5)) for i in range(n) for j in range(n)]
         im = im.resize((im.width // 2, im.width // 2), Image.BOX)
-    return out, x4, y4, np.asarray(im)
+    return out, x5, y5, np.asarray(im)
 
 
-def s2_share(look, gain):
-    global LOOK, GAIN
-    LOOK, GAIN = look, gain
+def s2_share(look, match):
+    global LOOK, MATCH
+    LOOK, MATCH = look, match
+
+
+def s2_matched(src, look):
+    ours, goal = np.zeros((256, 256, 13), np.float32), np.zeros((256, 256, 13), np.float32)
+    with Pool(4) as pool:
+        for x, y, a, b in pool.imap_unordered(s2_measure, [(src, look[y * 128:y * 128 + 128, x * 128:x * 128 + 128], x, y) for x in range(16) for y in range(16)]):
+            if a is not None:
+                ours[y * 16:y * 16 + 16, x * 16:x * 16 + 16], goal[y * 16:y * 16 + 16, x * 16:x * 16 + 16] = a, b
+    return s2_match(ours, goal)
 
 
 def s2(src):
@@ -296,17 +363,28 @@ def s2(src):
     os.makedirs(f"{src}/s2", exist_ok=True)
     with ThreadPool(48) as pool:
         pool.map(lambda k: s2_degree(k, f"{src}/s2"), s2_list(), chunksize=1)
-    look, mean, land, z3, tiles = s2_look(src), np.zeros((2048, 2048, 3), np.float32), np.zeros((2048, 2048), np.float32), Image.new("RGB", (4096, 4096)), []
-    jobs = [(src, x, y) for x in range(16) for y in range(16)]
-    with Pool(4, s2_share, (look, None)) as pool:
-        for x, y, m, ok in pool.imap_unordered(s2_mean, jobs):
-            mean[y * 128:y * 128 + 128, x * 128:x * 128 + 128], land[y * 128:y * 128 + 128, x * 128:x * 128 + 128] = m, ok
-    with Pool(4, s2_share, (look, s2_gain(look, mean, land))) as pool:
-        for t, x, y, im in pool.imap_unordered(s2_square, jobs):
+    look, z4, tiles = s2_look(src), Image.new("RGB", (8192, 8192)), []
+    with Pool(4, s2_share, (look, s2_matched(src, look))) as pool:
+        for t, x, y, im in pool.imap_unordered(s2_square, [(src, x, y) for x in range(32) for y in range(32)]):
             tiles += t
-            z3.paste(Image.fromarray(im), (x * 256, y * 256))
-    tiles += [(3, x, y, webp(z3.crop((x * 512, y * 512, x * 512 + 512, y * 512 + 512)), quality=S2_Q, method=5)) for x in range(8) for y in range(8)]
+            z4.paste(Image.fromarray(im), (x * 256, y * 256))
+    for z, im in ((4, z4), (3, z4.resize((4096, 4096), Image.BOX))):
+        tiles += [(z, x, y, webp(im.crop((x * 512, y * 512, x * 512 + 512, y * 512 + 512)), quality=S2_Q[z], method=5)) for x in range(1 << z) for y in range(1 << z)]
     pack("s2", tiles, "ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium, CC BY 4.0. Colors after EOxCloudless 2024.")
+    cut("s2")
+
+
+def cut(name):
+    """GitHub takes no file over 100 MB, so a big pack is stored in pieces, which the app reads as one."""
+    import glob
+    for f in glob.glob(f"{HERE}/{name}-*.pmtiles"):
+        os.remove(f)
+    with open(f"{HERE}/{name}.pmtiles", "rb") as f:
+        for i in range(math.ceil(os.path.getsize(f.name) / PIECE)):
+            with open(f"{HERE}/{name}-{i}.pmtiles", "wb") as g:
+                g.write(f.read(PIECE))
+        print("Set SIZES in app.js:", name, f.tell())
+    os.remove(f"{HERE}/{name}.pmtiles")
 
 
 def pack(name, tiles, credit, layers=None):

@@ -324,7 +324,7 @@ const album = Object.assign(store("wayfinder-photos", "s2"), { // Sentinel photo
 album.run("readonly", s => s.getAllKeys()).then(keys => { for (const k of keys || []) album.keys.add(k); });
 class Pack {
   constructor(path, size) {
-    this.path = path; this.size = size; this.url = new URL(path, location.href).href; this.have = new Set(); this.recent = new Map(); this.hot = new Set();
+    this.path = path; this.size = size; this.url = new URL(path, location.href).href; this.have = new Set(); this.recent = new Map(); this.hot = new Set(); this.taken = new Set(); // parts here, just read, needed soon, being copied
     this.file = new pmtiles.PMTiles(this);
   }
   getKey() { return this.url; }
@@ -362,7 +362,7 @@ class Pack {
     return res.arrayBuffer();
   }
   next() { // the part to copy now: one that was just needed, else the first missing
-    const n = Math.ceil(this.size / PART), free = i => i < n && !this.have.has(i);
+    const n = Math.ceil(this.size / PART), free = i => i < n && !this.have.has(i) && !this.taken.has(i);
     for (const i of this.hot) { this.hot.delete(i); if (free(i)) return i; }
     for (let i = 0; i < n; i++) if (free(i)) return i;
     return -1;
@@ -379,22 +379,26 @@ async function copyPacks() {
   await stocked;
   if (navigator.connection && navigator.connection.saveData) return;
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-  const all = Object.values(packs), taken = new Set();
+  const all = Object.values(packs);
   let wait = 2000;
   const worker = async () => {
     for (;;) {
       try {
+        await net.calm();
         // The pack that is furthest behind goes first, so all three grow together.
-        const p = all.filter(p => p.have.size * PART < p.size).sort((a, b) => (b.hot.size > 0) - (a.hot.size > 0) || a.have.size * PART / a.size - b.have.size * PART / b.size)[0];
+        const p = all.filter(p => (p.have.size + p.taken.size) * PART < p.size).sort((a, b) => (b.hot.size > 0) - (a.hot.size > 0) || a.have.size * PART / a.size - b.have.size * PART / b.size)[0];
         if (!p) return;
-        const i = p.next(), key = p.path + "|" + i;
-        if (i < 0 || taken.has(key)) return;
-        taken.add(key); p.have.add(i); // taken, so the other worker picks another one
+        const i = p.next();
+        if (i < 0) return;
         let ok = false;
-        const data = p.read(i * PART, PART, true);
-        p.recent.set(i, data);
-        try { const bytes = await data; ok = await shelf.run("readwrite", s => s.put(bytes, key)); }
-        finally { taken.delete(key); if (!ok) p.have.delete(i); if (p.recent.get(i) === data) p.recent.delete(i); }
+        p.taken.add(i); // so the other workers pick another one. The map doesn't wait for it: until it is all here, it reads from the site.
+        try {
+          const got = [], end = Math.min((i + 1) * PART, p.size); // in small pieces, so a copy under way soon gives way too
+          for (let at = i * PART; at < end; at += PART / 8) { await net.calm(); got.push(await p.read(at, Math.min(PART / 8, end - at), true)); }
+          const bytes = await new Blob(got).arrayBuffer();
+          ok = await shelf.run("readwrite", s => s.put(bytes, p.path + "|" + i));
+          if (ok) p.have.add(i);
+        } finally { p.taken.delete(i); }
         if (!ok) return; // no room on the device: the map keeps reading from the site
         wait = 2000;
       } catch (e) { await new Promise(r => setTimeout(r, wait)); wait = Math.min(wait * 2, 60000); }
@@ -405,10 +409,20 @@ async function copyPacks() {
 
 const NET = {
   s2: (z, x, y) => `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/GoogleMapsCompatible/${z}/${y}/${x}.jpg`,
-  sat: (z, x, y) => ESRI + `World_Imagery/MapServer/tile/${z}/${y}/${x}?blankTile=false`,
+  sat: (z, x, y) => ESRI + `World_Imagery/MapServer/tile/${z}/${y}/${x}`,
   ref: (z, x, y) => ESRI + `Reference/World_Boundaries_and_Places/MapServer/tile/${z}/${y}/${x}`
 };
+const MOST = 64; // on their way at once, per service
 const NET_Z = { s2: [5, 14], sat: [11, 19], ref: [0, 19] }, LEVELS_UP = Math.log2(512 / SAT_SIZE); // a photo's zoom is the map's plus this (names: plus 1)
+// Esri has no close-up photos of some places. There it sends a picture that says so (asked for an error instead, it sends one the
+// browser won't let us read, which looks like a lost connection). Nobody lives at 0, 0, so that spot shows what the picture looks like.
+let blank = null;
+const isBlank = async data => {
+  if (data.byteLength > 6000) return false;
+  const b = await (blank || (blank = fetch(NET.sat(19, 262144, 262144), { signal: AbortSignal.timeout(4000) }).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).catch(() => blank = null)));
+  if (!b || b.byteLength !== data.byteLength) return false;
+  const p = new Uint8Array(b), q = new Uint8Array(data); return p.every((v, i) => v === q[i]);
+};
 const net = {
   got: new Map(), going: new Map(), bad: new Map(), soon: [], near: {}, // pictures here, on their way, not to be had (until when), and worth having early
   get(key) { const d = this.got.get(key); if (d) { this.got.delete(key); this.got.set(key, d); } return d; },
@@ -425,25 +439,37 @@ const net = {
   // May this photo show at once? Yes if nobody sees it come in (just off screen), or if the whole view is here.
   ready(key) {
     const [id, ...at] = key.split("/"), near = this.near[id];
-    return !!near && this.got.has(key) && (near.ring.has(at.join("/")) || near.view.every(k => this.got.has(id + "/" + k)));
+    return !!near && this.got.has(key) && (near.ring.has(at.join("/")) || this.reals(id, near.view).every(g => this.got.has(g.key)));
   },
+  // The closest photo there is of a tile's place: itself, or the one above the first that is known not to exist.
+  real(id, z, x, y) {
+    let top = z;
+    for (let k = z; k > NET_Z[id][0]; k--) if (this.bad.get(id + "/" + k + "/" + (x >> z - k) + "/" + (y >> z - k)) === Infinity) top = k - 1;
+    x >>= z - top; y >>= z - top;
+    return { id, z: top, x, y, key: id + "/" + top + "/" + x + "/" + y };
+  },
+  reals(id, view) { return [...new Map(view.map(k => { const g = this.real(id, ...k.split("/").map(Number)); return [g.key, g]; })).values()]; },
   show(list) { for (const g of list) { this.go.add(g.key); g.tm._reloadTile(g.k, "loading"); } },
   run() {
     const t = performance.now(), need = [], c = maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
     const off = g => Math.hypot((g.x + 0.5) / 2 ** g.z - c.x, (g.y + 0.5) / 2 ** g.z - c.y);
     let again = 0;
-    for (const id in NET) {
+    // Close in, the street photos cover the Sentinel ones, so they go first.
+    for (const id of map.getZoom() > STREET + 0.6 ? ["sat", "s2", "ref"] : ["s2", "sat", "ref"]) {
       const every = this.tiles(id), all = every.filter(g => !g.ring), gaps = every.filter(g => g.state === "errored");
       this.show(gaps.filter(g => g.ring && this.got.has(g.key)));
       // Photos for the view are fetched as soon as it is known, without waiting for MapLibre to ask for each.
-      const near = this.near[id], view = near && !this.target ? near.view.map(k => { const [z, x, y] = k.split("/").map(Number); return { id, z, x, y, key: id + "/" + k }; }) : [];
+      const near = this.near[id], view = near && !this.target ? this.reals(id, near.view) : [];
       const lacks = g => !this.got.has(g.key) && !(this.bad.get(g.key) > t), has = g => this.got.has(g.key);
       // MapLibre also asks for every coarser tile above a gap. What counts are the gaps themselves...
-      const seen = new Set(near ? near.view.map(k => id + "/" + k) : []), fine = gaps.filter(g => near ? seen.has(g.key) : !gaps.some(f => f.z === g.z + 1 && f.x >> 1 === g.x && f.y >> 1 === g.y));
+      const seen = new Set(near ? near.view.map(k => id + "/" + k) : []), holes = gaps.filter(g => near ? seen.has(g.key) : !gaps.some(f => f.z === g.z + 1 && f.x >> 1 === g.x && f.y >> 1 === g.y));
       const may = g => t > (this.rest[id] || 0) || album.keys.has(g.key);
       need.push(...view.filter(g => lacks(g) && may(g)).sort((a, b) => off(a) - off(b)));
-      if (!fine.length) continue;
-      const top = Math.max(...fine.map(g => g.z));
+      if (!holes.length) { this.since[id] = 0; continue; }
+      const top = Math.max(...holes.map(g => g.z));
+      // Where there is no photo that close, the closest one there is takes its place.
+      const real = new Set(holes.map(g => this.real(id, g.z, g.x, g.y).key)), fine = every.filter(g => real.has(g.key) && g.state === "errored");
+      if (!fine.length) { this.since[id] = 0; if (every.some(g => real.has(g.key) && !g.on)) again = again || 40; continue; }
       // ...and, where nothing near as sharp is showing (the copy on the device counts), one coarser step on the way: a sixteenth of the pictures.
       const step = top - 2, coarse = new Map(), above = (f, z) => [f.x >> f.z - z, f.y >> f.z - z];
       if (id === "sat" && step >= NET_Z.sat[0] || id === "s2" && step > S2_BASE + 1) for (const f of fine) {
@@ -455,7 +481,9 @@ const net = {
       const asked = new Set(need.map(g => g.key));
       need.unshift(...less.filter(may)); need.push(...left.filter(g => !asked.has(g.key) && may(g)));
       if (all.some(g => g.state === "loading" && g.z === top)) { again = 40; continue; } // still being asked for: not the whole view yet
-      if (!left.length) this.show(ready); // everything fades in as a whole
+      // Everything fades in as a whole. But one slow photo doesn't hold up the others for long.
+      if (!left.length || !ready.length) this.since[id] = 0; else if (!this.since[id]) this.since[id] = t;
+      if (!left.length || this.since[id] && t - this.since[id] > 1200) this.show(ready);
       else if (map.isMoving() || all.filter(g => g.on && g.z === top).length > fine.length) { // dragging along: whole rows or columns, at the edge
         const x = new Set(left.map(g => g.x)), y = new Set(left.map(g => g.y));
         this.show(ready.filter(g => !x.has(g.x) || !y.has(g.y)));
@@ -464,6 +492,7 @@ const net = {
         const steps = gaps.filter(g => coarse.has(g.key));
         if (steps.length === coarse.size) this.show(steps.filter(has)); // MapLibre may not have asked for all of them yet
       }
+      if (this.since[id]) again = again || 300;
     }
     for (const id of ["earth0", "earth", "s2low", "s2mid", "s2base", "water"]) for (const g of this.gaps(id)) { // the site couldn't be reached: try again
       if (!(this.bad.get(g.key) > t)) { this.bad.set(g.key, t + 3000); g.tm._reloadTile(g.k, "loading"); }
@@ -472,11 +501,13 @@ const net = {
     if (this.target) need.length = 0; // in flight, only where it is going counts
     const wanted = new Set([...need.map(g => g.key), ...this.soon.map(g => g.key)]);
     // What isn't needed right now is only dropped when it is in the way: a photo half here is soon worth having.
-    const must = new Set(need.map(g => g.key)), start = need.filter(g => !this.going.has(g.key)).length;
-    for (const all of [false, true]) for (const [k, a] of this.going) if (this.going.size + start > 64 && !must.has(k) && (all || !wanted.has(k))) { a.abort(); this.going.delete(k); }
-    for (const g of need) if (!this.going.has(g.key) && this.going.size < 64) this.fetch(g);
+    this.must = need.length;
+    const must = new Set(need.map(g => g.key)), of = k => k.slice(0, k.indexOf("/")), busy = id => { let n = 0; for (const k of this.going.keys()) if (of(k) === id) n++; return n; };
+    const start = {}; for (const g of need) if (!this.going.has(g.key)) start[g.id] = (start[g.id] || 0) + 1;
+    for (const all of [false, true]) for (const [k, a] of this.going) if (!must.has(k) && (all || !wanted.has(k)) && busy(of(k)) + (start[of(k)] || 0) > MOST) { a.abort(); this.going.delete(k); }
+    for (const g of need) if (!this.going.has(g.key) && (album.keys.has(g.key) || busy(g.id) < MOST)) this.fetch(g);
     this.soon = this.soon.filter(g => !this.got.has(g.key) && !(this.bad.get(g.key) > t));
-    for (const g of this.soon) if ((!(this.rest[g.id] > t - 60000) || album.keys.has(g.key)) && !this.going.has(g.key) && this.going.size < (this.target ? 64 : 32)) this.fetch(g, !this.target);
+    for (const g of this.soon) if ((!(this.rest[g.id] > t - 60000) || album.keys.has(g.key)) && !this.going.has(g.key) && busy(g.id) < MOST && this.going.size < (this.target ? 64 : 32)) this.fetch(g, !this.target);
     if (again) this.kick(again);
   },
   // Names blown up from a coarser tile are huge and blurry, so they step aside until sharp ones are in.
@@ -492,23 +523,36 @@ const net = {
     const on = Math.abs(best - want) < 2 ? 1 : 0;
     if (on !== this.named) map.setPaintProperty("ref", "raster-opacity", this.named = on);
   },
-  rest: {}, go: new Set(), // until when to leave a service alone; tiles that may show now
+  rest: {}, rests: {}, go: new Set(), // until when to leave a service alone (and how often in a row it asked for that); tiles that may show now
+  // Copying the packs takes up a weak connection, so it waits until the map is still and its photos are here.
+  async calm() { for (let n = 0; n < 120 && map.getZoom() > 3.5 && (this.must || performance.now() - this.moved < 1500); n++) await new Promise(r => setTimeout(r, 250)); },
+  must: 0, moved: 0, since: {}, tries: new Map(), // photos the view lacks; when the map last moved; since when photos wait for a slow one; failures per photo
   async fetch({ id, z, x, y, key }, low) {
-    const stop = new AbortController(), late = setTimeout(() => stop.abort(), 15000);
+    const stop = new AbortController(); let late = setTimeout(() => { slow = true; stop.abort(); }, Math.min(2500 * 2 ** (this.tries.get(key) || 0), 15000)), slow = false; // no answer by then: ask again, and wait longer each time
     this.going.set(key, stop);
+    const failed = () => { const n = (this.tries.get(key) || 0) + 1, wait = slow ? 0 : Math.min(400 * 2 ** n, 15000); this.tries.set(key, n); this.bad.set(key, performance.now() + wait); setTimeout(() => this.kick(), wait + 20); };
     try {
       const kept = album.keys.has(key) && await album.run("readonly", s => s.get(key));
       if (kept) this.got.set(key, kept);
       const res = kept ? { ok: true } : await fetch(NET[id](z, x, y), { signal: stop.signal, priority: low ? "low" : "high" });
       if (res.status === 403 || res.status === 429) { // asked for too much: the service needs a break (what's on the device still shows)
-        this.rest[id] = performance.now() + 20000; setTimeout(() => this.kick(), 20100);
-      } else if (!res.ok) { this.bad.set(key, res.status === 404 ? Infinity : performance.now() + 4000); setTimeout(() => this.kick(), 4100); }
+        if (!(this.rest[id] > performance.now())) { // the first of a batch
+          const n = this.rests[id] = Math.min((this.rests[id] || 0) + 1, 4), wait = 2500 * 2 ** n;
+          this.rest[id] = performance.now() + wait; setTimeout(() => this.kick(), wait + 100);
+        }
+      } else if (res.status === 404) this.bad.set(key, Infinity);
+      else if (!res.ok) failed();
       else {
-        if (!kept) this.got.set(key, await res.arrayBuffer());
-        if (!kept && id === "s2") album.put(key, this.got.get(key));
+        if (!kept) {
+          clearTimeout(late); late = setTimeout(() => { slow = true; stop.abort(); }, 15000); // on its way: a weak connection gets more time
+          const data = await res.arrayBuffer();
+          if (id === "sat" && z > 12 && await isBlank(data)) this.bad.set(key, Infinity); else this.got.set(key, data);
+          this.tries.delete(key); this.rests[id] = 0;
+        }
+        if (!kept && id === "s2" && this.got.has(key)) album.put(key, this.got.get(key));
         if (this.got.size > 2000) this.got.delete(this.got.keys().next().value);
       }
-    } catch (e) { if (this.going.get(key) === stop) { this.bad.set(key, performance.now() + 4000); setTimeout(() => this.kick(), 4100); } }
+    } catch (e) { if (this.going.get(key) === stop) failed(); }
     clearTimeout(late);
     if (this.going.get(key) === stop) this.going.delete(key);
     if (this.got.has(key) && this.near[id] && this.near[id].ring.has(z + "/" + x + "/" + y)) map._update(); // the ring takes it in
@@ -539,7 +583,7 @@ const net = {
         list.push(...part.sort((a, b) => a.far - b.far));
       }
     }
-    this.soon = list; this.kick(30);
+    this.soon = [...new Map(list.map(g => { const r = this.real(g.id, g.z, g.x, g.y); return [r.key, r]; })).values()]; this.kick(30);
   }
 };
 maplibregl.addProtocol("pack", async ({ url }) => {
@@ -660,7 +704,7 @@ function mapSteps() {
 }
 map.on("move", mapSteps);
 map.on("render", () => net.names());
-map.on("move", () => net.drag());
+map.on("move", () => { net.moved = performance.now(); net.drag(); });
 map.on("moveend", () => { net.target = false; net.ahead(map.getCenter(), map.getZoom()); });
 const flyTo = map.flyTo; // fitBounds flies too
 map.flyTo = function (to, ...more) { const r = flyTo.call(this, to, ...more); if (to.center && isFinite(to.zoom)) { net.target = this.isMoving(); net.ahead(to.center, to.zoom); } return r; };

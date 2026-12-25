@@ -3,9 +3,9 @@
 
   data/earth.pmtiles   NASA Blue Marble (July 2004), recolored, water painted flat navy, zoom 0-5
   data/water.pmtiles   oceans, lakes over 50 km2 and larger rivers as vector shapes, zoom 3-7
-  data/s2-*.pmtiles    Sentinel-2, from ESA WorldCover's 2021 composite, in EOX's colors (the ones MapTap has), zoom 3-8, in 64 MB pieces
+  data/s2-*.pmtiles    Sentinel-2, from ESA WorldCover's 2021 composite, in EOX's colors (the ones MapTap has), zoom 3-7, in 64 MB pieces
 
-The app keeps all three on the device, so the map never has to load down to about zoom 8 and is only soft, never empty, below.
+The app keeps all three on the device, so the map is never empty while the sharper pictures from the net are on their way.
 
 Run: python3 tools/build_earth.py SRC [globe] [water] [s2]     needs: numpy pillow geopandas pyogrio mapbox_vector_tile pmtiles
 s2 needs rasterio. It reads the small overviews of about 19,000 files in ESA's public bucket into SRC/s2 (60 GB of
@@ -162,9 +162,9 @@ def webp(im, **how):
 
 
 # ---------------------------------------------------------------- Sentinel-2
-S2_Z, DEG = 8, 375                        # sharpest zoom (512 pixel tiles), and pixels kept per degree
-S2_Q = {3: 60, 4: 60, 5: 60, 6: 50, 7: 16, 8: 6}       # WebP quality by zoom
-S2_POLAR = {7: 8, 8: 1}                     # the same past 69 degrees north and 60 south, where the map is stretched and nobody plays
+S2_Z, DEG = 7, 375                        # sharpest zoom (512 pixel tiles), and pixels kept per degree
+S2_Q = {3: 60, 4: 60, 5: 60, 6: 50, 7: 16}       # WebP quality by zoom
+S2_POLAR = {7: 8}                     # the same past 69 degrees north and 60 south, where the map is stretched and nobody plays
 S2_BUCKET = "https://esa-worldcover-s2.s3.eu-central-1.amazonaws.com/"   # ESA WorldCover 2021 composite, CC BY 4.0
 
 

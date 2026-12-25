@@ -243,7 +243,7 @@ const STATUS_COLOR = ["match", ["feature-state", "st"], "mastered", "#43d39a", "
 const SAT_SIZE = (devicePixelRatio || 1) > 1.4 ? 128 : 256;
 // The map is made to look exactly like MapTap's, from the same free sources (measured against it, tools/build_earth.py):
 //   earth  NASA's Blue Marble, recolored and with its water painted in ahead of time. The whole globe from far out.
-//   s2     Sentinel-2 cloudless 2024, which takes over as you zoom in (S2_FADE).
+//   s2     Sentinel-2 cloudless 2024, which takes over as you zoom in: s2base is on the device, s2 adds the detail closer in.
 //   water  every ocean, lakes over 50 km2 and larger rivers in one flat navy. Rivers have a fixed real-world width.
 //   sat    Esri's street-level photos, only from closer in than MapTap goes. There the painted water clears away too.
 const NAVY = "#081f5a", NAVY_EDGE = "#00053f", STREET = 12;
@@ -253,13 +253,18 @@ const NAVY = "#081f5a", NAVY_EDGE = "#00053f", STREET = 12;
 const STEPS = [4.06, 5.16, 5.62, 6.06], S2_MIX = [0, 0.25, 0.5, 0.75, 1], RIVERS = [0, 0.06, 0.27, 0.65, 1], BIG_RIVERS = [0, 0.3, 0.55, 0.7, 1];
 // A value for each set, easing over quickly at the steps. shift moves the steps: see mapSteps.
 const bySet = (vals, shift = 0, ...more) => ["interpolate", ["linear"], ["zoom"], ...STEPS.flatMap((z, i) => [z + shift - 0.1, vals[i], z + shift + 0.1, vals[i + 1]]), ...more];
+// How much of the globe is left over Sentinel. Never less than all of it before zoom 3.8, where the painted water covers Sentinel's own sea.
+const EARTH = (shift = 0) => {
+  const at = STEPS.flatMap((z, i) => [[z + shift - 0.1, 1 - S2_MIX[i]], [z + shift + 0.1, 1 - S2_MIX[i + 1]]]), kept = at.filter(p => p[0] > 3.8), was = at.filter(p => p[0] <= 3.8).pop();
+  return ["interpolate", ["linear"], ["zoom"], ...(was ? [[3.7, 1], [3.8, was[1]], ...kept] : at).flat()];
+};
 const WATER_END = [8.8, 1, 9.8, 0];
 // A river's width in pixels: w is its width in km, already stretched for its latitude the way the map is.
 // Its dark rim takes up RIM km in all, so a narrow river is all rim.
 const RIM = 0.9, riverW = f => ["interpolate", ["exponential", 2], ["zoom"], ...[3, 4, 5, 6, 7, 8, 9, 10].flatMap(z => [z, f(["*", ["get", "w"], 0.012776 * 2 ** z], 0.012776 * 2 ** z)])];
 // Lakes fade in by size (r is the radius in km that fits inside; the sea has 99): the coarser the set, the fainter a small one.
 const lakes = ks => ["interpolate", ["linear"], ["zoom"], 3.6, 0, ...bySet(ks.map(k => ["min", 1, ["*", ["max", 0.5, ["get", "r"]], k]])).slice(3), ...WATER_END];
-const SAT_LAYERS = ["earth", "s2", "sat", "river-edge", "river", "bigriver-edge", "bigriver", "water", "water-edge"];
+const SAT_LAYERS = ["earth0", "s2low", "s2base", "s2", "earth", "sat", "river-edge", "river", "bigriver-edge", "bigriver", "water", "water-edge"];
 // The photos are recolored as they are drawn: the hue turns a little toward yellow-green, colors get richer, brightness
 // stays (Esri's brighter photos are also darkened to match). MapLibre can't do that by itself, so one line of its raster
 // shader is swapped, and raster-contrast says which photos a layer holds (GRADE_S2 or GRADE_SAT; 0 leaves it alone).
@@ -275,7 +280,239 @@ if (u_contrast_factor>1.05) {
   vec3 k=mod(vec3(5.0,3.0,1.0)+h+0.124,6.0);
   rgb=v-v*s*clamp(min(k,4.0-k),0.0,1.0);
 }`;
-if (window.pmtiles) maplibregl.addProtocol("pmtiles", new pmtiles.Protocol().tile);
+/* The map never shows holes or squares filling in. Two things make that work:
+   1. Packs: the whole globe, its water and Sentinel down to S2_BASE are three files that are copied onto the device in the
+      background, coarsest part first, and stay there. (Its Sentinel is ESA's own open mosaic: EOX's may not be copied.) Whatever isn't copied yet is read straight from the site.
+   2. Closer in, pictures still come from the net, but they only ever sharpen what is already on screen. A tile whose picture
+      isn't here yet fails at once (so MapLibre keeps showing what it has), and once all pictures for the view are in, they
+      fade in together. Places you are about to see (closer in, just off screen, or where the map is flying) are fetched early. */
+const PACKS = { earth: "data/earth.pmtiles?v=5", s2: "data/s2.pmtiles?v=1", water: "data/water.pmtiles?v=6" }, PART = 1 << 20, S2_BASE = 7;
+const shelf = { // the packs' parts on the device; every call answers undefined if storage is off, full or lost
+  open() {
+    return this.db || (this.db = new Promise((ok, no) => {
+      const q = indexedDB.open("wayfinder-map", 1);
+      q.onupgradeneeded = () => q.result.createObjectStore("parts");
+      q.onsuccess = () => { q.result.onclose = () => this.db = null; ok(q.result); };
+      q.onerror = no;
+    }));
+  },
+  async run(how, fn) {
+    try {
+      const db = await this.open();
+      return await new Promise((ok, no) => {
+        const t = db.transaction("parts", how), q = fn(t.objectStore("parts"));
+        t.oncomplete = () => ok(q.result); t.onabort = t.onerror = () => no(t.error);
+      });
+    } catch (e) { this.db = null; }
+  }
+};
+class Pack {
+  constructor(path) {
+    this.path = path; this.url = new URL(path, location.href).href; this.have = new Set(); this.recent = new Map(); this.hot = new Set();
+    this.file = new pmtiles.PMTiles(this);
+  }
+  getKey() { return this.url; }
+  async part(i) {
+    await stocked;
+    let p = this.recent.get(i);
+    if (p) this.recent.delete(i);
+    else if (this.have.has(i)) p = shelf.run("readonly", s => s.get(this.path + "|" + i));
+    else return;
+    this.recent.set(i, p);
+    if (this.recent.size > 16) this.recent.delete(this.recent.keys().next().value);
+    const data = await p;
+    if (!data) { this.recent.delete(i); this.have.delete(i); }
+    return data;
+  }
+  async getBytes(at, n) {
+    const a = Math.floor(at / PART), b = Math.floor((Math.min(at + n, this.size || Infinity) - 1) / PART);
+    const parts = await Promise.all(Array.from({ length: b - a + 1 }, (_, i) => this.part(a + i)));
+    if (parts.every(Boolean)) {
+      if (a === b) return { data: parts[0].slice(at - a * PART, at - a * PART + n) };
+      return { data: await new Blob(parts).slice(at - a * PART, at - a * PART + n).arrayBuffer() };
+    }
+    for (let i = a; i <= b; i++) this.hot.add(i); // copy this part next
+    return { data: await this.read(at, n) };
+  }
+  async read(at, n, low) {
+    const res = await fetch(this.url, { headers: { Range: "bytes=" + at + "-" + (at + n - 1) }, cache: "no-store", priority: low ? "low" : "high" });
+    if (res.status !== 206) throw new Error("no part: " + res.status);
+    this.size = +(res.headers.get("content-range") || "").split("/")[1] || this.size;
+    return res.arrayBuffer();
+  }
+  next() { // the part to copy now: one that was just needed, else the first missing
+    const n = Math.ceil(this.size / PART), free = i => i < n && !this.have.has(i);
+    for (const i of this.hot) { this.hot.delete(i); if (free(i)) return i; }
+    for (let i = 0; i < n; i++) if (free(i)) return i;
+    return -1;
+  }
+}
+const packs = window.pmtiles ? Object.fromEntries(Object.entries(PACKS).map(([id, path]) => [id, new Pack(path)])) : {};
+const stocked = shelf.run("readonly", s => s.getAllKeys()).then((keys = []) => {
+  for (const k of keys) {
+    const [path, i] = k.split("|"), p = Object.values(packs).find(p => p.path === path);
+    if (p) p.have.add(+i); else if (window.pmtiles) shelf.run("readwrite", s => s.delete(k)); // an older version
+  }
+});
+async function copyPacks() {
+  await stocked;
+  if (navigator.connection && navigator.connection.saveData) return;
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  const all = Object.values(packs), taken = new Set();
+  let wait = 2000;
+  const worker = async () => {
+    for (;;) {
+      try {
+        for (const p of all) if (!p.size) await p.read(0, 1, true);
+        // The pack that is furthest behind goes first, so all three grow together.
+        const p = all.filter(p => p.have.size * PART < p.size).sort((a, b) => (b.hot.size > 0) - (a.hot.size > 0) || a.have.size * PART / a.size - b.have.size * PART / b.size)[0];
+        if (!p) return;
+        const i = p.next(), key = p.path + "|" + i;
+        if (i < 0 || taken.has(key)) return;
+        taken.add(key); p.have.add(i); // taken, so the other worker picks another one
+        let ok = false;
+        const data = p.read(i * PART, PART, true);
+        p.recent.set(i, data);
+        try { const bytes = await data; ok = await shelf.run("readwrite", s => s.put(bytes, key)); }
+        finally { taken.delete(key); if (!ok) { p.have.delete(i); p.recent.delete(i); } }
+        if (!ok) return; // no room on the device: the map keeps reading from the site
+        wait = 2000;
+      } catch (e) { await new Promise(r => setTimeout(r, wait)); wait = Math.min(wait * 2, 60000); }
+    }
+  };
+  worker(); worker();
+}
+
+const NET = {
+  s2: (z, x, y) => `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/GoogleMapsCompatible/${z}/${y}/${x}.jpg`,
+  sat: (z, x, y) => ESRI + `World_Imagery/MapServer/tile/${z}/${y}/${x}?blankTile=false`,
+  ref: (z, x, y) => ESRI + `Reference/World_Boundaries_and_Places/MapServer/tile/${z}/${y}/${x}`
+};
+const NET_Z = { s2: [5, 14], sat: [11, 19], ref: [0, 19] }, LEVELS_UP = Math.log2(512 / SAT_SIZE); // a photo's zoom is the map's plus this (names: plus 1)
+const net = {
+  got: new Map(), going: new Map(), bad: new Map(), soon: [], // pictures here, on their way, not to be had (until when), and worth having early
+  get(key) { const d = this.got.get(key); if (d) { this.got.delete(key); this.got.set(key, d); } return d; },
+  kick(ms = 0) { if (!this.t) this.t = setTimeout(() => { this.t = 0; this.run(); }, ms); },
+  // Tiles on screen that are still without their picture. (MapLibre has no public list of them; checked with 5.19.)
+  tiles(id) {
+    const tm = map.style && map.style.tileManagers && map.style.tileManagers[id];
+    return tm ? tm._inViewTiles.getAllIds().map(k => {
+      const t = tm._inViewTiles.getTileById(k), c = t.tileID.canonical;
+      return { tm, k, id, z: c.z, x: c.x, y: c.y, key: id + "/" + c.z + "/" + c.x + "/" + c.y, state: t.state, on: t.hasData() };
+    }) : [];
+  },
+  gaps(id) { return this.tiles(id).filter(g => g.state === "errored"); },
+  show(list) { for (const g of list) { this.go.add(g.key); g.tm._reloadTile(g.k, "loading"); } },
+  run() {
+    const t = performance.now(), need = [], c = maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
+    const off = g => Math.hypot((g.x + 0.5) / 2 ** g.z - c.x, (g.y + 0.5) / 2 ** g.z - c.y);
+    let again = 0;
+    for (const id in NET) {
+      const all = this.tiles(id), gaps = all.filter(g => g.state === "errored");
+      if (!gaps.length) continue;
+      const lacks = g => !this.got.has(g.key) && !(this.bad.get(g.key) > t), top = Math.max(...gaps.map(g => g.z));
+      // MapLibre also asks for every coarser tile above a gap. What counts are the gaps themselves...
+      const fine = gaps.filter(g => !gaps.some(f => f.z === g.z + 1 && f.x >> 1 === g.x && f.y >> 1 === g.y));
+      // ...and, where nothing near as sharp is showing (the copy on the device counts), one coarser step on the way: a sixteenth of the pictures.
+      const step = top - 2, coarse = new Map(), above = (f, z) => [f.x >> f.z - z, f.y >> f.z - z];
+      if (id === "sat" && step >= NET_Z.sat[0] || id === "s2" && step > S2_BASE + 1) for (const f of fine) {
+        if (f.z <= step || all.some(g => g.on && g.z >= step && g.z < f.z && above(f, g.z).join() === g.x + "," + g.y)) continue;
+        const [x, y] = above(f, step), key = id + "/" + step + "/" + x + "/" + y;
+        coarse.set(key, { id, z: step, x, y, key });
+      }
+      const less = [...coarse.values()].filter(lacks), left = fine.filter(lacks).sort((a, b) => off(a) - off(b)), ready = fine.filter(g => this.got.has(g.key));
+      if (t > (this.rest[id] || 0)) need.push(...less, ...left);
+      if (all.some(g => g.state === "loading" && g.z === top)) { again = 40; continue; } // still being asked for: not the whole view yet
+      if (!left.length) this.show(ready); // everything fades in as a whole
+      else if (all.filter(g => g.on && g.z === top).length > fine.length) { // dragging along: whole rows or columns, at the edge
+        const x = new Set(left.map(g => g.x)), y = new Set(left.map(g => g.y));
+        this.show(ready.filter(g => !x.has(g.x) || !y.has(g.y)));
+      }
+      else if (coarse.size && !less.length) {
+        const steps = gaps.filter(g => coarse.has(g.key));
+        if (steps.length === coarse.size) this.show(steps.filter(g => this.got.has(g.key))); // MapLibre may not have asked for all of them yet
+      }
+    }
+    for (const id of ["earth0", "earth", "s2low", "s2base", "water"]) for (const g of this.gaps(id)) { // the site couldn't be reached: try again
+      if (!(this.bad.get(g.key) > t)) { this.bad.set(g.key, t + 3000); g.tm._reloadTile(g.k, "loading"); }
+      again = again || 1000;
+    }
+    if (this.target) need.length = 0; // in flight, only where it is going counts
+    const wanted = new Set([...need.map(g => g.key), ...this.soon.map(g => g.key)]);
+    for (const [k, a] of this.going) if (!wanted.has(k)) { a.abort(); this.going.delete(k); }
+    for (const g of need) if (!this.going.has(g.key) && this.going.size < 32) this.fetch(g);
+    this.soon = this.soon.filter(g => !this.got.has(g.key) && !(this.bad.get(g.key) > t));
+    if (!need.length) for (const g of this.soon) if (!(this.rest[g.id] > t - 60000) && !this.going.has(g.key) && this.going.size < (this.target ? 32 : 12)) this.fetch(g, !this.target);
+    if (again) this.kick(again);
+  },
+  // Names blown up from a coarser tile are huge and blurry, so they step aside until sharp ones are in.
+  names() {
+    const tm = map.style && map.style.tileManagers && map.style.tileManagers.ref;
+    if (!tm || !map.getLayer("ref") || map.getLayoutProperty("ref", "visibility") === "none") return;
+    const want = Math.min(NET_Z.ref[1], Math.round(map.getZoom() + 1)), c = maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
+    let best = -1;
+    for (const k of tm._inViewTiles.getAllIds()) {
+      const t = tm._inViewTiles.getTileById(k), i = t.tileID.canonical;
+      if (t.hasData() && Math.floor(c.x * 2 ** i.z) === i.x && Math.floor(c.y * 2 ** i.z) === i.y && Math.abs(i.z - want) < Math.abs(best - want)) best = i.z;
+    }
+    const on = Math.abs(best - want) < 2 ? 1 : 0;
+    if (on !== this.named) map.setPaintProperty("ref", "raster-opacity", this.named = on);
+  },
+  rest: {}, go: new Set(), // until when to leave a service alone; tiles that may show now
+  async fetch({ id, z, x, y, key }, low) {
+    const stop = new AbortController(), late = setTimeout(() => stop.abort(), 15000);
+    this.going.set(key, stop);
+    try {
+      const res = await fetch(NET[id](z, x, y), { signal: stop.signal, priority: low ? "low" : "high" });
+      if (res.status === 403 || res.status === 429) { // asked for too much: the service needs a break (what's on the device still shows)
+        this.rest[id] = performance.now() + 20000; setTimeout(() => this.kick(), 20100);
+      } else if (!res.ok) { this.bad.set(key, res.status === 404 ? Infinity : performance.now() + 4000); setTimeout(() => this.kick(), 4100); }
+      else {
+        this.got.set(key, await res.arrayBuffer());
+        if (this.got.size > 2000) this.got.delete(this.got.keys().next().value);
+      }
+    } catch (e) { if (this.going.get(key) === stop) { this.bad.set(key, performance.now() + 4000); setTimeout(() => this.kick(), 4100); } }
+    clearTimeout(late);
+    if (this.going.get(key) === stop) this.going.delete(key);
+    this.kick(16);
+  },
+  // Fetch early what a view will need: one zoom out, then its own with a rim around it, then the
+  // next zoom. No more than that: these are free services that turn away anyone who asks for too much.
+  drag() { // while you drag or pinch, look ahead to where that is going
+    const t = performance.now(), last = this.last;
+    if (this.target || last && t - last.t < 150) return;
+    const { lng, lat } = map.getCenter(), z = map.getZoom(), on = last && t - last.t < 600 ? 2 : 0;
+    this.last = { t, lng, lat, z };
+    const go = (now, was, most) => now + Math.max(-most, Math.min(most, (now - was) * on)), far = 360 / 2 ** z;
+    this.ahead(on ? [go(lng, last.lng, far), Math.max(-85, Math.min(85, go(lat, last.lat, far)))] : [lng, lat], Math.max(0, on ? go(z, last.z, 1) : z));
+  },
+  ahead(center, zoom) {
+    if (S.opt.base === "dark") return;
+    const c = maplibregl.MercatorCoordinate.fromLngLat(center), list = [], names = map.getLayer("ref") && map.getLayoutProperty("ref", "visibility") !== "none";
+    for (const [id, from, to] of [["ref", names ? 0 : 99, 99], ["s2", 3.5, STREET + 0.6], ["sat", STREET - 1.5, 99]]) {
+      if (zoom < from || zoom > to) continue;
+      for (const [up, rim] of [[-1, 1], [0, 1.5], [-2, 1], [1, 0]]) {
+        const size = id === "ref" ? 256 : SAT_SIZE, z = Math.round(zoom + Math.log2(512 / size)) + up, n = 2 ** z, k = Math.min(1, 2 ** up);
+        if (z < NET_Z[id][0] || z > NET_Z[id][1]) continue;
+        const w = innerWidth / size / 2 * k + rim, h = innerHeight / size / 2 * k + rim;
+        for (let y = Math.max(0, Math.floor(c.y * n - h)); y <= Math.min(n - 1, Math.floor(c.y * n + h)); y++)
+          for (let x = Math.floor(c.x * n - w); x <= Math.floor(c.x * n + w); x++) { const X = (x % n + n) % n; list.push({ id, z, x: X, y, key: id + "/" + z + "/" + X + "/" + y }); }
+      }
+    }
+    this.soon = list; this.kick(30);
+  }
+};
+maplibregl.addProtocol("pack", async ({ url }) => {
+  const [, id, z, x, y] = url.match(/\/\/(\w+)\/(\d+)\/(\d+)\/(\d+)/), t = await packs[id].file.getZxy(+z, +x, +y).catch(e => { net.kick(1000); throw e; });
+  return { data: t ? t.data : new ArrayBuffer(0) };
+});
+maplibregl.addProtocol("net", async ({ url }) => {
+  const key = url.slice(6), data = net.go.delete(key) && net.get(key);
+  if (data) return { data };
+  net.kick(16);
+  throw Object.assign(new Error("not here yet"), { status: 404 });
+});
+maplibregl.setMaxParallelImageRequests(32);
 const map = new maplibregl.Map({
   container: "map", center: [-20, 20], zoom: isPhone() ? 0.5 : 1.3, maxZoom: 18.5,
   pixelRatio: Math.min(devicePixelRatio || 1, 2), attributionControl: false, fadeDuration: 120,
@@ -285,12 +522,17 @@ const map = new maplibregl.Map({
     projection: { type: "globe" },
     sky: { "atmosphere-blend": 0 }, // the ring of light is ours (halo)
     sources: {
-      earth: { type: "raster", tiles: [new URL("data/earth/", location.href).href + "{z}/{x}/{y}.webp?v=4"], tileSize: 512, maxzoom: 5, attribution: "Blue Marble: NASA" },
-      s2: { type: "raster", tiles: ["https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg"], tileSize: SAT_SIZE, maxzoom: 14, attribution: "<a href='https://cloudless.eox.at' target='_blank' rel='noopener'>EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2024)" },
-      ...(window.pmtiles ? { water: { type: "vector", url: "pmtiles://" + new URL("data/water.pmtiles?v=6", location.href).href, attribution: "Water © OpenStreetMap contributors, HydroSHEDS" } } : {}),
-      sat: { type: "raster", tiles: [ESRI + "World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false"], tileSize: SAT_SIZE, maxzoom: 19, attribution: "Imagery © Esri, Maxar, Earthstar Geographics" },
+      ...(window.pmtiles ? {
+        earth0: { type: "raster", tiles: ["pack://earth/{z}/{x}/{y}"], tileSize: 512, maxzoom: 2 },
+        earth: { type: "raster", tiles: ["pack://earth/{z}/{x}/{y}"], tileSize: 512, maxzoom: 5, attribution: "Blue Marble: NASA" },
+        s2low: { type: "raster", tiles: ["pack://s2/{z}/{x}/{y}"], tileSize: 512, minzoom: 3, maxzoom: 3 },
+        s2base: { type: "raster", tiles: ["pack://s2/{z}/{x}/{y}"], tileSize: SAT_SIZE * 2, minzoom: 3, maxzoom: S2_BASE, attribution: "<a href='https://worldcover2021.esa.int' target='_blank' rel='noopener'>© ESA WorldCover 2021</a> (Contains modified Copernicus Sentinel data)" },
+        water: { type: "vector", tiles: ["pack://water/{z}/{x}/{y}"], minzoom: 3, maxzoom: 7, attribution: "Water © OpenStreetMap contributors, HydroSHEDS" }
+      } : {}),
+      s2: { type: "raster", tiles: ["net://s2/{z}/{x}/{y}"], tileSize: SAT_SIZE, minzoom: NET_Z.s2[0], maxzoom: NET_Z.s2[1], attribution: "<a href='https://cloudless.eox.at' target='_blank' rel='noopener'>EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2024)" },
+      sat: { type: "raster", tiles: ["net://sat/{z}/{x}/{y}"], tileSize: SAT_SIZE, minzoom: NET_Z.sat[0], maxzoom: NET_Z.sat[1], attribution: "Imagery © Esri, Maxar, Earthstar Geographics" },
       dark: { type: "raster", tiles: [ESRI + "Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"], tileSize: 256, maxzoom: 16, attribution: "Basemap © Esri" },
-      ref: { type: "raster", tiles: [ESRI + "Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"], tileSize: 256, maxzoom: 19, attribution: "Labels © Esri" },
+      ref: { type: "raster", tiles: ["net://ref/{z}/{x}/{y}"], tileSize: 256, maxzoom: 19, attribution: "Labels © Esri" },
       dem: { type: "raster-dem", tiles: ["https://tiles.mapterhorn.com/{z}/{x}/{y}.webp"], encoding: "terrarium", tileSize: 512, maxzoom: 12, attribution: "<a href='https://mapterhorn.com/attribution' target='_blank' rel='noopener'>Terrain © Mapterhorn</a>" },
       land: { type: "geojson", data: EMPTY, tolerance: 0.3 },
       countries: { type: "geojson", data: EMPTY, promoteId: "id" },
@@ -304,9 +546,16 @@ const map = new maplibregl.Map({
       spot: { type: "geojson", data: EMPTY }
     },
     layers: [
-      { id: "earth", type: "raster", source: "earth" },
-      { id: "s2", type: "raster", source: "s2", minzoom: STEPS[0] - 0.1, maxzoom: STREET + 0.7, paint: { "raster-contrast": GRADE_S2, "raster-opacity": bySet(S2_MIX) } },
-      { id: "sat", type: "raster", source: "sat", minzoom: STREET, paint: { "raster-contrast": GRADE_SAT, "raster-opacity": ["interpolate", ["linear"], ["zoom"], STREET, 0, STREET + 0.6, 1] } },
+      // The globe lies on top of Sentinel and clears away (EARTH), so finer pictures can come in below without changing the mix.
+      // earth0 and s2low are so coarse that they are always loaded all around: no fast spin or zoom can outrun them.
+      ...(window.pmtiles ? [
+        { id: "earth0", type: "raster", source: "earth0", paint: { "raster-fade-duration": 0 } },
+        { id: "s2low", type: "raster", source: "s2low", minzoom: 3.4, paint: { "raster-contrast": GRADE_S2, "raster-fade-duration": 0 } },
+        { id: "s2base", type: "raster", source: "s2base", minzoom: 3.4, paint: { "raster-contrast": GRADE_S2, "raster-fade-duration": 0 } }
+      ] : []),
+      { id: "s2", type: "raster", source: "s2", minzoom: 3.9, paint: { "raster-contrast": GRADE_S2, "raster-fade-duration": 450 } },
+      ...(window.pmtiles ? [{ id: "earth", type: "raster", source: "earth", paint: { "raster-fade-duration": 0, "raster-opacity": EARTH() } }] : []),
+      { id: "sat", type: "raster", source: "sat", minzoom: STREET, paint: { "raster-contrast": GRADE_SAT, "raster-fade-duration": 450, "raster-opacity": ["interpolate", ["linear"], ["zoom"], STREET, 0, STREET + 0.6, 1] } },
       // Where painted water meets land MapTap has a thin, darker rim.
       ...(window.pmtiles ? [
         ...["river", "bigriver"].flatMap((id, big) => [
@@ -335,7 +584,7 @@ const map = new maplibregl.Map({
       { id: "spot-line", type: "line", source: "spot", layout: { "line-cap": "round" }, paint: { "line-color": "#4de0d0", "line-width": ZW(2, 2.8, 3.6), "line-dasharray": [2, 1.6] } },
       { id: "hl-fill", type: "fill", source: "hl", filter: ["in", ["geometry-type"], ["literal", ["Polygon", "MultiPolygon"]]], paint: { "fill-color": ["get", "c"], "fill-opacity": 0.2 } },
       { id: "hl-line", type: "line", source: "hl", layout: LINE_LAYOUT, paint: { "line-color": ["get", "c"], "line-width": ZW(["*", 2, ["get", "w"]], ["*", 2.6, ["get", "w"]], ["*", 3.4, ["get", "w"]]) } },
-      { id: "ref", type: "raster", source: "ref", layout: { visibility: "none" } },
+      { id: "ref", type: "raster", source: "ref", layout: { visibility: "none" }, paint: { "raster-fade-duration": 200, "raster-opacity-transition": { duration: 160 } } },
       { id: "line", type: "line", source: "line", layout: { "line-cap": "round" }, paint: { "line-color": "#fff", "line-width": 2.2, "line-dasharray": [1.5, 2] } },
       { id: "dots", type: "circle", source: "cities", layout: { visibility: "none" }, paint: {
         // from far out only the biggest cities, the rest as you come closer
@@ -358,17 +607,22 @@ map.on("resize", lens);
 // screen, so the steps move with it.
 let stepShift = 0;
 function mapSteps() {
-  if (!map.getLayer("s2")) return;
+  if (!map.getLayer("earth")) return;
   const shift = Math.log2(Math.max(0.1, Math.cos(map.getCenter().lat * Math.PI / 180)) * map.transform.cameraToCenterDistance / 759);
   if (Math.abs(shift - stepShift) < 0.05) return;
   stepShift = shift;
-  map.setLayerZoomRange("s2", Math.max(3.8, STEPS[0] - 0.1 + shift), STREET + 0.7); // never before the painted water covers its sea
-  map.setPaintProperty("s2", "raster-opacity", bySet(S2_MIX, shift));
+  map.setPaintProperty("earth", "raster-opacity", EARTH(shift));
   if (!map.getLayer("river")) return;
   for (const [id, v] of [["river-edge", RIVERS], ["bigriver-edge", BIG_RIVERS], ["river", [0, 0, 0, 0, 1]], ["bigriver", [0, 0, 0, 0, 1]]])
     map.setPaintProperty(id, "line-opacity", bySet(v, shift, ...WATER_END));
 }
 map.on("move", mapSteps);
+map.on("render", () => net.names());
+map.on("move", () => net.drag());
+map.on("moveend", () => { net.target = false; net.ahead(map.getCenter(), map.getZoom()); });
+const flyTo = map.flyTo; // fitBounds flies too
+map.flyTo = function (to, ...more) { const r = flyTo.call(this, to, ...more); if (to.center && isFinite(to.zoom)) { net.target = this.isMoving(); net.ahead(to.center, to.zoom); } return r; };
+map.once("load", () => { if (window.pmtiles) setTimeout(copyPacks, 1500); });
 map.on("resize", mapSteps);
 map.on("style.load", mapSteps);
 map.setPadding({ left: stageLeft(), top: 0, right: 0, bottom: 0 }); // the globe sits beside the words, never under them

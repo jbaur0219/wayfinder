@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 """Builds the map's far-out globe and its water, the way MapTap's map looks (measured 2026-12).
 
-  data/earth/{z}/{x}/{y}.webp   NASA Blue Marble (July 2004), recolored, water painted flat navy, zoom 0-5
-  data/water.pmtiles            oceans, lakes over 50 km2 and larger rivers as vector shapes, zoom 3-7
+  data/earth.pmtiles   NASA Blue Marble (July 2004), recolored, water painted flat navy, zoom 0-5
+  data/water.pmtiles   oceans, lakes over 50 km2 and larger rivers as vector shapes, zoom 3-7
+  data/s2.pmtiles      Sentinel-2 again, from ESA WorldCover's 2021 composite, in the colors of the pictures the app shows close in, zoom 3-7
 
-Run: python3 tools/build_earth.py SRC [globe] [water]     needs: numpy pillow geopandas pyogrio mapbox_vector_tile pmtiles
+The app keeps all three on the device, so the map never has to load down to about zoom 5.5 and is only soft, never empty, below.
+
+Run: python3 tools/build_earth.py SRC [globe] [water] [s2]     needs: numpy pillow geopandas pyogrio mapbox_vector_tile pmtiles
+s2 needs data/earth.pmtiles and rasterio. It reads the small overviews of about 19,000 files in ESA's public bucket into SRC/s2 (60 GB of
+downloads, 7 GB on disk, about ten minutes, and only once). Don't copy EOX's tiles instead: their free service blocks bulk downloads.
 SRC holds the free sources, unzipped:
   july21.jpg        assets.science.nasa.gov/.../bmng-base/july/world.200407.3x21600x10800.jpg   (NASA, public domain)
   ocean.shp         osmdata.openstreetmap.de  simplified-water-polygons-split-3857              (OpenStreetMap, ODbL)
@@ -145,10 +150,180 @@ def globe_tile(t):
     Image.fromarray(p.round().clip(0, 255).astype(np.uint8)).save(buf, "JPEG", quality=JPEG_Q)
     p = np.asarray(Image.open(buf), np.float32).copy()
     p[np.linalg.norm(p - np.array(EDGE, np.float32), axis=2) < .025 * 255] = NAVY
-    f = f"{HERE}/earth/{z}/{x}"
-    os.makedirs(f, exist_ok=True)
     im = Image.fromarray(p.round().clip(0, 255).astype(np.uint8))
-    im.save(f"{f}/{y}.webp", **({"lossless": True} if cover.min() > .97 else {"quality": 88, "method": 5}))
+    return z, x, y, webp(im, **({"lossless": True} if cover.min() > .97 else {"quality": 88, "method": 5}))
+
+
+def webp(im, **how):
+    buf = io.BytesIO()
+    im.save(buf, "WEBP", **how)
+    return buf.getvalue()
+
+
+# ---------------------------------------------------------------- Sentinel-2
+S2_Z, S2_Q, DEG = 7, 60, 250                # sharpest zoom (512 pixel tiles), WebP quality (less for that zoom: GitHub takes no file over 100 MB), pixels kept per degree
+CONTRAST = 1.4
+S2_BUCKET = "https://esa-worldcover-s2.s3.eu-central-1.amazonaws.com/"   # ESA WorldCover 2021 composite, CC BY 4.0
+
+
+def s2_list():
+    import re, urllib.parse, urllib.request
+    keys, more = [], ""
+    while more is not None:
+        page = urllib.request.urlopen(f"{S2_BUCKET}?list-type=2&prefix=rgbnir/2021/&max-keys=1000{more}").read().decode()
+        keys += re.findall(r"<Key>([^<]+\.tif)</Key>", page)
+        m = re.search(r"<NextContinuationToken>([^<]+)", page)
+        more = "&continuation-token=" + urllib.parse.quote(m[1], safe="") if m else None
+    return keys
+
+
+def s2_degree(key, folder):
+    """One degree square, from its smallest overview (750 pixels), averaged down to DEG."""
+    import rasterio
+    f = f"{folder}/{key.split('_')[-2]}.npy"
+    if os.path.exists(f):
+        return
+    with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", GDAL_HTTP_MAX_RETRY=4, GDAL_HTTP_RETRY_DELAY=1):
+        with rasterio.open("/vsicurl/" + S2_BUCKET + key, overview_level=3) as d:
+            a = d.read([1, 2, 3])
+    k = a.shape[1] // DEG
+    a = a.reshape(3, DEG, k, DEG, k).astype(np.float32)
+    np.save(f + ".part.npy", (a.sum((2, 4)) / np.maximum((a > 0).sum((2, 4)), 1)).astype(np.uint16))
+    os.rename(f + ".part.npy", f)
+
+
+def s2_look(src):
+    """The colors to aim for: EOX's own map of the whole world, 2048 pixels wide (64 pictures, no more than looking at the globe takes)."""
+    import urllib.request
+    f = f"{src}/s2/look.npy"
+    if not os.path.exists(f):
+        look = np.zeros((2048, 2048, 3), np.uint8)
+        for y in range(8):
+            for x in range(8):
+                url = f"https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/GoogleMapsCompatible/3/{y}/{x}.jpg"
+                look[y * 256:y * 256 + 256, x * 256:x * 256 + 256] = np.asarray(Image.open(io.BytesIO(urllib.request.urlopen(url).read())).convert("RGB"))
+        np.save(f, look)
+    return np.load(f).astype(np.float32)
+
+
+# Light measured by the satellite to screen colors, fitted on a few dozen EOX pictures (rows: S2_TERMS, columns: r, g, b).
+S2_TONE = np.array([[-83.0, -39.9, -44.2],
+                    [74.7, -63.6, -21.4],
+                    [-179.0, 102.2, 15.8],
+                    [20.7, -113.2, -79.8],
+                    [-3.2, 121.1, 59.5],
+                    [307.1, -52.4, -6.1],
+                    [-100.8, 87.0, 97.9],
+                    [-5.0, 1.7, -2.9],
+                    [21.1, 4.8, 14.4],
+                    [-6.7, 3.5, 0.7]])
+
+
+def s2_terms(v):
+    v = np.minimum(v, 6000) / 1000
+    return np.concatenate([np.ones_like(v[..., :1]), v, np.sqrt(v), v * v], -1)
+
+
+def s2_colors(src, x, y, size):
+    """One zoom 4 square of the world in screen colors, size pixels wide, and which pixels hold data."""
+    lon = (x + (np.arange(size) + .5) / size) / 16 * 360 - 180
+    lat = np.degrees(np.arctan(np.sinh(math.pi * (1 - 2 * (y + (np.arange(size) + .5) / size) / 16))))
+    raw, la, lo = np.zeros((size, size, 3), np.float32), np.floor(lat).astype(int), np.floor(lon).astype(int)
+    for a in np.unique(la):
+        for o in np.unique(lo):
+            f = f"{src}/s2/{'N' if a >= 0 else 'S'}{abs(a):02d}{'E' if o >= 0 else 'W'}{abs(o):03d}.npy"
+            if os.path.exists(f):
+                r, c = np.where(la == a)[0], np.where(lo == o)[0]
+                d = np.load(f, mmap_mode="r")
+                raw[np.ix_(r, c)] = d[:, np.minimum(((a + 1 - lat[r]) * DEG).astype(int), DEG - 1)][:, :, np.minimum(((lon[c] - o) * DEG).astype(int), DEG - 1)].transpose(1, 2, 0)
+    return (s2_terms(raw) @ S2_TONE.astype(np.float32)).clip(1, 255), (raw > 0).all(-1)
+
+
+def grow(a, x, y, size):
+    """The part of a 2048 pixel world map under one zoom 4 square, enlarged smoothly."""
+    p = np.pad(a, ((1, 1), (0, 0), (0, 0)), mode="edge")
+    p = np.concatenate([p[:, -1:], p, p[:, :1]], 1)[y * 128:y * 128 + 130, x * 128:x * 128 + 130]
+    k = size // 128
+    return np.stack([np.asarray(Image.fromarray(p[..., i]).resize((130 * k, 130 * k), Image.BILINEAR))[k:-k, k:-k] for i in range(3)], -1)
+
+
+def s2_mean(job):
+    src, x, y = job
+    rgb, ok = s2_colors(src, x, y, 1024)
+    rgb = np.where(ok[..., None], rgb, grow(LOOK, x, y, 1024))
+    return x, y, rgb.reshape(128, 8, 128, 8, 3).mean((1, 3)), ok.reshape(128, 8, 128, 8).mean((1, 3))
+
+
+def s2_gain(look, mean, land):
+    """Two maps, a and b, so that picture * a - b has EOX's broad colors and its stronger contrast (CONTRAST, measured).
+    EOX's far-out pictures are grainy, so only averages over about 200 km of land count."""
+    w = (land > .9)[..., None].astype(np.float32)
+
+    def broad(a):
+        a = a.reshape(256, 8, 256, 8, -1).sum((1, 3))
+        for axis in (0, 1):
+            a = np.roll(a, 1, axis) + 2 * a + np.roll(a, -1, axis)
+        return a
+    n = broad(w)
+    ours, goal = (broad(mean * w) + 1) / (n + 1), (broad(look * w) + 1) / (n + 1)
+    gain, sure = (goal / ours).clip(.6, 1.7), n > 60
+    a, b = np.where(sure, gain * CONTRAST, 1), np.where(sure, gain * ours * (CONTRAST - 1), 0)
+    big = lambda m: np.stack([np.asarray(Image.fromarray(m[..., i].astype(np.float32)).resize((2048, 2048), Image.BICUBIC)) for i in range(3)], -1)
+    return big(a), big(b)
+
+
+def s2_square(job):
+    """All tiles of one zoom 4 square: our picture, its broad colors pulled to EOX's so that sharper pictures on top don't change them."""
+    src, x4, y4 = job
+    size = 512 << S2_Z - 4
+    rgb, ok = s2_colors(src, x4, y4, size)
+    rgb = np.where(ok[..., None], np.maximum(rgb * grow(GAIN[0], x4, y4, size) - grow(GAIN[1], x4, y4, size), rgb * .3), grow(LOOK, x4, y4, size))
+    im, out = Image.fromarray(rgb.round().clip(0, 255).astype(np.uint8)), []
+    for z in range(S2_Z, 3, -1):
+        n = 1 << z - 4
+        out += [(z, x4 * n + i, y4 * n + j, webp(im.crop((i * 512, j * 512, i * 512 + 512, j * 512 + 512)), quality=12 if z == S2_Z else S2_Q, method=4)) for i in range(n) for j in range(n)]
+        im = im.resize((im.width // 2, im.width // 2), Image.BOX)
+    return out, x4, y4, np.asarray(im)
+
+
+def s2_share(look, gain):
+    global LOOK, GAIN
+    LOOK, GAIN = look, gain
+
+
+def s2(src):
+    from multiprocessing.pool import ThreadPool
+    os.makedirs(f"{src}/s2", exist_ok=True)
+    with ThreadPool(48) as pool:
+        pool.map(lambda k: s2_degree(k, f"{src}/s2"), s2_list(), chunksize=1)
+    look, mean, land, z3, tiles = s2_look(src), np.zeros((2048, 2048, 3), np.float32), np.zeros((2048, 2048), np.float32), Image.new("RGB", (4096, 4096)), []
+    jobs = [(src, x, y) for x in range(16) for y in range(16)]
+    with Pool(4, s2_share, (look, None)) as pool:
+        for x, y, m, ok in pool.imap_unordered(s2_mean, jobs):
+            mean[y * 128:y * 128 + 128, x * 128:x * 128 + 128], land[y * 128:y * 128 + 128, x * 128:x * 128 + 128] = m, ok
+    with Pool(4, s2_share, (look, s2_gain(look, mean, land))) as pool:
+        for t, x, y, im in pool.imap_unordered(s2_square, jobs):
+            tiles += t
+            z3.paste(Image.fromarray(im), (x * 256, y * 256))
+    tiles += [(3, x, y, webp(z3.crop((x * 512, y * 512, x * 512 + 512, y * 512 + 512)), quality=S2_Q, method=5)) for x in range(8) for y in range(8)]
+    pack("s2", tiles, "ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium, CC BY 4.0. Colors after EOxCloudless 2024.")
+
+
+def pack(name, tiles, credit, layers=None):
+    """All tiles in one file, coarsest first, so the first megabytes already cover the world."""
+    from pmtiles.tile import Compression, TileType, zxy_to_tileid
+    from pmtiles.writer import Writer
+    tiles.sort(key=lambda t: zxy_to_tileid(*t[:3]))
+    with open(f"{HERE}/{name}.pmtiles", "wb") as f:
+        w = Writer(f)
+        for z, x, y, d in tiles:
+            w.write_tile(zxy_to_tileid(z, x, y), d)
+        w.finalize({"tile_type": TileType.MVT if layers else TileType.WEBP, "tile_compression": Compression.GZIP if layers else Compression.NONE,
+                    "min_zoom": tiles[0][0], "max_zoom": tiles[-1][0],
+                    "min_lon_e7": -1800000000, "min_lat_e7": -850511287, "max_lon_e7": 1800000000, "max_lat_e7": 850511287,
+                    "center_zoom": 3, "center_lon_e7": 0, "center_lat_e7": 0},
+                   {"attribution": credit, **({"vector_layers": layers} if layers else {})})
+    print(name, len(tiles), "tiles", os.path.getsize(f"{HERE}/{name}.pmtiles") >> 10, "KB")
 
 
 # ---------------------------------------------------------------- water
@@ -214,30 +389,22 @@ def water_zoom(job):
 
 
 def water():
-    from pmtiles.tile import Compression, TileType, zxy_to_tileid
-    from pmtiles.writer import Writer
     tiles = []
     with Pool(4, water_init) as pool:
         for r in pool.imap_unordered(water_zoom, [(z, x) for z in WATER_Z[::-1] for x in range(2 ** z)], chunksize=1):
             tiles += r
-    tiles.sort(key=lambda t: zxy_to_tileid(*t[:3]))
-    with open(f"{HERE}/water.pmtiles", "wb") as f:
-        w = Writer(f)
-        for z, x, y, d in tiles:
-            w.write_tile(zxy_to_tileid(z, x, y), d)
-        w.finalize({"tile_type": TileType.MVT, "tile_compression": Compression.GZIP, "min_zoom": WATER_Z[0], "max_zoom": WATER_Z[-1],
-                    "min_lon_e7": -1800000000, "min_lat_e7": -850511287, "max_lon_e7": 1800000000, "max_lat_e7": 850511287,
-                    "center_zoom": 3, "center_lon_e7": 0, "center_lat_e7": 0},
-                   {"attribution": "OpenStreetMap, HydroSHEDS", "vector_layers": [{"id": "water", "fields": {"r": "Number"}}, {"id": "river", "fields": {"w": "Number"}}]})
-    print("water tiles", len(tiles), os.path.getsize(f"{HERE}/water.pmtiles") >> 10, "KB")
+    pack("water", tiles, "OpenStreetMap, HydroSHEDS", [{"id": "water", "fields": {"r": "Number"}}, {"id": "river", "fields": {"w": "Number"}}])
 
 
 if __name__ == "__main__":
-    src, what = sys.argv[1], sys.argv[2:] or ["globe", "water"]
-    SRC = sources(src)
-    print("read", len(SRC[0]), "ocean,", len(SRC[1]), "lakes,", len(SRC[3][0]), "rivers", flush=True)
+    src, what = sys.argv[1], sys.argv[2:] or ["globe", "water", "s2"]
+    if "globe" in what or "water" in what:
+        SRC = sources(src)
+        print("read", len(SRC[0]), "ocean,", len(SRC[1]), "lakes,", len(SRC[3][0]), "rivers", flush=True)
     if "globe" in what:
         with Pool(4, globe_init, (src,)) as pool:
-            pool.map(globe_tile, [(z, x, y) for z in range(GLOBE_Z + 1) for x in range(2 ** z) for y in range(2 ** z)], chunksize=8)
+            pack("earth", pool.map(globe_tile, [(z, x, y) for z in range(GLOBE_Z + 1) for x in range(2 ** z) for y in range(2 ** z)], chunksize=8), "NASA Blue Marble")
     if "water" in what:
         water()
+    if "s2" in what:
+        s2(src)

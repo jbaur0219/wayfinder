@@ -88,7 +88,8 @@ const RENAMED = {
   "c-Vietnam-Truc-Giang": "c-Vietnam-Ben-Tre", "c-Vietnam-Hong-Gai": "c-Vietnam-Ha-Long", "c-Ethiopia-Awasa": "c-Ethiopia-Hawassa", "c-Ethiopia-Nazret": "c-Ethiopia-Adama",
   "r-Philippines-Autonomous-Region-in-Muslim-Mindanao": "r-Philippines-Bangsamoro", "r-Philippines-Cordillera-Administrative-Region-CAR": "r-Philippines-Cordillera-Administrative-Region",
   "c-Indonesia-Bandjarmasin": "c-Indonesia-Banjarmasin", "c-Indonesia-Pakalongan": "c-Indonesia-Pekalongan", "c-Indonesia-Palangkaraya": "c-Indonesia-Palangka-Raya",
-  "c-Pakistan-Sialkote": "c-Pakistan-Sialkot", "c-Pakistan-Sheikhu-Pura": "c-Pakistan-Sheikhupura", "c-Pakistan-Saidu": "c-Pakistan-Mingora", "c-Saint-Martin-Philipsburg": "c-Sint-Maarten-Philipsburg", "c-Somalia-Loyada": "c-Djibouti-Loyada"
+  "c-Pakistan-Sialkote": "c-Pakistan-Sialkot", "c-Pakistan-Sheikhu-Pura": "c-Pakistan-Sheikhupura", "c-Pakistan-Saidu": "c-Pakistan-Mingora", "c-Saint-Martin-Philipsburg": "c-Sint-Maarten-Philipsburg", "c-Somalia-Loyada": "c-Djibouti-Loyada",
+  "r-Ukraine-Autonomous-Republic-of-Crimea": "r-Ukraine-Crimea", "c-Russia-Simferopol": "c-Ukraine-Simferopol", "c-Russia-Sevastopol": "c-Ukraine-Sevastopol"
 };
 // Cities and towns whose spelling was corrected, by country: "Old>New" as in their ids. The names are in tools/src/city_fixes.js.
 const RENAMED_CITIES = {
@@ -3238,7 +3239,7 @@ if (window.ResizeObserver) { const ro = new ResizeObserver(measure); ["bar", "ca
 document.addEventListener("touchstart", () => {}, { passive: true }); // without this iPhones never show a button as pressed
 const natP = fetch("data/nature.json?v=1").then(r => r.ok ? r.json() : null).catch(() => null); // the app works without it
 const placeP = fetch("data/places.json?v=4").then(r => r.ok ? r.json() : null).catch(() => null); // small towns and landmarks
-const dataP = fetch("data/geo.json?v=12").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+const dataP = fetch("data/geo.json?v=13").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
 Promise.all([dataP, mapReady, natP, placeP]).then(([D, , N, P]) => {
   if (P) D.cities.push(...P.towns);
   const { cityFeats } = buildData(D);

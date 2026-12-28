@@ -8,7 +8,7 @@
 const REGION = {
   // Countries whose provinces are drawn on the map: the name must match a region in borders.json where one exists.
   "Argentina|Viedma": "Río Negro", "China|Zhuozhou": "Hebei", "Ecuador|Ambato": "Tungurahua", "India|Pathankot": "Punjab",
-  "Indonesia|Bekasi": "West Java", "Russia|Abakan": "Republic of Khakassia", "Russia|Podolsk": "Moscow Oblast", "Russia|Sevastopol": "Sevastopol",
+  "Indonesia|Bekasi": "West Java", "Russia|Abakan": "Republic of Khakassia", "Russia|Podolsk": "Moscow Oblast",
   "Venezuela|Los Teques": "Miranda", "Vietnam|Can Tho": "Cần Thơ", "Myanmar|Naypyidaw": "Naypyidaw Union Territory",
   "Philippines|Tacloban": "Eastern Visayas", "New Zealand|Wellington": "Wellington", "Peru|Callao": "Callao",
   "Japan|Hakodate": "Hokkaidō", "Egypt|Hurghada": "Red Sea", "Morocco|Dakhla": "Dakhla-Oued Ed-Dahab", "France|Cayenne": "French Guiana",
@@ -54,7 +54,7 @@ const NOT_CAPITAL = [
   "Greece|Serres", "Greece|Volos", "Greece|Xanthi", "Guinea|Gueckedou", "Guinea|Kissidougou", "Guinea|Siguiri", "Indonesia|Sumenep", "Indonesia|Tuban",
   "Iraq|Samarra", "Ivory Coast|Agboville", "Ivory Coast|Bouaflé", "Ivory Coast|Divo", "Ivory Coast|Soubré", "Japan|Kitakyūshū", "Japan|Tomakomai", "Kazakhstan|Shymkent",
   "Malaysia|Klang", "Morocco|Kenitra", "Morocco|Meknes", "Morocco|Safi", "Morocco|Settat", "Morocco|Taza", "Mozambique|Maxixe", "Nepal|Bhairawa", "Nepal|Dhangadhi", "Nepal|Nepalgunj", "New Zealand|Hastings", "New Zealand|Tauranga",
-  "Nigeria|Gashua", "Nigeria|Onitsha", "Norway|Bærum", "Norway|Trondheim", "Poland|Elbląg", "Russia|Komsomolsk-on-Amur", "Russia|Sevastopol",
+  "Nigeria|Gashua", "Nigeria|Onitsha", "Norway|Bærum", "Norway|Trondheim", "Poland|Elbląg", "Russia|Komsomolsk-on-Amur",
   "Rwanda|Butare", "Rwanda|Gisenyi", "Rwanda|Gitarama", "Rwanda|Ruhengeri", "South Sudan|Yei", "Sudan|El Manaqil", "Sudan|Kosti", "Sudan|Omdurman",
   "Tajikistan|Kulob", "Togo|Bassar", "Togo|Kpalimé", "Turkmenistan|Türkmenbaşy", "Uganda|Entebbe", "Uruguay|Punta del Este",
   "Vietnam|Châu Đốc", "Vietnam|Quảng Trị", "Vietnam|Vung Tau",
@@ -77,6 +77,9 @@ const ROW = {
   "Mexico|Mazatlán": ["Mazatlán", "Mexico", "Sinaloa", 23.222, -106.419, 368204, 4, 0],
   "Niger|Niamey": ["Niamey", "Niger", "Niamey", 13.514, 2.11, 915000, 2, 1],
   "Mauritania|Saint-Louis": ["Saint-Louis", "Senegal", "Saint-Louis", 16.018, -16.49, 220792, 4, 2],
+  // Crimea counts as Ukraine, as at the UN and in our outlines.
+  "Russia|Simferopol": ["Simferopol", "Ukraine", "Crimea", 44.949, 34.099, 358108, 4, 2],
+  "Russia|Sevastopol": ["Sevastopol", "Ukraine", "Sevastopol", 44.6, 33.465, 379200, 4, 0],
   // Old, renamed or garbled city names. app.js moves saved progress to the new names (RENAMED). Plain spelling fixes are in CITY_NAME below.
   "Kazakhstan|Nur-Sultan": ["Astana", "Kazakhstan", "Astana", 51.181, 71.428, 345604, 2, 1],
   "Kazakhstan|Mangyshlak": ["Aktau", "Kazakhstan", "Mangystau", 43.65, 51.167, 147443, 4, 2],
@@ -257,7 +260,7 @@ const TOWN_NAME = {
 
 // Region names that are wrong or misspelled in borders.json. Key "Country|Old name". app.js moves saved progress to the new names (RENAMED).
 const REGION_NAME = {
-  "Peru|Cusco Departament": "Cusco", "Czechia|Plzeň-": "Plzeň",
+  "Peru|Cusco Departament": "Cusco", "Ukraine|Autonomous Republic of Crimea": "Crimea", "Czechia|Plzeň-": "Plzeň",
   "Ecuador|Napo": "Tungurahua", "Ecuador|Tungurahua": "Napo" // the two outlines had each other's name
 };
 // Country names in the source that are abbreviated, unclear or not the usual English one. Applied to cities.json and borders.json before anything

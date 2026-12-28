@@ -10,7 +10,7 @@ rounds: [
 { // 1: world famous
   "Argentina": "Buenos Aires", "Australia": "Sydney, Melbourne", "Austria": "Vienna", "Belgium": "Brussels", "Brazil": "Rio de Janeiro, São Paulo", "Canada": "Toronto, Vancouver, Montréal",
   "Chile": "Santiago", "China": "Beijing, Shanghai", "Colombia": "Bogotá", "Cuba": "Havana", "Czechia": "Prague", "Egypt": "Cairo", "Finland": "Helsinki", "France": "Paris", "Germany": "Berlin",
-  "Greece": "Athens", "Hong Kong S.A.R.": "Hong Kong", "Hungary": "Budapest", "Iceland": "Reykjavík", "India": "Mumbai, New Delhi", "Indonesia": "Jakarta", "Iran": "Tehran", "Iraq": "Baghdad",
+  "Greece": "Athens", "Hong Kong": "Hong Kong", "Hungary": "Budapest", "Iceland": "Reykjavík", "India": "Mumbai, New Delhi", "Indonesia": "Jakarta", "Iran": "Tehran", "Iraq": "Baghdad",
   "Ireland": "Dublin", "Israel": "Jerusalem", "Italy": "Rome, Venice", "Japan": "Tokyo", "Kenya": "Nairobi", "Mexico": "Mexico City", "Netherlands": "Amsterdam", "New Zealand": "Auckland",
   "Norway": "Oslo", "Peru": "Lima", "Philippines": "Manila", "Poland": "Warsaw", "Portugal": "Lisbon", "Russia": "Moscow", "Singapore": "Singapore", "South Africa": "Cape Town",
   "South Korea": "Seoul", "Spain": "Madrid, Barcelona", "Sweden": "Stockholm", "Switzerland": "Geneva, Zürich", "Thailand": "Bangkok", "Turkey": "Istanbul", "Ukraine": "Kyiv",
@@ -59,7 +59,7 @@ rounds: [
   "Netherlands": "Eindhoven, Groningen, Maastricht", "New Caledonia": "Nouméa", "New Zealand": "Dunedin, Queenstown, Napier", "Niger": "Niamey", "Nigeria": "Ibadan, Port Harcourt", "Norway": "Trondheim, Tromsø, Stavanger",
   "Pakistan": "Peshawar, Quetta, Faisalabad", "Peru": "Arequipa, Iquitos", "Philippines": "Zamboanga, Iloilo", "Poland": "Łódź, Szczecin, Lublin, Poznań", "Portugal": "Coimbra, Braga, Funchal",
   "Romania": "Cluj-Napoca, Timișoara, Constanța", "Russia": "Yekaterinburg, Murmansk, Irkutsk, Omsk, Samara, Kaliningrad", "Samoa": "Apia", "Serbia": "Novi Sad, Niš", "Sierra Leone": "Freetown", "Solomon Islands": "Honiara",
-  "Somaliland": "Hargeisa", "South Africa": "Bloemfontein, Kimberley", "South Korea": "Daegu, Jeju", "South Sudan": "Juba", "Spain": "Vigo, Murcia, Cádiz, San Sebastián, Alicante", "Sri Lanka": "Kandy, Jaffna", "Suriname": "Paramaribo",
+  "Somalia": "Hargeisa", "South Africa": "Bloemfontein, Kimberley", "South Korea": "Daegu, Jeju", "South Sudan": "Juba", "Spain": "Vigo, Murcia, Cádiz, San Sebastián, Alicante", "Sri Lanka": "Kandy, Jaffna", "Suriname": "Paramaribo",
   "Sweden": "Uppsala, Umeå", "Switzerland": "Lausanne, Lugano", "Taiwan": "Kaohsiung", "Tanzania": "Arusha, Dodoma", "Togo": "Lomé", "Tunisia": "Sfax", "Turkey": "Bursa, Trabzon, Konya, Adana", "Ukraine": "Dnipro, Donetsk, Mariupol",
   "United Kingdom": "Aberdeen, Inverness, Norwich, Plymouth, Swansea, York",
   "United States": "Boise, Omaha, Des Moines, Tulsa, Knoxville, Spokane, Reno, Tucson, Fresno, Little Rock, Baton Rouge, Chattanooga, Corpus Christi, Wichita, Madison, Grand Rapids, Syracuse, Savannah, Duluth, Sioux Falls, Billings, Fairbanks",

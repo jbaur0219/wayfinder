@@ -427,10 +427,10 @@ module.exports = [
 ["Milford Sound", "New Zealand", "Natural wonder", 1, -44.65, 167.90, "In the fjords at the South Island's southwest corner."],
 ["Kokoda", "Papua New Guinea", "Battlefield", 3, -8.878, 147.737, "Over the mountains northeast of Port Moresby."],
 ["Guadalcanal (Henderson Field)", "Solomon Islands", "Battlefield", 2, -9.428, 160.050, "The main island of the Solomons, east of New Guinea."],
-["Nan Madol", "Federated States of Micronesia", "Ancient ruins", 3, 6.844, 158.335, "On Pohnpei, north of the Solomons."],
+["Nan Madol", "Micronesia", "Ancient ruins", 3, 6.844, 158.335, "On Pohnpei, north of the Solomons."],
 ["Bikini Atoll", "Marshall Islands", "Historic site", 1, 11.60, 165.38, "In the northern Marshall Islands, halfway from Hawaii to New Guinea."],
 ["Battle of Tarawa", "Kiribati", "Battlefield", 3, 1.35, 172.93, "On the equator in the central Pacific, south of the Marshalls."],
-["Tinian (Enola Gay airfield)", "N. Mariana Is.", "Historic site", 3, 15.08, 145.635, "Next to Saipan, north of Guam."],
+["Tinian (Enola Gay airfield)", "Northern Mariana Islands", "Historic site", 3, 15.08, 145.635, "Next to Saipan, north of Guam."],
 ["Peleliu", "Palau", "Battlefield", 3, 7.00, 134.25, "At the south end of Palau, east of the Philippines."],
 ["Haʻamonga ʻa Maui", "Tonga", "Ancient ruins", 3, -21.137, -175.048, "On Tonga's main island, southeast of Fiji."],
 ["Pitcairn", "Pitcairn Islands", "Island", 2, -25.067, -130.105, "Halfway between Tahiti and Easter Island. The Bounty mutineers hid here."]

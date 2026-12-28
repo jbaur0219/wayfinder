@@ -15,12 +15,12 @@ const REGION = {
   "Colombia|San Andrés": "San Andrés y Providencia", "DR Congo|Goma": "North Kivu",
   // Everywhere else: wrong region.
   "Nepal|Kathmandu": "Bagmati", "Nepal|Lalitpur": "Bagmati", "Nepal|Pokhara": "Gandaki", "Nepal|Biratnagar": "Koshi", "Nepal|Nepalgunj": "Lumbini",
-  "Nepal|Dhangadhi": "Sudurpashchim", "Romania|Tulcea": "Tulcea", "Albania|Tirana": "Tirana", "Tunisia|Ariana": "Ariana", "Vatican|Vatican City": "",
+  "Nepal|Dhangadhi": "Sudurpashchim", "Romania|Tulcea": "Tulcea", "Albania|Tirana": "Tirana", "Tunisia|Ariana": "Ariana", "Vatican City|Vatican City": "",
   "United Kingdom|London": "Greater London", "United Kingdom|Reading": "Berkshire", "United Kingdom|Middlesbrough": "Middlesbrough",
   "Paraguay|San Lorenzo": "Central", "Syria|Douma": "Rif Dimashq", "Lebanon|Zahlé": "Beqaa", "Moldova|Tiraspol": "Transnistria",
   "Eritrea|Asmara": "Maekel", "Eritrea|Keren": "Anseba", "Eritrea|Mendefera": "Debub", "Eritrea|Massawa": "Semenawi Keyih Bahri",
   "The Gambia|Brikama": "West Coast", "Chad|N'Djamena": "N'Djamena", "Chad|Sarh": "Moyen-Chari", "Chad|Moundou": "Logone Occidental",
-  "Congo (Brazzaville)|Brazzaville": "Brazzaville", "Congo (Brazzaville)|Pointe-Noire": "Pointe-Noire", "Benin|Cotonou": "Littoral",
+  "Republic of the Congo|Brazzaville": "Brazzaville", "Republic of the Congo|Pointe-Noire": "Pointe-Noire", "Benin|Cotonou": "Littoral",
   "Guyana|Georgetown": "Demerara-Mahaica", "Iceland|Reykjavík": "Capital Region", "Papua New Guinea|Port Moresby": "National Capital District",
   "Solomon Islands|Honiara": "Honiara", "Turkmenistan|Ashgabat": "Ashgabat", "Tajikistan|Dushanbe": "Dushanbe", "North Macedonia|Skopje": "Skopje",
   "Uganda|Mbale": "Mbale", "Uganda|Arua": "Arua", "Libya|Tripoli": "Tripoli", "Libya|Derna": "Derna", "Libya|Gharyan": "Jabal al Gharbi",
@@ -64,6 +64,7 @@ const NOT_CAPITAL = [
   "Zambia|Livingstone"
 ];
 const CAPITAL = [
+  "Somalia|Hargeisa", // the source has it as the capital of Somaliland
   "Turkey|Adapazarı", "DR Congo|Kolwezi", "DR Congo|Tshikapa", "France|Strasbourg", "Indonesia|Gorontalo", "Japan|Fukuoka", "Japan|Sapporo",
   // regional centers. Bacolod shares Negros with Dumaguete; Bangsamoro is still run from Cotabato while its new seat in Parang is built (August 2026).
   "Philippines|Bacolod", "Philippines|Baguio", "Philippines|Cagayan de Oro", "Philippines|Cebu", "Philippines|Cotabato", "Philippines|Davao", "Philippines|Iloilo", "Philippines|Legazpi", "Philippines|Tacloban"
@@ -163,7 +164,7 @@ const CITY_NAME = {
   "Cambodia": { "Kompong Chhnang": "Kampong Chhnang" },
   "China": { "Huaiyin": "Huai'an", "Jian": "Ji'an", "Jianmen": "Tianmen", "Jiaojing": "Jiaojiang", "Jinxi": "Huludao", "Luan": "Lu'an", "Maanshan": "Ma'anshan", "Mudangiang": "Mudanjiang", "Ninde": "Ningde", "Shenyeng": "Shenyang", "Taian": "Tai'an", "Xian": "Xi'an", "Xiangtai": "Xingtai", "Xuanzhou": "Xuancheng", "Yaan": "Ya'an", "Yingkow": "Yingkou", "Zhaotang": "Zhaotong" },
   "Colombia": { "Bogota": "Bogotá" },
-  "Congo (Brazzaville)": { "Loubomo": "Dolisie" },
+  "Republic of the Congo": { "Loubomo": "Dolisie" },
   "Cuba": { "Pinar del Rio": "Pinar del Río" },
   "Cyprus": { "Lemosos": "Limassol" },
   "Czechia": { "Pizen": "Plzeň", "Usti Nad Labem": "Ústí nad Labem" },
@@ -196,8 +197,7 @@ const CITY_NAME = {
   "Romania": { "Alba Lulia": "Alba Iulia", "Piatra-Neamt": "Piatra Neamț", "Rimnicu Vilcea": "Râmnicu Vâlcea", "Sfintu-Gheorghe": "Sfântu Gheorghe", "Tirgu Mures": "Târgu Mureș" },
   "Russia": { "Archangel": "Arkhangelsk", "Komsomolsk na Amure": "Komsomolsk-on-Amur", "Naberezhnyye Chelny": "Naberezhnye Chelny", "Orel": "Oryol", "Rostov": "Rostov-on-Don", "Velikiy Novgorod": "Veliky Novgorod", "Volzhskiy": "Volzhsky" },
   "Saudi Arabia": { "Makkah": "Mecca", "Yanbu al Bahr": "Yanbu" },
-  "Somalia": { "Baydhabo": "Baidoa", "Kismaayo": "Kismayo" },
-  "Somaliland": { "Burco": "Burao" },
+  "Somalia": { "Baydhabo": "Baidoa", "Burco": "Burao", "Kismaayo": "Kismayo" },
   "South Africa": { "Port Elizabeth": "Gqeberha" },
   "South Korea": { "Songnam": "Seongnam" },
   "Spain": { "Granada\u200e": "Granada" },
@@ -260,4 +260,19 @@ const REGION_NAME = {
   "Peru|Cusco Departament": "Cusco", "Czechia|Plzeň-": "Plzeň",
   "Ecuador|Napo": "Tungurahua", "Ecuador|Tungurahua": "Napo" // the two outlines had each other's name
 };
-module.exports = { REGION, NOT_CAPITAL, CAPITAL, ROW, ADD, MOVE, REGION_NAME, CITY_NAME, TOWN_NAME };
+// Country names in the source that are abbreviated, unclear or not the usual English one. Applied to cities.json and borders.json before anything
+// else, so every other table and every data file uses the right name. app.js carries saved progress over (RENAMED_COUNTRIES).
+// Somaliland and Northern Cyprus are part of Somalia and Cyprus here, as at the UN: tools/fix_countries.js joins the outlines.
+const COUNTRY_NAME = {
+  "Congo (Brazzaville)": "Republic of the Congo", "Somaliland": "Somalia", "N. Cyprus": "Cyprus", "eSwatini": "Eswatini",
+  "Guinea Bissau": "Guinea-Bissau", "Hong Kong S.A.R.": "Hong Kong", "Macau S.A.R": "Macau", "Vatican": "Vatican City",
+  "Federated States of Micronesia": "Micronesia", "W. Sahara": "Western Sahara", "N. Mariana Is.": "Northern Mariana Islands",
+  "U.S. Virgin Is.": "U.S. Virgin Islands", "British Virgin Is.": "British Virgin Islands", "Cayman Is.": "Cayman Islands",
+  "Turks and Caicos Is.": "Turks and Caicos Islands", "Falkland Is.": "Falkland Islands", "Faeroe Is.": "Faroe Islands", "Cook Is.": "Cook Islands",
+  "Pitcairn Is.": "Pitcairn Islands", "Wallis and Futuna Is.": "Wallis and Futuna", "Ashmore and Cartier Is.": "Ashmore and Cartier Islands",
+  "Heard I. and McDonald Is.": "Heard Island and McDonald Islands", "S. Geo. and the Is.": "South Georgia and the South Sandwich Islands",
+  "Br. Indian Ocean Ter.": "British Indian Ocean Territory", "Indian Ocean Ter.": "Christmas and Cocos Islands", "Fr. Polynesia": "French Polynesia",
+  "Fr. S. Antarctic Lands": "French Southern and Antarctic Lands", "St-Barthélemy": "Saint Barthélemy", "St-Martin": "Saint Martin",
+  "St. Pierre and Miquelon": "Saint Pierre and Miquelon"
+};
+module.exports = { COUNTRY_NAME, REGION, NOT_CAPITAL, CAPITAL, ROW, ADD, MOVE, REGION_NAME, CITY_NAME, TOWN_NAME };

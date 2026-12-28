@@ -67,6 +67,7 @@ const NAT_GROUPS = [["water", "Seas & gulfs"], ["strait", "Straits & canals"], [
 const NAT_GROUP_OF = { Sea: "water", Gulf: "water", Bay: "water", Strait: "strait", Canal: "strait", Channel: "strait", River: "river", Lake: "lake", Desert: "desert", "Mountain range": "mountain", Mountain: "mountain", Volcano: "mountain", Island: "island", "Island group": "island" };
 /* ================= saved state (this browser) ================= */
 const LS = "wayfinder_sat_v1";
+const slug = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const DEF = () => ({
   v: 6, q: 0, items: {}, days: {}, daily: {}, match: { cur: null, hist: [] }, best: 0, intro: false, mode: "endless",
   set: { kinds: ["city", "region"], countries: [], depth: "all", nat: [] },
@@ -87,7 +88,7 @@ const RENAMED = {
   "c-Vietnam-Truc-Giang": "c-Vietnam-Ben-Tre", "c-Vietnam-Hong-Gai": "c-Vietnam-Ha-Long", "c-Ethiopia-Awasa": "c-Ethiopia-Hawassa", "c-Ethiopia-Nazret": "c-Ethiopia-Adama",
   "r-Philippines-Autonomous-Region-in-Muslim-Mindanao": "r-Philippines-Bangsamoro", "r-Philippines-Cordillera-Administrative-Region-CAR": "r-Philippines-Cordillera-Administrative-Region",
   "c-Indonesia-Bandjarmasin": "c-Indonesia-Banjarmasin", "c-Indonesia-Pakalongan": "c-Indonesia-Pekalongan", "c-Indonesia-Palangkaraya": "c-Indonesia-Palangka-Raya",
-  "c-Pakistan-Sialkote": "c-Pakistan-Sialkot", "c-Pakistan-Sheikhu-Pura": "c-Pakistan-Sheikhupura", "c-Pakistan-Saidu": "c-Pakistan-Mingora"
+  "c-Pakistan-Sialkote": "c-Pakistan-Sialkot", "c-Pakistan-Sheikhu-Pura": "c-Pakistan-Sheikhupura", "c-Pakistan-Saidu": "c-Pakistan-Mingora", "c-Saint-Martin-Philipsburg": "c-Sint-Maarten-Philipsburg", "c-Somalia-Loyada": "c-Djibouti-Loyada"
 };
 // Cities and towns whose spelling was corrected, by country: "Old>New" as in their ids. The names are in tools/src/city_fixes.js.
 const RENAMED_CITIES = {
@@ -102,7 +103,6 @@ const RENAMED_CITIES = {
   "Cambodia": "Kompong-Chhnang>Kampong-Chhnang",
   "China": "Huaiyin>Huai-an Jian>Ji-an Jianmen>Tianmen Jiaojing>Jiaojiang Jinxi>Huludao Luan>Lu-an Maanshan>Ma-anshan Mudangiang>Mudanjiang Ninde>Ningde Shenyeng>Shenyang Taian>Tai-an Xian>Xi-an Xiangtai>Xingtai Xuanzhou>Xuancheng Yaan>Ya-an Yingkow>Yingkou Zhaotang>Zhaotong Eerguna>Ergun Jinshanlu>Altay Rikaze>Shigatse Yulinshi>Yulin-Shaanxi",
   "Comoros": "Moutsamoudou>Mutsamudu",
-  "Congo-Brazzaville": "Loubomo>Dolisie",
   "Cyprus": "Lemosos>Limassol",
   "Czechia": "Pizen>Plzen Usti-Nad-Labem>Usti-nad-Labem",
   "Denmark": "K-benhavn>Copenhagen Arhus>Aarhus",
@@ -138,11 +138,11 @@ const RENAMED_CITIES = {
   "Papua-New-Guinea": "Mt-Hagen>Mount-Hagen",
   "Philippines": "Magugpo-Poblacion>Tagum NIA-Valencia>Valencia",
   "Qatar": "Al-Khawr>Al-Khor Musayid>Mesaieed",
+  "Republic-of-the-Congo": "Loubomo>Dolisie",
   "Romania": "Alba-Lulia>Alba-Iulia Rimnicu-Vilcea>Ramnicu-Valcea Sfintu-Gheorghe>Sfantu-Gheorghe Tirgu-Mures>Targu-Mures",
   "Russia": "Archangel>Arkhangelsk Komsomolsk-na-Amure>Komsomolsk-on-Amur Naberezhnyye-Chelny>Naberezhnye-Chelny Orel>Oryol Rostov>Rostov-on-Don Velikiy-Novgorod>Veliky-Novgorod Volzhskiy>Volzhsky",
   "Saudi-Arabia": "Makkah>Mecca Yanbu-al-Bahr>Yanbu",
-  "Somalia": "Baydhabo>Baidoa Kismaayo>Kismayo",
-  "Somaliland": "Burco>Burao",
+  "Somalia": "Baydhabo>Baidoa Kismaayo>Kismayo Burco>Burao",
   "South-Africa": "Port-Elizabeth>Gqeberha",
   "South-Korea": "Songnam>Seongnam Chinju>Jinju Santyoku>Samcheok",
   "Sudan": "Al-Ubayyid>El-Obeid Medani>Wad-Madani",
@@ -163,8 +163,28 @@ const RENAMED_CITIES = {
   "Yemen": "Al-Hudaydah>Hodeidah"
 };
 for (const co in RENAMED_CITIES) for (const p of RENAMED_CITIES[co].split(" ")) { const [a, b] = p.split(">"); RENAMED["c-" + co + "-" + a] = "c-" + co + "-" + b; }
-const newId = id => RENAMED[id] || id;
-function renameKeys(o) { for (const a in RENAMED) if (o[a]) { if (!o[RENAMED[a]]) o[RENAMED[a]] = o[a]; delete o[a]; } }
+// Countries that got a clearer name, or whose outline is part of another now (COUNTRY_NAME in tools/src/city_fixes.js). Every place in them has the country in its id.
+const RENAMED_COUNTRIES = {
+  "Congo (Brazzaville)": "Republic of the Congo", "Somaliland": "Somalia", "N. Cyprus": "Cyprus", "eSwatini": "Eswatini",
+  "Guinea Bissau": "Guinea-Bissau", "Hong Kong S.A.R.": "Hong Kong", "Macau S.A.R": "Macau", "Vatican": "Vatican City",
+  "Federated States of Micronesia": "Micronesia", "W. Sahara": "Western Sahara", "N. Mariana Is.": "Northern Mariana Islands",
+  "U.S. Virgin Is.": "U.S. Virgin Islands", "British Virgin Is.": "British Virgin Islands", "Cayman Is.": "Cayman Islands",
+  "Turks and Caicos Is.": "Turks and Caicos Islands", "Falkland Is.": "Falkland Islands", "Faeroe Is.": "Faroe Islands", "Cook Is.": "Cook Islands",
+  "Pitcairn Is.": "Pitcairn Islands", "Wallis and Futuna Is.": "Wallis and Futuna", "Ashmore and Cartier Is.": "Ashmore and Cartier Islands",
+  "Heard I. and McDonald Is.": "Heard Island and McDonald Islands", "S. Geo. and the Is.": "South Georgia and the South Sandwich Islands",
+  "Br. Indian Ocean Ter.": "British Indian Ocean Territory", "Indian Ocean Ter.": "Christmas and Cocos Islands", "Fr. Polynesia": "French Polynesia",
+  "Fr. S. Antarctic Lands": "French Southern and Antarctic Lands", "St-Barthélemy": "Saint Barthélemy", "St-Martin": "Saint Martin",
+  "St. Pierre and Miquelon": "Saint Pierre and Miquelon"
+};
+const newCo = co => RENAMED_COUNTRIES[co] || co;
+const CO_SLUG = Object.entries(RENAMED_COUNTRIES).map(([a, b]) => [slug(a), slug(b)]).filter(([a, b]) => a !== b);
+function newId(id) {
+  const tail = id.slice(2), kind = id.slice(0, 2);
+  if (kind === "k-" || kind === "c-" || kind === "r-") for (const [a, b] of CO_SLUG)
+    if (kind === "k-" ? tail === a : tail.startsWith(a + "-") && !(b.startsWith(a + "-") && tail.startsWith(b + "-"))) { id = kind + b + tail.slice(a.length); break; }
+  return RENAMED[id] || id;
+}
+function renameKeys(o) { for (const a of Object.keys(o)) { const b = newId(a); if (b !== a) { if (!o[b]) o[b] = o[a]; delete o[a]; } } }
 // These countries got new provinces (the first six in state v5, the rest in v6), so their lessons are grouped differently: a finished
 // lesson or map test there was about the old map. Those marks are cleared once; what is known about each place that still exists is kept.
 const REDRAWN = /^(Vietnam|Morocco|DR Congo|Norway|Kazakhstan|Ethiopia|Indonesia|Pakistan|Philippines)(\||$)/, REDRAWN_V6 = /^(Indonesia|Pakistan|Philippines)(\||$)/;
@@ -189,7 +209,7 @@ function loadState(raw) {
     if (Array.isArray(raw.set.kinds)) s.set.kinds = raw.set.kinds.filter(k => ["city", "region", "country", "site", "nature"].includes(k));
     else if (raw.set.kind) s.set.kinds = raw.set.kind === "both" ? ["city", "region"] : [raw.set.kind];
     if (!s.set.kinds.length) s.set.kinds = ["city", "region"];
-    if (Array.isArray(raw.set.countries)) s.set.countries = raw.set.countries;
+    if (Array.isArray(raw.set.countries)) s.set.countries = [...new Set(raw.set.countries.map(newCo))];
     if (raw.set.v) s.set.v = raw.set.v;
     if (raw.set.depth) s.set.depth = raw.set.depth;
     if (Array.isArray(raw.set.nat)) s.set.nat = raw.set.nat.filter(g => NAT_GROUPS.some(([k]) => k === g));
@@ -205,7 +225,7 @@ function loadState(raw) {
   if (raw.learn && typeof raw.learn === "object") for (const k of ["les", "test", "conf"]) if (raw.learn[k] && typeof raw.learn[k] === "object") s.learn[k] = raw.learn[k];
   renameKeys(s.learn.conf); for (const id in s.learn.conf) { renameKeys(s.learn.conf[id]); delete s.learn.conf[id][id]; }
   for (const [k, x] of oldLessons(raw)) delete s.learn[k][x];
-  if (raw.learn && raw.learn.cur) s.learn.cur = raw.learn.cur;
+  if (raw.learn && raw.learn.cur) s.learn.cur = newCo(raw.learn.cur);
   return s;
 }
 try {
@@ -807,7 +827,6 @@ const REGION_TIER1 = new Set(["United States", "Canada", "Australia", "Mexico", 
 const REGION_TIER2 = new Set(["Argentina", "Russia", "South Africa", "Turkey", "Indonesia", "Poland", "Ukraine", "Austria", "Switzerland", "Netherlands", "Belgium", "Sweden", "Norway", "Portugal", "New Zealand", "Colombia", "Chile", "Peru", "South Korea", "Nigeria", "Egypt", "Pakistan", "Iran", "Philippines", "Czechia"]);
 const CONTINENTS = [["Africa", "Africa"], ["Asia", "Asia"], ["Europe", "Europe"], ["North America", "N. America"], ["South America", "S. America"], ["Oceania", "Oceania"]];
 const TFIX = { intendancy: "department", commissiary: "department", "captial district": "capital district" };
-const slug = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const norm = s => s.normalize("NFD").replace(/[\u0300-\u036f'’]/g, "").toLowerCase();
 function bboxOf(g) { const [[w, s], [e, n]] = d3.geoBounds(g); return [w, s, e, n]; }
 const inBox = (b, [x, y]) => y >= b[1] - 0.01 && y <= b[3] + 0.01 && (b[0] <= b[2] ? x >= b[0] - 0.01 && x <= b[2] + 0.01 : x >= b[0] || x <= b[2]);
@@ -1879,7 +1898,7 @@ const ICON = {
 const KIND_COLOR = { city: "#2a76f3", region: "#8a5cf6", country: "#d94f7c", site: "#cf7a1c", nature: "#2f9e62" };
 const glyph = (i, c = KIND_COLOR[i]) => "<span class='gl' style='--c:" + c + "'>" + ICON[i] + "</span>";
 // Flags come from the browser's own list of country names; these are the ones we spell differently.
-const FLAG_FIX = { "Vatican": "VA", "Federated States of Micronesia": "FM", "N. Mariana Is.": "MP", "U.S. Virgin Is.": "VI", "S. Geo. and the Is.": "GS", "Br. Indian Ocean Ter.": "IO", "Saint Helena": "SH", "Pitcairn Is.": "PN", "Falkland Is.": "FK", "Cayman Is.": "KY", "British Virgin Is.": "VG", "Turks and Caicos Is.": "TC", "Turkey": "TR", "East Timor": "TL", "Saint Vincent and the Grenadines": "VC", "Saint Lucia": "LC", "Saint Kitts and Nevis": "KN", "Cook Is.": "CK", "W. Sahara": "EH", "Guinea Bissau": "GW", "Wallis and Futuna Is.": "WF", "St-Martin": "MF", "St-Barthélemy": "BL", "Fr. Polynesia": "PF", "Fr. S. Antarctic Lands": "TF", "Åland": "AX", "Faeroe Is.": "FO", "Ivory Coast": "CI", "DR Congo": "CD", "Congo (Brazzaville)": "CG", "Macau S.A.R": "MO", "Hong Kong S.A.R.": "HK", "Myanmar": "MM", "Heard I. and McDonald Is.": "HM" };
+const FLAG_FIX = { "Vatican City": "VA", "Micronesia": "FM", "Northern Mariana Islands": "MP", "U.S. Virgin Islands": "VI", "South Georgia and the South Sandwich Islands": "GS", "British Indian Ocean Territory": "IO", "Saint Helena": "SH", "Pitcairn Islands": "PN", "Falkland Islands": "FK", "Cayman Islands": "KY", "British Virgin Islands": "VG", "Turks and Caicos Islands": "TC", "Turkey": "TR", "East Timor": "TL", "Saint Vincent and the Grenadines": "VC", "Saint Lucia": "LC", "Saint Kitts and Nevis": "KN", "Cook Islands": "CK", "Western Sahara": "EH", "Guinea-Bissau": "GW", "Wallis and Futuna": "WF", "Saint Martin": "MF", "Saint Barthélemy": "BL", "Saint Pierre and Miquelon": "PM", "Christmas and Cocos Islands": "CX", "French Polynesia": "PF", "French Southern and Antarctic Lands": "TF", "Åland": "AX", "Faroe Islands": "FO", "Ivory Coast": "CI", "DR Congo": "CD", "Republic of the Congo": "CG", "Macau": "MO", "Hong Kong": "HK", "Myanmar": "MM", "Heard Island and McDonald Islands": "HM" };
 let FLAGS = null;
 function flag(co) {
   if (!FLAGS) {
@@ -1958,7 +1977,7 @@ function tapCountry(co, only) { // only: add, never remove
   scopeChanged();
 }
 function clearCountries() { S.set.countries = whereCont ? countriesIn(whereCont) : []; scopeChanged(); }
-const ALSO = { "United States": "usa us america", "United Kingdom": "uk britain england scotland wales", "United Arab Emirates": "uae emirates", "Turkey": "turkiye", "Myanmar": "burma", "Netherlands": "holland", "Czechia": "czech republic", "eSwatini": "swaziland", "Ivory Coast": "cote d'ivoire", "DR Congo": "drc democratic republic zaire", "North Macedonia": "macedonia", "Cape Verde": "cabo verde", "Sri Lanka": "ceylon" };
+const ALSO = { "United States": "usa us america", "United Kingdom": "uk britain england scotland wales", "United Arab Emirates": "uae emirates", "Turkey": "turkiye", "Myanmar": "burma", "Netherlands": "holland", "Czechia": "czech republic", "Eswatini": "swaziland", "Republic of the Congo": "congo brazzaville congo-brazzaville roc", "East Timor": "timor-leste", "Vatican City": "holy see", "Christmas and Cocos Islands": "keeling australia", "Ivory Coast": "cote d'ivoire", "DR Congo": "drc democratic republic of the congo kinshasa zaire", "Central African Republic": "car", "North Macedonia": "macedonia", "Cape Verde": "cabo verde", "Sri Lanka": "ceylon" };
 // Countries matching what was typed, names that start with it first.
 function findCountries(cos, q) {
   const qn = norm(q.trim()), sc = co => { const n = norm(co), also = ALSO[co] || ""; return also.split(" ").includes(qn) ? 4 : n.startsWith(qn) ? 3 : n.includes(" " + qn) || (" " + also).includes(" " + qn) ? 2 : n.includes(qn) ? 1 : 0; };
@@ -3109,7 +3128,7 @@ function resume() {
     const raw = JSON.parse(localStorage.getItem(LIVE));
     if (!raw || raw.v !== 1 || !MODE_NAME[raw.mode] || Date.now() - raw.t > LIVE_DAYS * DAY) return false;
     const v = unpack(raw);
-    if (v.learnCo && COUNTRY.has(v.learnCo)) learnCo = v.learnCo; else if (LPAGE[v.learnPage]) learnPage = v.learnPage;
+    if (v.learnCo && COUNTRY.has(newCo(v.learnCo))) learnCo = newCo(v.learnCo); else if (LPAGE[v.learnPage]) learnPage = v.learnPage;
     if (v.mode === "home") return resumeHome(v) && (openSaved(v), true);
     leaveHome();
     if (!(v.mode === "learn" ? resumeLesson(v) : resumeQuiz(v))) return false;
@@ -3218,8 +3237,8 @@ setTimeout(bootDone, 12000);
 if (window.ResizeObserver) { const ro = new ResizeObserver(measure); ["bar", "card", "home"].forEach(id => ro.observe($(id))); }
 document.addEventListener("touchstart", () => {}, { passive: true }); // without this iPhones never show a button as pressed
 const natP = fetch("data/nature.json?v=1").then(r => r.ok ? r.json() : null).catch(() => null); // the app works without it
-const placeP = fetch("data/places.json?v=3").then(r => r.ok ? r.json() : null).catch(() => null); // small towns and landmarks
-const dataP = fetch("data/geo.json?v=11").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+const placeP = fetch("data/places.json?v=4").then(r => r.ok ? r.json() : null).catch(() => null); // small towns and landmarks
+const dataP = fetch("data/geo.json?v=12").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
 Promise.all([dataP, mapReady, natP, placeP]).then(([D, , N, P]) => {
   if (P) D.cities.push(...P.towns);
   const { cityFeats } = buildData(D);
@@ -3234,7 +3253,7 @@ Promise.all([dataP, mapReady, natP, placeP]).then(([D, , N, P]) => {
   G.src("sline", { type: "FeatureCollection", features: [...REGIONS_BY_CO.keys()].map(co => ({ type: "Feature", properties: { co }, geometry: topojson.mesh(T, rObj, (a, b) => a !== b && a.properties.co === co && b.properties.co === co) })) });
   landT = D.borders || D.countries;
   DATA_OK = true;
-  S.set.countries = S.set.countries.filter(co => COUNTRY.has(co)); fillContinent();
+  S.set.countries = S.set.countries.filter(co => COUNTRY.has(co) && contOf(co) !== "Other"); fillContinent();
   if (S.mode === "weak") S.mode = "review"; if (!MODE_NAME[S.mode]) S.mode = "endless";
   const params = new URLSearchParams(location.search), pm = params.get("mode") === "weak" ? "review" : params.get("mode");
   if (MODE_NAME[pm] || !resume()) setMode(MODE_NAME[pm] ? pm : "home");

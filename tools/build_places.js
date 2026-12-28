@@ -45,9 +45,9 @@ for (const c of G) {
 // GeoNames spells these countries with scholarly dots and dashes (Aţ Ţafīlah); plain letters read better.
 const LATIN = new Set("AE AF BH DJ DZ EG ER ET IN IQ IR JO KW LB LK LY MA MR NP OM PK PS QA SA SD SO SY TN YE AZ GE AM KG TJ TM UZ KZ MN BT BD MV CN KP KR JP RU BY UA".split(" "));
 // GeoNames country code to our country name: whatever most of its best-known towns fall in. A town just over a simplified border keeps its real country.
-const SPLIT = new Set(["Somaliland", "N. Cyprus"]); // drawn as their own countries on our map
 const CO_OF = new Map();
 for (const [cc, list] of byCC) { const m = {}; for (const c of [...list].sort((a, b) => b.fame - a.fame).slice(0, 40)) { const o = within(COS, c.ll); if (o) m[o.n] = (m[o.n] || 0) + 1; } const top = Object.entries(m).sort((a, b) => b[1] - a[1])[0]; if (top) CO_OF.set(cc, COS.find(o => o.n === top[0])); }
+CO_OF.set("SX", COS.find(o => o.n === "Sint Maarten")); // the simplified line across the island puts Philipsburg on the French side
 const sameAsSite = (name, ll) => SITES.some(s => km([s[5], s[4]], ll) < 15 && (norm(s[0]).includes(norm(name)) || norm(name).includes(norm(s[0]))));
 const have = new Set(D.cities.map(c => slug(c[1]) + "|" + slug(c[0]))), towns = [];
 for (const [cc, list] of byCC) {
@@ -58,7 +58,7 @@ for (const [cc, list] of byCC) {
   for (const c of list) {
     if (n >= quota) break;
     if (got.some(o => km(o.ll, c.ll) < 30)) continue;
-    const at = find(COS, c.ll, 30), co = SPLIT.has(at && at.n) ? at : CO_OF.get(cc) || at;
+    const at = find(COS, c.ll, 30), co = CO_OF.get(cc) || at;
     if (!at || !co || sameAsSite(c.name, c.ll) || (cc === "UA" && at.n !== "Ukraine")) continue;
     const regs = REGS.filter(o => o.co === co.n), a1 = regs.length ? find(regs, c.ll, 25) : null;
     let name = (LATIN.has(cc) ? c.name.normalize("NFD").replace(/[\u0300-\u036f‘’ʻʼ`]/g, "") : c.name).normalize("NFC").replace(/\s+/g, " ").trim();

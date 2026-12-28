@@ -53,7 +53,7 @@ SEEN = {
     "Brunei|Kuala Belait", "Canada|Abbotsford", "Canada|Kitchener", "Canada|Toronto", "Central African Republic|Bangui", "China|Dunhuang",
     "China|Hailar", "China|Jiamusi", "China|Jinghong", "China|Liaocheng", "China|Nanchang", "China|Qinzhou", "China|Tianshui", "China|Xilin Hot",
     "China|Xuzhou", "China|Yingtan", "China|Yumen", "China|Zhangjiakou", "China|Zhuozhou", "Colombia|Barranquilla", "Colombia|Buenaventura",
-    "Colombia|Cartagena", "Colombia|Tumaco", "Congo (Brazzaville)|Divenié", "Curaçao|Willemstad", "Egypt|Shalateen", "Egypt|Sharm el-Sheikh",
+    "Colombia|Cartagena", "Colombia|Tumaco", "Republic of the Congo|Divenié", "Curaçao|Willemstad", "Egypt|Shalateen", "Egypt|Sharm el-Sheikh",
     "Equatorial Guinea|Añisoc", "Eritrea|Dehalak Kebir", "Gabon|Tsogni", "Georgia|Rustavi", "Guinea|Conakry", "Guinea|Kamsar", "Guinea|Kindia",
     "Honduras|Dulce Nombre de Culmí", "Honduras|Puerto Cortés", "India|Bhilai", "India|Gandhinagar", "India|Hyderabad", "India|Indore",
     "India|Jaipur", "India|Jodhpur", "India|Mangaluru", "India|Ranchi", "India|Tuticorin", "India|Visakhapatnam", "Indonesia|Jakarta",

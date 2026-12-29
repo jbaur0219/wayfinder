@@ -1271,12 +1271,13 @@ function matchSummary() {
 const FACES = [[100, "🎯"], [97, "🔥"], [94, "🚀"], [91, "🏆"], [88, "🌟"], [84, "😎"], [80, "💪"], [75, "👏"], [70, "🙂"], [60, "🤔"], [50, "😬"], [40, "😅"], [30, "🥶"], [20, "🫣"], [10, "😵"], [1, "💀"], [0, "🪨"]];
 const shareWords = (game, day, sc, km, total, max) => "Wayfinder " + game + " · " + new Date(day + "T12:00").toLocaleDateString("en-US", { month: "long", day: "numeric" }) + "\n" +
   sc.map((x, i) => x + (km && km[i] === null ? "🙈" : FACES.find(f => x >= f[0])[1])).join(" ") + "\nFinal score: " + total + "/" + max;
-// A phone opens its share menu. A computer copies, ready to paste.
+// A phone opens its share menu. A computer copies, ready to paste. The button itself says so, where you are looking.
 async function shareText(text) {
+  const b = $("shareBtn");
   try {
     if (navigator.share && !matchMedia("(pointer:fine)").matches) await navigator.share({ text });
-    else { await navigator.clipboard.writeText(text); toast("Copied, ready to paste"); }
-  } catch (e) { if (e.name !== "AbortError") toast("That didn't work. Try again."); }
+    else { await navigator.clipboard.writeText(text); b.textContent = "Copied"; setTimeout(() => b.textContent = "Share", 1800); }
+  } catch (e) { if (e.name !== "AbortError") { b.textContent = "Try again"; setTimeout(() => b.textContent = "Share", 1800); } }
 }
 
 /* ================= game ================= */

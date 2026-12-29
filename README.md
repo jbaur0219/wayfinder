@@ -7,6 +7,8 @@ Live: https://jbaur0219.github.io/wayfinder/
 ## Home
 A tab bar with four places: **Play** (the globe, what to ask and where, and Daily, Review and Match), **Learn** (courses and memory tools), **Explore** (the free map) and **Progress**. A round or a lesson takes the whole screen, with an X that leads back to the tab it came from. Tapping a country on the globe plays just that one; tapping Play again goes back to the whole world. Home doesn't mark places that are due or missed, so it gives no answers away.
 
+Until today's Daily is finished it leads: it has its own card at the top of Home with the blue button (and the Enter key), and Endless turns gray below it. The first opening of a day goes to Home even if you left off somewhere else (`newDay` in `app.js`), unless you were well into a lesson or map test. Once the Daily is done, Home is back to normal with your score on the Daily tile.
+
 ## Modes
 - **Endless**: tap the globe to place each named place and get 0-100 points. Only places you have not been asked yet.
 - **Match**: five rounds from famous to obscure, scored out of 1,000 (rounds count 1, 1, 2, 3, 3). Asks cities, small towns, landmarks and a few nature places, and picks a continent and country first so big countries don't crowd out the rest. No hints.
@@ -40,7 +42,7 @@ Review timing is adaptive: each place has its own FSRS-7 memory model ([ts-fsrs]
 299 seas, straits, rivers, lakes, deserts, mountains, islands, capes and plains, as a fourth quiz type ("Nature" under What to ask, with a filter by kind) and 29 Meet, Find, Recall lessons in Learn. Taps on a river are scored by distance to the river itself, and taps on areas by distance to the edge. `data/nature.json` is built by `tools/build_nature.js` from Natural Earth 10m; names, lessons and memory lines are in `tools/src/nature.js`.
 
 ## Picking up where you left off
-The open question, match, lesson, map test, results screen, Explore selection and open page are written to localStorage (`wayfinder_live_v1`) as you go and whenever the app goes out of sight, and put back at the next start (`freeze` and `resume` in `app.js`). Phones drop pages they can't see, so a locked phone would otherwise start the app over. A spot older than 7 days, or one the data no longer matches, is dropped and the app starts normally. Time with the phone locked doesn't count toward a lesson's or test's time.
+The open question, match, lesson, map test, results screen, Explore selection and open page are written to localStorage (`wayfinder_live_v1`) as you go and whenever the app goes out of sight, and put back at the next start (`freeze` and `resume` in `app.js`), except on the first opening of a new day, which starts at Home with the Daily. Phones drop pages they can't see, so a locked phone would otherwise start the app over. A spot older than 7 days, or one the data no longer matches, is dropped and the app starts normally. Time with the phone locked doesn't count toward a lesson's or test's time.
 
 ## Small towns and landmarks
 `data/places.json` holds about 3,400 smaller towns (cities of tier 5: asked last in Endless, left out of lessons) and 423 landmarks and historic sites (the "Landmarks" quiz type). `tools/build_places.js` picks the towns from GeoNames by how many languages have a name for them, population and how far they are from the next city, and checks every landmark in `tools/src/sites.js` against the map.

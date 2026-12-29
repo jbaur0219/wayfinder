@@ -12,6 +12,7 @@ A tab bar with four places: **Play** (the globe, what to ask and where, and Dail
 - **Match**: five rounds from famous to obscure, scored out of 1,000 (rounds count 1, 1, 2, 3, 3). Asks cities, small towns, landmarks and a few nature places, and picks a continent and country first so big countries don't crowd out the rest. No hints.
 - **Review**: places that are due, the ones you are closest to forgetting first, then weak spots.
 - **Daily**: five random cities a day, the same for everyone, each round harder than the last, scored out of 500, with a shareable result. The question is just the city and its country. The cities come from five hand-sorted lists in `daily-data.js`, by how well known they are, and one only returns once its list has run out (about 70 days for the famous ones, nearly a year for the hardest).
+- **Sharing** a finished Daily or Match (`share.js`): a picture with the total and five pins on the Earth's horizon, higher for better guesses, over a different part of the world each day, or the same as text. Neither names a city, so they spoil nothing. A phone opens its share menu, a computer copies. `og.jpg` is what chats show for a bare link.
 - **Explore**: satellite imagery with names, city dots and your progress colored in. Search anything and fly to it.
 
 ## Learn

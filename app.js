@@ -1268,9 +1268,10 @@ function matchSummary() {
   $("againBtn").onclick = () => { closeModal(); setMode("match"); };
 }
 // What Share sends: each round's points with a face for how it went, then the total. No city is named, so it spoils nothing.
+// The full address comes last: chat apps then show it as a card (the og: tags and og.jpg in index.html).
 const FACES = [[100, "🎯"], [97, "🔥"], [94, "🚀"], [91, "🏆"], [88, "🌟"], [84, "😎"], [80, "💪"], [75, "👏"], [70, "🙂"], [60, "🤔"], [50, "😬"], [40, "😅"], [30, "🥶"], [20, "🫣"], [10, "😵"], [1, "💀"], [0, "🪨"]];
 const shareWords = (game, day, sc, km, total, max) => "Wayfinder " + game + " · " + new Date(day + "T12:00").toLocaleDateString("en-US", { month: "long", day: "numeric" }) + "\n" +
-  sc.map((x, i) => x + (km && km[i] === null ? "🙈" : FACES.find(f => x >= f[0])[1])).join(" ") + "\nFinal score: " + total + "/" + max;
+  sc.map((x, i) => x + (km && km[i] === null ? "🙈" : FACES.find(f => x >= f[0])[1])).join(" ") + "\nFinal score: " + total + "/" + max + "\nhttps://jbaur0219.github.io/wayfinder/";
 // A phone opens its share menu. A computer copies, ready to paste. The button itself says so, where you are looking.
 async function shareText(text) {
   const b = $("shareBtn");

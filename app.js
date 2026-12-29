@@ -1685,10 +1685,11 @@ function openTab(v, page) {
   v === "explore" ? setMode("study") : goHome(v);
 }
 $("tabs").addEventListener("click", e => { const b = e.target.closest("[data-v]"); if (b) openTab(b.dataset.v); });
+const lessonOn = l => !!l && l.step !== "meet" && !!l.done && (l.done.size >= 3 || l.si >= 2); // far enough in that starting over would hurt
 // The X of a round or lesson. Answers in a round are saved as you go; a lesson starts over, so ask once you are into it.
 function leaveGame() {
   if (mode !== "learn") return goHome("play");
-  if (!L || L.step === "meet" || !L.done || L.done.size < 3 && L.si < 2) return lExit();
+  if (!lessonOn(L)) return lExit();
   modal("<h2>Leave this lesson?</h2><p>What you got right counts, but the lesson starts over next time.</p><div class='btnrow'><button class='ghost' id='leaveBtn'>Leave</button><button class='go' data-close>Keep going</button></div>");
   $("leaveBtn").onclick = () => { closeModal(); lExit(); };
 }
@@ -1764,15 +1765,24 @@ function renderHome() {
   $("kindsBtn").innerHTML = ICON.kinds + "<b>" + esc(scopeKinds()) + "</b><span class='ct'>" + n.toLocaleString() + "</span>" + ICON.pick;
   $("hGo").disabled = !n;
   $("dayStreak").hidden = run < 2; $("dayStreak").innerHTML = ICON.flame + run; $("dayStreak").setAttribute("aria-label", run + " days in a row"); $("dayStreak").title = run + " days in a row";
-  const ds = S.daily[today()], dn = ds ? ds.sc.length : 0, mc = S.match.cur, mh = S.match.hist, on = mc && mc.sc.length > 0 && !matchDone();
+  const ds = S.daily[today()], dn = ds ? ds.sc.length : 0, left = !dailyDone(), ran = dailyStreak(), mc = S.match.cur, mh = S.match.hist, on = mc && mc.sc.length > 0 && !matchDone();
   const card = (m, l, c, sub, now) => "<button class='tile2" + (now ? " now" : "") + "' data-m='" + m + "'><span class='gl' style='--c:" + c + "'>" + ICON[m] + "</span><b>" + l + "</b><small>" + sub + "</small></button>";
+  // Until today's Daily is finished it leads: its own card on top with the blue button, and Endless steps back to gray.
+  $("today").hidden = !left; $("home").classList.toggle("lead", left);
+  if (left) {
+    $("todaySub").textContent = dn ? "Round " + (dn + 1) + " of 5 is next" : ran > 1 ? "Five new cities. Keep your " + ran + " day streak" : "Five new cities, easy to hard";
+    $("todayIc").innerHTML = ICON.daily;
+    $("todayGo").textContent = dn ? "Continue" : "Play";
+  }
+  $("hGo").className = left ? "ghost" : "go"; $("hGoT").textContent = left ? "Play Endless" : "Play";
   $("tiles").innerHTML =
-    card("daily", "Daily", "#f0713a", dailyDone() ? ds.sc.reduce((a, b) => a + b, 0) + " points" : dn ? "Round " + (dn + 1) + " of 5" : "Five new cities", dn && !dailyDone()) +
+    (left ? "" : card("daily", "Daily", "#f0713a", ds.sc.reduce((a, b) => a + b, 0) + " points")) +
     card("review", "Review", "#8a5cf6", due ? due.toLocaleString() + " due" : weak ? plural(weak, "weak spot") : "All caught up", due) +
     card("match", "Match", "#169c9c", on ? "Round " + (mc.sc.length + 1) + " of 5" : mh.length ? "Best " + Math.max(...mh.map(h => h.t)) : "Out of 1,000", on);
 }
 $("tiles").addEventListener("click", e => { const b = e.target.closest("[data-m]"); if (b) setMode(b.dataset.m); });
 $("hGo").addEventListener("click", () => setMode("endless"));
+$("todayGo").addEventListener("click", () => setMode("daily"));
 $("whereBtn").addEventListener("click", () => openSheet("play", "where"));
 $("kindsBtn").addEventListener("click", () => openSheet("play", "kinds"));
 document.addEventListener("click", e => { const b = e.target.closest("[data-sheet]"); if (b) openSheet(b.dataset.sheet); });
@@ -2116,7 +2126,8 @@ function intro() {
     step(gl("var(--hot)", "tap"), "Drop a pin", "You get a name. " + (matchMedia("(pointer:fine)").matches ? "Click" : "Tap") + " where you think it is and press Guess.") +
     step(gl("#2f9e62", "learn"), "Learn it properly", "Short lessons teach a few neighbors at a time, with a trick to remember each one.") +
     step(gl("#8a5cf6", "review"), "Keep it", "What you miss comes back in Review, right before you'd forget it.") +
-    "</div><div class='btnrow'><button class='go' data-close>Start</button></div>");
+    "</div><div class='btnrow'><button class='ghost' data-close>Look around</button><button class='go' id='introGo'>Play the Daily</button></div>");
+  $("introGo").onclick = () => { closeModal(); setMode("daily"); };
   S.intro = true; save();
 }
 function dailySummary() {
@@ -2173,7 +2184,7 @@ document.addEventListener("keydown", e => {
   if (k === "+" || k === "=") return map.zoomIn({ duration: dur(350) });
   if (k === "-") return map.zoomOut({ duration: dur(350) });
   if (view !== "game" && TABS[k - 1]) return openTab(TABS[k - 1]);
-  if (mode === "home") { if (view === "play" && e.key === "Enter" && e.target.tagName !== "BUTTON" && !$("sheet").classList.contains("open")) setMode("endless"); return; }
+  if (mode === "home") { if (view === "play" && e.key === "Enter" && e.target.tagName !== "BUTTON" && !$("sheet").classList.contains("open")) setMode(dailyDone() ? "endless" : "daily"); return; }
   if (e.key === "Enter" || e.key === " ") { if (e.target.tagName === "BUTTON" && e.target !== $("goBtn")) return; e.preventDefault(); if (!$("goBtn").disabled && !$("goBtn").hidden) onGo(); }
   else if (k === "h") useHint();
   else if (k === "s") { if (mode === "learn") lSkip(); else if (Q && !Q.done) guess(true); }
@@ -3122,6 +3133,8 @@ function freeze() {
     tab: tabNow, learnCo, learnPage, sheet: open ? { tab: sheetTab, page: playPage } : null
   });
 }
+// Coming back on a new day with today's Daily still to play. A short lock around midnight doesn't count.
+const newDay = t => localDate(t) !== today() && Date.now() - t > 18e5 && !dailyDone();
 // Puts the saved spot back on screen. False when there is none, it is old, or the data has changed under it.
 function resume() {
   still = true;
@@ -3129,6 +3142,7 @@ function resume() {
     const raw = JSON.parse(localStorage.getItem(LIVE));
     if (!raw || raw.v !== 1 || !MODE_NAME[raw.mode] || Date.now() - raw.t > LIVE_DAYS * DAY) return false;
     const v = unpack(raw);
+    if (newDay(raw.t) && !lessonOn(v.L)) return false; // the day starts at home, with the Daily on top
     if (v.learnCo && COUNTRY.has(newCo(v.learnCo))) learnCo = newCo(v.learnCo); else if (LPAGE[v.learnPage]) learnPage = v.learnPage;
     if (v.mode === "home") return resumeHome(v) && (openSaved(v), true);
     leaveHome();
@@ -3187,7 +3201,11 @@ map.on("moveend", keep);
 // Time with the phone locked doesn't count toward a lesson's or map test's time.
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) hidAt = Date.now();
-  else if (hidAt) { if (L) L.t0 += Date.now() - hidAt; hidAt = 0; }
+  else if (hidAt) {
+    const t = hidAt; hidAt = 0;
+    if (L) L.t0 += Date.now() - t;
+    if (DATA_OK && newDay(t) && !lessonOn(L)) { closeSheet(); $("modal").hidden = true; goHome("play"); }
+  }
 });
 // In the middle of something a new version shouldn't interrupt. An untouched question isn't: it comes back as it was.
 const busy = () => !!(L || lDone || mode === "study" || Q && (Q.guess || Q.hint || Q.done) || mode === "match" && S.match.cur?.sc.length || mode === "daily" || !$("modal").hidden || $("sheet").classList.contains("open"));

@@ -14,6 +14,7 @@ Until today's Daily is finished it leads: it has its own card at the top of Home
 - **Match**: five rounds from famous to obscure, scored out of 1,000 (rounds count 1, 1, 2, 3, 3). Asks cities, small towns, landmarks and a few nature places, and picks a continent and country first so big countries don't crowd out the rest. No hints.
 - **Review**: places that are due, the ones you are closest to forgetting first, then weak spots.
 - **Daily**: five random cities a day, the same for everyone, each round harder than the last, scored out of 500, with a shareable result. The question is just the city and its country. The cities come from five hand-sorted lists in `daily-data.js`, by how well known they are, and one only returns once its list has run out (about 70 days for the famous ones, nearly a year for the hardest).
+- **Sharing** a finished Daily or Match: a short text with each round's points and a face for how it went, then the total and the address, which chats show as a card (`og.jpg`). It names no city. A phone opens its share menu, a computer copies.
 - **Explore**: satellite imagery with names, city dots and your progress colored in. Search anything and fly to it.
 
 ## Learn

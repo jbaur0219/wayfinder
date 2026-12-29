@@ -1260,14 +1260,26 @@ function matchSummary() {
   const m = S.match.cur; if (!matchDone()) return;
   const total = matchTotal(m.sc), h = S.match.hist, past = h.slice(0, -1), best = Math.max(0, ...past.map(x => x.t)), last = h.slice(-10), avg = Math.round(last.reduce((a, x) => a + x.t, 0) / last.length);
   const back = m.ids.filter(id => { const r = rec(id); return r && r.ls < 70; }).length;
-  const share = "Wayfinder Match\n" + m.sc.map(x => x >= 95 ? "🟩" : x >= 80 ? "🟢" : x >= 50 ? "🟨" : "🟥").join("") + " " + total + "/1000\n" + location.href.split(/[?#]/)[0];
+  const share = shareWords("Match", today(), m.sc, m.km, total, 1000);
   modal("<div class='hero'><b>" + total.toLocaleString() + "</b><span>out of 1,000</span></div><div class='rounds'>" + m.sc.map((x, i) => "<i style='background:" + scoreCol(x) + ";animation-delay:" + i * 90 + "ms'></i>").join("") + "</div><p>" + (past.length && total > best ? "Your best match yet. " : "") + (past.length ? "You average <strong>" + avg + "</strong> over your last " + plural(last.length, "match").replace("matchs", "matches") + ". " : "") + (back ? plural(back, "place") + " added to Review." : "Nothing to review from this one.") + "</p>" +
     "<table class='dsum'>" + m.ids.map((id, i) => { const it = BYID.get(id) || { n: "", co: "" }; return "<tr><td>" + esc(bareName(it)) + "<small>" + (it.co ? dotted(it.kind === "nature" ? it.t : placeOf(it)) : "") + (m.km[i] == null ? "no guess" : m.km[i] < 1 ? "right on it" : fmtKm(m.km[i]) + " off") + "</small></td><td><span class='muted'>" + (WEIGHT[i] > 1 ? m.sc[i] + " × " + WEIGHT[i] + "</span> " : "</span>") + "<span style='color:" + scoreCol(m.sc[i]) + "'>" + m.sc[i] * WEIGHT[i] + "</span></td></tr>"; }).join("") + "</table>" +
     "<div class='btnrow'><button class='ghost' id='shareBtn'>Share</button><button class='go' id='againBtn'>Play again</button></div>");
   $("shareBtn").onclick = () => shareText(share);
   $("againBtn").onclick = () => { closeModal(); setMode("match"); };
 }
-async function shareText(text) { try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast("Copied to clipboard"); } } catch (e) {} }
+// What Share sends: each round's points with a face for how it went, then the total. No city is named, so it spoils nothing.
+// The full address comes last: chat apps then show it as a card (the og: tags and og.jpg in index.html).
+const FACES = [[100, "🎯"], [97, "🔥"], [94, "🚀"], [91, "🏆"], [88, "🌟"], [84, "😎"], [80, "💪"], [75, "👏"], [70, "🙂"], [60, "🤔"], [50, "😬"], [40, "😅"], [30, "🥶"], [20, "🫣"], [10, "😵"], [1, "💀"], [0, "🪨"]];
+const shareWords = (game, day, sc, km, total, max) => "Wayfinder " + game + " · " + new Date(day + "T12:00").toLocaleDateString("en-US", { month: "long", day: "numeric" }) + "\n" +
+  sc.map((x, i) => x + (km && km[i] === null ? "🙈" : FACES.find(f => x >= f[0])[1])).join(" ") + "\nFinal score: " + total + "/" + max + "\nhttps://jbaur0219.github.io/wayfinder/";
+// A phone opens its share menu. A computer copies, ready to paste. The button itself says so, where you are looking.
+async function shareText(text) {
+  const b = $("shareBtn");
+  try {
+    if (navigator.share && !matchMedia("(pointer:fine)").matches) await navigator.share({ text });
+    else { await navigator.clipboard.writeText(text); b.textContent = "Copied"; setTimeout(() => b.textContent = "Share", 1800); }
+  } catch (e) { if (e.name !== "AbortError") { b.textContent = "Try again"; setTimeout(() => b.textContent = "Share", 1800); } }
+}
 
 /* ================= game ================= */
 let view = "play", tabNow = "play"; // the screen that is up, and the tab it belongs to (see tabs)
@@ -1829,7 +1841,7 @@ function showSummary(kind) {
   lSetMarks(list.map((it, i) => it && { dot: true, ll: ptOf(it), text: bareName(it), cls: sc[i] >= 70 ? "ok" : "bad" }).filter(Boolean));
   kind === "match" ? matchSummary() : dailySummary();
   const top = isPhone() ? innerHeight - $("modalBox").offsetHeight - 20 : 0; // phones: the globe fits in what the results leave free
-  map.flyTo({ center: [map.getCenter().lng, 15], zoom: top ? zoomFor(Math.min(innerWidth * 0.9, top - 70)) : WORLD_ZOOM(), bearing: 0, pitch: 0, duration: dur(1200), essential: true });
+  map.flyTo({ center: [map.getCenter().lng, 15], zoom: top ? zoomFor(Math.max(90, Math.min(innerWidth * 0.9, top - 70))) : WORLD_ZOOM(), bearing: 0, pitch: 0, duration: dur(1200), essential: true });
   lift(top ? (top + 50 - innerHeight) / 2 : 0);
 }
 
@@ -2133,8 +2145,7 @@ function intro() {
 function dailySummary() {
   const ds = S.daily[dailyDay]; if (!ds || ds.sc.length < 5) return;
   const items = dailyItems(dailyDay), back = items.filter(it => { const r = rec(it.id); return r && r.ls < 70; }).length, total = ds.sc.reduce((a, b) => a + b, 0);
-  const emo = ds.sc.map(s => s >= 95 ? "🟩" : s >= 80 ? "🟢" : s >= 50 ? "🟨" : "🟥").join("");
-  const share = "Wayfinder Daily 5 · " + new Date().toLocaleDateString(undefined, { month: "short", day: "numeric" }) + "\n" + emo + " " + total + "/500\n" + location.href.split(/[?#]/)[0];
+  const share = shareWords("Daily", dailyDay, ds.sc, ds.km, total, 500);
   modal("<div class='hero'><b>" + total + "</b><span>out of 500 in today's Daily 5</span></div><div class='rounds'>" + ds.sc.map((s, i) => "<i style='background:" + scoreCol(s) + ";animation-delay:" + i * 90 + "ms'></i>").join("") + "</div><p>" + (total >= 475 ? "Outstanding. " : total >= 440 ? "Strong round. " : total >= 375 ? "Solid. " : "") + (back ? plural(back, "city") + " added to Review." : "Nothing to review.") + " Daily streak: <strong>" + dailyStreak() + "</strong>.</p>" +
     "<table class='dsum'>" + items.map((it, i) => "<tr><td>" + esc(bareName(it)) + "<small>" + (!ds.km || ds.km[i] === undefined ? esc(placeOf(it)) : dotted(placeOf(it)) + (ds.km[i] == null ? "no guess" : ds.km[i] < 1 ? "right on it" : fmtKm(ds.km[i]) + " off")) + "</small></td><td style='color:" + scoreCol(ds.sc[i]) + "'>" + ds.sc[i] + "</td></tr>").join("") + "</table>" +
     "<p class='muted'>Five new cities at midnight.</p><div class='btnrow'><button class='ghost' id='shareBtn'>Share</button><button class='go' id='keepBtn'>Play Endless</button></div>");

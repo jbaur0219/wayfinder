@@ -10,10 +10,6 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Wayfinder">
-<meta property="og:title" content="Wayfinder">
-<meta property="og:description" content="Five cities a day on a satellite globe. How close can you get?">
-<meta property="og:image" content="https://jbaur0219.github.io/wayfinder/og.jpg">
-<meta name="twitter:card" content="summary_large_image">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -416,9 +412,6 @@ body:not([data-view=learn]):not([data-view=progress]) #page{display:none}
 @keyframes growx{from{transform:scaleX(0)}}
 .dsum{width:100%;border-collapse:collapse;font-size:16.5px;margin-top:8px}
 .dsum small{display:block;font-size:14.5px;line-height:1.35;color:var(--dim);margin-top:1px}.dsum td{padding:11px 0;border-top:1px solid var(--line)}.dsum tr:first-child td{border-top:0}.dsum td:last-child{text-align:right;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
-.shead{display:flex;align-items:center;gap:12px;margin-bottom:16px}.modal .shead h2{font-size:23px}
-.shpic{position:relative;aspect-ratio:4/5;width:min(100%,calc((100dvh - var(--st) - 260px)*.8));margin:0 auto;border-radius:22px;overflow:hidden;background:var(--space)}
-.shpic img{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .35s}.shpic img.on{opacity:1}
 .mlist b{color:var(--ink)}
 
 /* ---------- on the map ---------- */
@@ -636,7 +629,6 @@ body:not([data-view=game]):not([data-view=explore]) .maplibregl-ctrl-attrib{opac
 <script src="names-data.js?v=3"></script>
 <script src="daily-data.js?v=3"></script>
 <script src="fsrs.js?v=1"></script>
-<script src="share.js?v=1"></script>
 <script src="app.js?v=43"></script>
 </body>
 </html>

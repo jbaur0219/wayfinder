@@ -1260,38 +1260,23 @@ function matchSummary() {
   const m = S.match.cur; if (!matchDone()) return;
   const total = matchTotal(m.sc), h = S.match.hist, past = h.slice(0, -1), best = Math.max(0, ...past.map(x => x.t)), last = h.slice(-10), avg = Math.round(last.reduce((a, x) => a + x.t, 0) / last.length);
   const back = m.ids.filter(id => { const r = rec(id); return r && r.ls < 70; }).length;
-  const share = { title: "Match", day: shortDay(today()), max: 1000, total, streak: 0, seed: dayNo(today()), rounds: m.sc.map((x, i) => ({ s: x, km: m.km[i] })) };
+  const share = shareWords("Match", today(), m.sc, m.km, total, 1000);
   modal("<div class='hero'><b>" + total.toLocaleString() + "</b><span>out of 1,000</span></div><div class='rounds'>" + m.sc.map((x, i) => "<i style='background:" + scoreCol(x) + ";animation-delay:" + i * 90 + "ms'></i>").join("") + "</div><p>" + (past.length && total > best ? "Your best match yet. " : "") + (past.length ? "You average <strong>" + avg + "</strong> over your last " + plural(last.length, "match").replace("matchs", "matches") + ". " : "") + (back ? plural(back, "place") + " added to Review." : "Nothing to review from this one.") + "</p>" +
     "<table class='dsum'>" + m.ids.map((id, i) => { const it = BYID.get(id) || { n: "", co: "" }; return "<tr><td>" + esc(bareName(it)) + "<small>" + (it.co ? dotted(it.kind === "nature" ? it.t : placeOf(it)) : "") + (m.km[i] == null ? "no guess" : m.km[i] < 1 ? "right on it" : fmtKm(m.km[i]) + " off") + "</small></td><td><span class='muted'>" + (WEIGHT[i] > 1 ? m.sc[i] + " × " + WEIGHT[i] + "</span> " : "</span>") + "<span style='color:" + scoreCol(m.sc[i]) + "'>" + m.sc[i] * WEIGHT[i] + "</span></td></tr>"; }).join("") + "</table>" +
     "<div class='btnrow'><button class='ghost' id='shareBtn'>Share</button><button class='go' id='againBtn'>Play again</button></div>");
-  $("shareBtn").onclick = () => shareSheet(share, matchSummary);
+  $("shareBtn").onclick = () => shareText(share);
   $("againBtn").onclick = () => { closeModal(); setMode("match"); };
 }
-const shortDay = d => new Date(d + "T12:00").toLocaleDateString("en-US", { month: "short", day: "numeric" }), dayNo = d => Math.round(Date.parse(d + "T12:00Z") / DAY);
-const earthTile = async (z, x, y) => { try { const t = packs.earth && await Promise.race([packs.earth.file.getZxy(z, x, y), new Promise(r => setTimeout(r, 6000))]); return t && await createImageBitmap(new Blob([t.data])); } catch (e) {} };
-// Shows what friends will get before anything is sent. A phone hands it to its own share menu; a computer copies it, ready to paste.
-function shareSheet(g, back) {
-  const sends = !!navigator.share && !matchMedia("(pointer:fine)").matches, text = ShareCard.text(g), verb = sends ? "Share " : "Copy ";
-  modal("<div class='shead'><button class='round fill' id='shBack' aria-label='Back to your score'>" + ICON.back + "</button><h2>Share your score</h2></div><div class='shpic' id='shPic'></div>" +
-    "<div class='btnrow'><button class='ghost' id='shText'>" + verb + "text</button><button class='go' id='shGo' disabled>" + verb + "picture</button></div>");
-  const pic = $("shPic"), go = $("shGo"), txt = $("shText");
-  const did = b => { const was = b.textContent; b.textContent = "Copied"; setTimeout(() => b.textContent = was, 1600); };
-  const run = async (b, fn) => { try { await fn(b); } catch (e) { if (e.name !== "AbortError") toast("That didn't work. Try again."); } };
-  $("shBack").onclick = back;
-  txt.onclick = () => run(txt, async b => { if (sends) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); did(b); } });
-  ShareCard.draw(g, earthTile).then(cv => new Promise(r => cv.toBlob(r, "image/png"))).then(png => {
-    if (!pic.isConnected) return;
-    const file = new File([png], "wayfinder-" + g.title.toLowerCase() + ".png", { type: "image/png" }), url = URL.createObjectURL(png), img = new Image();
-    img.alt = g.total + " out of " + g.max + " in Wayfinder " + g.title; img.onload = () => { URL.revokeObjectURL(url); img.classList.add("on"); }; img.src = url; pic.append(img);
-    const files = { files: [file] }, can = sends && navigator.canShare && navigator.canShare(files), copies = !!window.ClipboardItem && !!navigator.clipboard.write;
-    if (!can) go.textContent = copies ? "Copy picture" : "Save picture";
-    go.disabled = false;
-    go.onclick = () => run(go, async b => {
-      if (can) return navigator.share(files);
-      if (copies) { await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]); return did(b); }
-      const a = document.createElement("a"); a.href = URL.createObjectURL(png); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-    });
-  }).catch(() => { if (pic.isConnected) { pic.hidden = true; go.hidden = true; } }); // no picture: the text is still there
+// What Share sends: each round's points with a face for how it went, then the total. No city is named, so it spoils nothing.
+const FACES = [[100, "🎯"], [97, "🔥"], [94, "🚀"], [91, "🏆"], [88, "🌟"], [84, "😎"], [80, "💪"], [75, "👏"], [70, "🙂"], [60, "🤔"], [50, "😬"], [40, "😅"], [30, "🥶"], [20, "🫣"], [10, "😵"], [1, "💀"], [0, "🪨"]];
+const shareWords = (game, day, sc, km, total, max) => "Wayfinder " + game + " · " + new Date(day + "T12:00").toLocaleDateString("en-US", { month: "long", day: "numeric" }) + "\n" +
+  sc.map((x, i) => x + (km && km[i] === null ? "🙈" : FACES.find(f => x >= f[0])[1])).join(" ") + "\nFinal score: " + total + "/" + max;
+// A phone opens its share menu. A computer copies, ready to paste.
+async function shareText(text) {
+  try {
+    if (navigator.share && !matchMedia("(pointer:fine)").matches) await navigator.share({ text });
+    else { await navigator.clipboard.writeText(text); toast("Copied, ready to paste"); }
+  } catch (e) { if (e.name !== "AbortError") toast("That didn't work. Try again."); }
 }
 
 /* ================= game ================= */
@@ -1915,7 +1900,6 @@ const ICON = {
   learn: svg('<path d="M12 6.6C10 5.2 7.4 4.6 3.5 4.6v13.2c3.9 0 6.5.6 8.5 2 2-1.4 4.6-2 8.5-2V4.6c-3.9 0-6.5.6-8.5 2Zm0 0v13.2"/>'),
   pick: svg('<path d="m8 9.5 4-4 4 4M8 14.5l4 4 4-4"/>', " chev"),
   chev: svg('<path d="m9 5.5 6.5 6.5L9 18.5"/>', " chev"),
-  back: svg('<path d="m15 18-6-6 6-6"/>'),
   check: svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
   x: svg('<path d="m6 6 12 12M18 6 6 18"/>'),
   find: svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
@@ -2159,11 +2143,11 @@ function intro() {
 function dailySummary() {
   const ds = S.daily[dailyDay]; if (!ds || ds.sc.length < 5) return;
   const items = dailyItems(dailyDay), back = items.filter(it => { const r = rec(it.id); return r && r.ls < 70; }).length, total = ds.sc.reduce((a, b) => a + b, 0);
-  const share = { title: "Daily", day: shortDay(dailyDay), max: 500, total, streak: dailyStreak(), seed: dayNo(dailyDay), rounds: ds.sc.map((x, i) => ({ s: x, km: ds.km ? ds.km[i] : undefined })) };
+  const share = shareWords("Daily", dailyDay, ds.sc, ds.km, total, 500);
   modal("<div class='hero'><b>" + total + "</b><span>out of 500 in today's Daily 5</span></div><div class='rounds'>" + ds.sc.map((s, i) => "<i style='background:" + scoreCol(s) + ";animation-delay:" + i * 90 + "ms'></i>").join("") + "</div><p>" + (total >= 475 ? "Outstanding. " : total >= 440 ? "Strong round. " : total >= 375 ? "Solid. " : "") + (back ? plural(back, "city") + " added to Review." : "Nothing to review.") + " Daily streak: <strong>" + dailyStreak() + "</strong>.</p>" +
     "<table class='dsum'>" + items.map((it, i) => "<tr><td>" + esc(bareName(it)) + "<small>" + (!ds.km || ds.km[i] === undefined ? esc(placeOf(it)) : dotted(placeOf(it)) + (ds.km[i] == null ? "no guess" : ds.km[i] < 1 ? "right on it" : fmtKm(ds.km[i]) + " off")) + "</small></td><td style='color:" + scoreCol(ds.sc[i]) + "'>" + ds.sc[i] + "</td></tr>").join("") + "</table>" +
     "<p class='muted'>Five new cities at midnight.</p><div class='btnrow'><button class='ghost' id='shareBtn'>Share</button><button class='go' id='keepBtn'>Play Endless</button></div>");
-  $("shareBtn").onclick = () => shareSheet(share, dailySummary);
+  $("shareBtn").onclick = () => shareText(share);
   $("keepBtn").onclick = () => { closeModal(); setMode("endless"); };
 }
 $("goBtn").addEventListener("click", onGo);

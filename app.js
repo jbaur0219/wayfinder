@@ -77,7 +77,7 @@ const DEF = () => ({
 // States whose names were corrected in the data (tools/src/city_fixes.js), and a city moved to its real country: old id to new id.
 const RENAMED = {
   "r-Vietnam-ong-Nam-Bo": "r-Vietnam-ong-Nai", "r-Vietnam-Red-River-Delta": "r-Vietnam-Hung-Yen",
-  "r-Peru-Cusco-Departament": "r-Peru-Cusco", "r-Philippines-Dinagat-Islands": "r-Philippines-Caraga", "c-Mauritania-Saint-Louis": "c-Senegal-Saint-Louis",
+  "r-Peru-Cusco-Departament": "r-Peru-Cusco", "r-Mexico-Mexico": "r-Mexico-Mexico-City", "r-Philippines-Dinagat-Islands": "r-Philippines-Caraga", "c-Mauritania-Saint-Louis": "c-Senegal-Saint-Louis",
   // Provinces redrawn in 2026: the ones that live on under a new name, or as the core of a bigger region named after them.
   "r-Vietnam-Thua-Thien-Hue": "r-Vietnam-Hue", "r-Kazakhstan-Nur-Sultan": "r-Kazakhstan-Astana", "r-Norway-S-r-Tr-ndelag": "r-Norway-Tr-ndelag", "r-Norway-Nord-Tr-ndelag": "r-Norway-Tr-ndelag",
   "r-Morocco-Fes-meknas-boulmane": "r-Morocco-Fez-Meknes", "r-Morocco-Fes-Boulemane": "r-Morocco-Fez-Meknes", "r-Morocco-Grand-Casablanca": "r-Morocco-Casablanca-Settat",
@@ -89,7 +89,8 @@ const RENAMED = {
   "r-Philippines-Autonomous-Region-in-Muslim-Mindanao": "r-Philippines-Bangsamoro", "r-Philippines-Cordillera-Administrative-Region-CAR": "r-Philippines-Cordillera-Administrative-Region",
   "c-Indonesia-Bandjarmasin": "c-Indonesia-Banjarmasin", "c-Indonesia-Pakalongan": "c-Indonesia-Pekalongan", "c-Indonesia-Palangkaraya": "c-Indonesia-Palangka-Raya",
   "c-Pakistan-Sialkote": "c-Pakistan-Sialkot", "c-Pakistan-Sheikhu-Pura": "c-Pakistan-Sheikhupura", "c-Pakistan-Saidu": "c-Pakistan-Mingora", "c-Saint-Martin-Philipsburg": "c-Sint-Maarten-Philipsburg", "c-Somalia-Loyada": "c-Djibouti-Loyada",
-  "r-Ukraine-Autonomous-Republic-of-Crimea": "r-Ukraine-Crimea", "c-Russia-Simferopol": "c-Ukraine-Simferopol", "c-Russia-Sevastopol": "c-Ukraine-Sevastopol"
+  "r-Ukraine-Autonomous-Republic-of-Crimea": "r-Ukraine-Crimea", "c-Russia-Simferopol": "c-Ukraine-Simferopol", "c-Russia-Sevastopol": "c-Ukraine-Sevastopol",
+  "r-South-Korea-South-Jeolla": "r-South-Korea-Jeonnam-Gwangju", "r-South-Korea-Gwangju": "r-South-Korea-Jeonnam-Gwangju" // one special city since July 2026
 };
 // Cities and towns whose spelling was corrected, by country: "Old>New" as in their ids. The names are in tools/src/city_fixes.js.
 const RENAMED_CITIES = {
@@ -185,10 +186,20 @@ function newId(id) {
     if (kind === "k-" ? tail === a : tail.startsWith(a + "-") && !(b.startsWith(a + "-") && tail.startsWith(b + "-"))) { id = kind + b + tail.slice(a.length); break; }
   return RENAMED[id] || id;
 }
-function renameKeys(o) { for (const a of Object.keys(o)) { const b = newId(a); if (b !== a) { if (!o[b]) o[b] = o[a]; delete o[a]; } } }
-// These countries got new provinces (the first six in state v5, the rest in v6), so their lessons are grouped differently: a finished
+// Two places that became one: counts add up, and the memory is that of the one you know best, since a tap on either now lands in the right shape.
+function joined(a, b) {
+  if (typeof a === "number") return a + b;
+  if (Array.isArray(a)) return a.map((x, i) => x + (b[i] || 0));
+  if (!("s" in a)) { const o = { ...a }; for (const k in b) o[k] = k in o ? joined(o[k], b[k]) : b[k]; return o; } // mix-ups: how often with which place
+  const best = (b.st || 0) > (a.st || 0) ? b : a, r = { ...best };
+  for (const k of ["s", "c", "m"]) r[k] = (a[k] || 0) + (b[k] || 0);
+  if (a.mt || b.mt) r.mt = 1;
+  return r;
+}
+function renameKeys(o) { for (const a of Object.keys(o)) { const b = newId(a); if (b !== a) { o[b] = o[b] ? joined(o[b], o[a]) : o[a]; delete o[a]; } } }
+// These countries got new provinces (the first six in state v5, three more in v6, South Korea later, see loadState), so their lessons are grouped differently: a finished
 // lesson or map test there was about the old map. Those marks are cleared once; what is known about each place that still exists is kept.
-const REDRAWN = /^(Vietnam|Morocco|DR Congo|Norway|Kazakhstan|Ethiopia|Indonesia|Pakistan|Philippines)(\||$)/, REDRAWN_V6 = /^(Indonesia|Pakistan|Philippines)(\||$)/;
+const REDRAWN = /^(Vietnam|Morocco|DR Congo|Norway|Kazakhstan|Ethiopia|Indonesia|Pakistan|Philippines|South Korea)(\||$)/, REDRAWN_V6 = /^(Indonesia|Pakistan|Philippines)(\||$)/;
 function oldLessons(raw) {
   const v = raw.v || 0, re = v < 5 ? REDRAWN : v < 6 ? REDRAWN_V6 : null;
   return re && raw.learn ? ["les", "test"].flatMap(k => Object.keys(raw.learn[k] || {}).filter(x => re.test(x)).map(x => [k, x])) : [];
@@ -197,7 +208,7 @@ let S = DEF();
 function loadState(raw) {
   const s = DEF();
   if (!raw || typeof raw !== "object") return s;
-  if (raw.items) { s.items = raw.items; renameKeys(s.items); for (const id in s.items) upgradeRecord(s.items[id], id); }
+  if (raw.items) { s.items = raw.items; for (const id in s.items) upgradeRecord(s.items[id], newId(id)); renameKeys(s.items); }
   if (raw.days) s.days = raw.days;
   if (raw.q) s.q = raw.q;
   if (raw.daily) { s.daily = raw.daily; for (const d of Object.values(s.daily)) if (d && Array.isArray(d.ids)) d.ids = d.ids.map(newId); }
@@ -226,6 +237,12 @@ function loadState(raw) {
   if (raw.learn && typeof raw.learn === "object") for (const k of ["les", "test", "conf"]) if (raw.learn[k] && typeof raw.learn[k] === "object") s.learn[k] = raw.learn[k];
   renameKeys(s.learn.conf); for (const id in s.learn.conf) { renameKeys(s.learn.conf[id]); delete s.learn.conf[id][id]; }
   for (const [k, x] of oldLessons(raw)) delete s.learn[k][x];
+  // South Korea's two southern lessons are one since Gwangju joined its neighbor (2026): done if both were. Its other lesson and its map test still count.
+  for (const k of ["r", "c"]) {
+    const L = s.learn.les, [e, w] = ["South-east", "South-west"].map(g => "South Korea|" + g + "|" + k), x = L[e], y = L[w];
+    if (x && y && !L["South Korea|South|" + k]) L["South Korea|South|" + k] = { t: Math.max(x.t || 0, y.t || 0), acc: Math.round(((x.acc || 0) + (y.acc || 0)) / 2) };
+    delete L[e]; delete L[w];
+  }
   if (raw.train && typeof raw.train === "object" && !Array.isArray(raw.train)) s.train = raw.train;
   if (raw.learn && raw.learn.cur) s.learn.cur = newCo(raw.learn.cur);
   // Anything without a rule above is kept as it is, so a new field only needs a default in DEF(). Backup and sync carries it too.
@@ -839,7 +856,6 @@ let countryFeatures = [], regionFeatures = [];
 const REGION_TIER1 = new Set(["United States", "Canada", "Australia", "Mexico", "Brazil", "India", "China", "Germany", "Japan", "Italy", "Spain", "France"]);
 const REGION_TIER2 = new Set(["Argentina", "Russia", "South Africa", "Turkey", "Indonesia", "Poland", "Ukraine", "Austria", "Switzerland", "Netherlands", "Belgium", "Sweden", "Norway", "Portugal", "New Zealand", "Colombia", "Chile", "Peru", "South Korea", "Nigeria", "Egypt", "Pakistan", "Iran", "Philippines", "Czechia"]);
 const CONTINENTS = [["Africa", "Africa"], ["Asia", "Asia"], ["Europe", "Europe"], ["North America", "N. America"], ["South America", "S. America"], ["Oceania", "Oceania"]];
-const TFIX = { intendancy: "department", commissiary: "department", "captial district": "capital district" };
 const norm = s => s.normalize("NFD").replace(/[\u0300-\u036f'’]/g, "").toLowerCase();
 function bboxOf(g) { const [[w, s], [e, n]] = d3.geoBounds(g); return [w, s, e, n]; }
 const inBox = (b, [x, y]) => y >= b[1] - 0.01 && y <= b[3] + 0.01 && (b[0] <= b[2] ? x >= b[0] - 0.01 && x <= b[2] + 0.01 : x >= b[0] || x <= b[2]);
@@ -876,7 +892,7 @@ function buildData(D) {
     f.properties.id = id;
     f.box = bboxOf(f);
     if (BYID.has(id)) { f.item = BYID.get(id); continue; }
-    const it = { id, kind: "region", n: f.properties.n, co, t: TFIX[t] || t, f, box: f.box, tier: REGION_TIER1.has(co) ? 1 : REGION_TIER2.has(co) ? 2 : 3 };
+    const it = { id, kind: "region", n: f.properties.n, co, t, f, box: f.box, tier: REGION_TIER1.has(co) ? 1 : REGION_TIER2.has(co) ? 2 : 3 };
     f.item = it; ITEMS.push(it); BYID.set(id, it);
   }
   const rnb = topojson.neighbors(D.regions.objects.regions.geometries);
@@ -1385,7 +1401,24 @@ function setCard(name, sub, tag, cls, extra) {
   if (changed) { c.classList.remove("in"); void c.offsetWidth; c.classList.add("in"); }
   measure();
 }
-const kindWord = it => it.kind === "city" ? (it.cap === 1 ? "Capital city" : it.tier === 5 && it.pop < 50000 ? "Town" : "City") : it.kind === "region" ? cap1(it.t.split("|")[0]) : it.kind === "nature" || it.kind === "site" ? it.t : "Country";
+// Places on the country map that aren't countries, and what they are. Palestine, Kosovo and Taiwan count as countries here.
+const TERRITORY = new Map(Object.entries({
+  "British territory": ["Anguilla", "Bermuda", "British Virgin Islands", "Cayman Islands", "Montserrat", "Turks and Caicos Islands", "Falkland Islands", "South Georgia and the South Sandwich Islands", "British Indian Ocean Territory", "Saint Helena", "Pitcairn Islands"],
+  "British Crown dependency": ["Guernsey", "Jersey", "Isle of Man"],
+  "US territory": ["Puerto Rico", "U.S. Virgin Islands", "Guam", "American Samoa", "Northern Mariana Islands"],
+  "French territory": ["French Polynesia", "New Caledonia", "Wallis and Futuna", "Saint Martin", "Saint Barthélemy", "Saint Pierre and Miquelon", "French Southern and Antarctic Lands"],
+  "Dutch autonomous territory": ["Aruba", "Curaçao", "Sint Maarten"],
+  "Danish autonomous territory": ["Greenland", "Faroe Islands"],
+  "Finnish autonomous region": ["Åland"],
+  "Australian territory": ["Norfolk Island", "Christmas and Cocos Islands", "Ashmore and Cartier Islands", "Heard Island and McDonald Islands"],
+  "Self-governing state": ["Cook Islands", "Niue"], // in free association with New Zealand
+  "Chinese special region": ["Hong Kong", "Macau"],
+  "Disputed territory": ["Western Sahara"]
+}).flatMap(([k, l]) => l.map(n => [n, k])));
+// Specks far from the continent they are filed under.
+const OCEAN = { "British Indian Ocean Territory": "the Indian Ocean", "French Southern and Antarctic Lands": "the Indian Ocean", "Heard Island and McDonald Islands": "the Indian Ocean", "Christmas and Cocos Islands": "the Indian Ocean", "Ashmore and Cartier Islands": "the Indian Ocean", "Saint Helena": "the South Atlantic", "South Georgia and the South Sandwich Islands": "the South Atlantic" };
+const countryKind = n => TERRITORY.get(n) || "Country", countryLine = n => countryKind(n) + " in " + (OCEAN[n] || COUNTRY.get(n).cont);
+const kindWord = it => it.kind === "city" ? (it.cap === 1 ? "Capital city" : it.tier === 5 && it.pop < 50000 ? "Town" : "City") : it.kind === "region" ? cap1(it.t.split("|")[0]) : it.kind === "nature" || it.kind === "site" ? it.t : countryKind(it.n);
 // The countries where the real MapTap names the state or province with the place, as in "Pune, Maharashtra, India". Its
 // games of September to December 2026 name one in exactly these; in Germany, France, Japan and the rest, only the country.
 const NAMES_STATE = new Set(["United States", "Canada", "Mexico", "Brazil", "Argentina", "India", "China", "Australia", "Russia", "Indonesia", "United Kingdom"]);
@@ -1422,7 +1455,7 @@ function showCard(it, tagText, tagCls) {
   // A city shows where it is and nothing else. Where city and country are the same word (Singapore), Daily, which only asks
   // cities, shows the continent; the other modes ask countries too, so there it says it's the city.
   const same = it.kind === "city" && it.co.startsWith(bareName(it));
-  const sub = it.kind === "country" ? "Country in " + COUNTRY.get(it.n).cont : it.kind === "nature" ? kindWord(it) + ", anywhere in the world" :
+  const sub = it.kind === "country" ? countryLine(it.n) : it.kind === "nature" ? kindWord(it) + ", anywhere in the world" :
     same ? (mode === "daily" ? COUNTRY.get(it.co).cont : kindWord(it) + " in " + it.co) : (it.kind === "city" ? "" : kindWord(it) + " in ") + placeOf(it, true);
   setCard(shownName(it, true), sub, tagText, tagCls);
   paintRounds();
@@ -1635,7 +1668,7 @@ function studySelect(it, fly) {
     G.mark([it.lon, it.lat], null);
     if (fly) map.flyTo({ center: [it.lon, it.lat], zoom: 10, duration: dur(1800), essential: true });
   } else {
-    t += it.kind === "nature" ? esc(it.t) + ". " + esc(it.hook) : it.kind === "region" ? esc(cap1(it.t)) + " of " + esc(it.co) : "Country in " + esc(COUNTRY.get(it.n).cont);
+    t += it.kind === "nature" ? esc(it.t) + ". " + esc(it.hook) : it.kind === "region" ? esc(cap1(it.t)) + " of " + esc(it.co) : esc(countryLine(it.n));
     G.shapes([[it.f, "#4d94ff"]]); if (it.dot) G.mark(cenOf(it), null);
     if (fly) G.fitLL(boundsLL(it.box), 1400, 9);
   }
@@ -1651,7 +1684,7 @@ function searchItems(q, n = 7) {
 let sresSel = -1;
 function renderSearch() {
   const hits = searchItems($("search").value); sresSel = hits.length ? 0 : -1;
-  $("sres").innerHTML = hits.map((h, i) => "<button data-id='" + esc(h.id) + "'" + (i === 0 ? " class='kb'" : "") + ">" + esc(isPt(h) ? shownName(h) : h.n) + " <small>" + (h.kind === "city" ? esc(placeOf(h)) : h.kind === "region" || h.kind === "nature" || h.kind === "site" ? esc(h.t) : "country") + (h.kind === "region" || h.kind === "site" ? ", " + esc(placeOf(h)) : "") + "</small></button>").join("");
+  $("sres").innerHTML = hits.map((h, i) => "<button data-id='" + esc(h.id) + "'" + (i === 0 ? " class='kb'" : "") + ">" + esc(isPt(h) ? shownName(h) : h.n) + " <small>" + (h.kind === "city" ? esc(placeOf(h)) : h.kind === "region" || h.kind === "nature" || h.kind === "site" ? esc(h.t) : esc(countryKind(h.n))) + (h.kind === "region" || h.kind === "site" ? ", " + esc(placeOf(h)) : "") + "</small></button>").join("");
 }
 function pickSearch(id) { $("sres").innerHTML = ""; $("search").value = ""; $("search").blur(); studySelect(BYID.get(id), true); }
 $("search").addEventListener("input", renderSearch);
@@ -2083,7 +2116,7 @@ function renderProgress() {
     (seen.length ? "<h4>Your memory right now</h4><div class='tiles'>" + tile(pct(known / seen.length), "Remembered") + tile(seen.filter(r => isDue(r, now)).length, "Due now") + tile(week, "Due this week") + "</div>" +
       "<h4>Reviews coming up</h4><div class='boxed'><div class='chart'>" + coming.map((n, i) => "<i title='" + plural(n, "review") + " " + (i ? inDays(i) : "today") + "' style='height:" + Math.max(5, 100 * n / maxC) + "%;animation-delay:" + i * 18 + "ms;background:" + (n ? "var(--tint)" : "var(--fill2)") + "'></i>").join("") + "</div><div class='chartx'><span>Today</span><span>In 2 weeks</span></div></div>" : "") +
     "<h4>Last 14 days</h4><div class='boxed'><div class='chart'>" + bars.map((b, i) => "<i title='" + b.n + " answers" + (b.n ? ", " + pct((b.ok || 0) / b.n) + " right" : "") + "' style='height:" + Math.max(5, 100 * b.n / maxN) + "%;animation-delay:" + i * 18 + "ms;background:" + (b.n ? scoreCol(b.sum / b.n) : "var(--fill2)") + "'></i>").join("") + "</div><div class='chartx'><span>2 weeks ago</span><span>Today</span></div></div>" +
-    "<h4>Weakest places</h4>" + (weak.length ? "<div class='group'>" + weak.map(it => { const r = rec(it.id); return "<button class='prow' data-study='" + esc(it.id) + "'><span class='nm'>" + esc(isPt(it) ? shownName(it) : it.n) + "<small>" + (it.kind === "country" ? "Country" : esc(placeOf(it))) + "</small></span><em>" + r.c + " of " + r.s + " right</em></button>"; }).join("") + "</div><div class='btnrow'><button class='go' id='drillWeak'>Review now</button></div>" : emptyHtml("Nothing missed yet.")) +
+    "<h4>Weakest places</h4>" + (weak.length ? "<div class='group'>" + weak.map(it => { const r = rec(it.id); return "<button class='prow' data-study='" + esc(it.id) + "'><span class='nm'>" + esc(isPt(it) ? shownName(it) : it.n) + "<small>" + (it.kind === "country" ? countryKind(it.n) : esc(placeOf(it))) + "</small></span><em>" + r.c + " of " + r.s + " right</em></button>"; }).join("") + "</div><div class='btnrow'><button class='go' id='drillWeak'>Review now</button></div>" : emptyHtml("Nothing missed yet.")) +
     (natRows.length ? "<h4>Nature</h4><div class='group'>" + natRows.map(o => "<button class='prow' data-nat='" + o.g + "'><span class='nm'>" + esc(o.co) + "<span class='minibar'><i style='width:" + Math.round(100 * o.m / o.n) + "%'></i></span></span><em>" + o.m + " of " + o.n + "</em></button>").join("") + "</div>" : "") +
     "<h4>By country</h4>" + (coRows.length ? "<div class='group has'>" + coRows.map(o => "<button class='prow' data-co='" + esc(o.co) + "'>" + flagHtml(o.co) + "<span class='nm'>" + esc(o.co) + "<span class='minibar'><i style='width:" + Math.round(100 * o.m / o.n) + "%'></i></span></span><em>" + o.m + " of " + o.n + "</em></button>").join("") + "</div>" + emptyHtml("Tap a country to practice just that country.") : emptyHtml("Play a few rounds and your countries show up here."));
 }
@@ -2354,7 +2387,7 @@ addEventListener("resize", () => {
 // touches (relational encoding), a memory hook per place, then Meet -> Find (recognition) -> Recall
 // (free recall, interleaved with earlier groups) -> spaced review in Review mode. Mix-ups are tracked and drilled.
 const LEARN = window.WF_LEARN || {};
-const TYPE_WORD = { France: "region", Italy: "region", Spain: "region", Philippines: "region", "New Zealand": "region", Poland: "province", Japan: "prefecture", Canada: "province", Vietnam: "province", Norway: "county", Ukraine: "oblast", Russia: "region", India: "state", China: "province", Colombia: "department", Peru: "region", Chile: "region", Indonesia: "province", Kazakhstan: "region", Mongolia: "province", Belgium: "province", Pakistan: "province", Venezuela: "state", "South Korea": "province", Portugal: "district", Ethiopia: "region", "DR Congo": "province", Mexico: "state", Brazil: "state", Australia: "state" };
+const TYPE_WORD = { France: "region", Italy: "region", Spain: "region", Philippines: "region", "New Zealand": "region", Poland: "province", Japan: "prefecture", Canada: "province", Vietnam: "province", Norway: "county", Ukraine: "oblast", Russia: "region", India: "state", China: "province", Colombia: "department", Peru: "department", Chile: "region", Indonesia: "province", Kazakhstan: "region", Mongolia: "province", Belgium: "province", Pakistan: "province", Venezuela: "state", "South Korea": "province", Portugal: "district", Ethiopia: "region", "DR Congo": "province", Mexico: "state", Brazil: "state", Australia: "state" };
 const COURSES = new Map(), LCOL = ["#5cc8ff", "#ffc23d", "#ff7ab6", "#8be36b", "#b49cff", "#ff9a4d", "#4de0d0", "#f0e86a", "#7fa8ff"];
 const pl = w => w.endsWith("y") && !/[aeiou]y$/.test(w) ? w.slice(0, -1) + "ies" : w + "s";
 const cap1 = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -3724,9 +3757,9 @@ const bootDone = () => $("boot").classList.add("off");
 setTimeout(bootDone, 12000);
 if (window.ResizeObserver) { const ro = new ResizeObserver(measure); ["bar", "card", "home"].forEach(id => ro.observe($(id))); }
 document.addEventListener("touchstart", () => {}, { passive: true }); // without this iPhones never show a button as pressed
-const natP = fetch("data/nature.json?v=1").then(r => r.ok ? r.json() : null).catch(() => null); // the app works without it
-const placeP = fetch("data/places.json?v=4").then(r => r.ok ? r.json() : null).catch(() => null); // small towns and landmarks
-const dataP = fetch("data/geo.json?v=13").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+const natP = fetch("data/nature.json?v=2").then(r => r.ok ? r.json() : null).catch(() => null); // the app works without it
+const placeP = fetch("data/places.json?v=6").then(r => r.ok ? r.json() : null).catch(() => null); // small towns and landmarks
+const dataP = fetch("data/geo.json?v=15").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
 Promise.all([dataP, mapReady, natP, placeP]).then(([D, , N, P]) => {
   if (P) D.cities.push(...P.towns);
   const { cityFeats } = buildData(D);

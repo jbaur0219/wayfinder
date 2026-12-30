@@ -25,17 +25,19 @@ const garbled = s => /\?|[ÐÙ]|[a-z][A-Z]{1}[a-z]/.test(s) && !/^(Mc|Kw|Ha|De|L
 const keyOf = c => c[1] + "|" + c[0], used = new Set();
 const fixFor = (table, k) => k in table ? (used.add(k), table[k]) : undefined;
 for (const g of regions.objects.regions.geometries) { const p = g.properties, k = p.co + "|" + p.n, n = fixFor(FIX.REGION_NAME, k); if (n) p.n = n; }
+for (const { properties: p } of regions.objects.regions.geometries) { const one = fixFor(FIX.REGION_TYPE, p.co + "|" + p.n), all = fixFor(FIX.REGION_TYPE, p.co + "|" + p.t); p.t = one || all || p.t; if (!p.t) throw new Error("no kind for " + p.co + "|" + p.n); }
 for (let i = cities.length - 1; i >= 0; i--) { const row = fixFor(FIX.ROW, keyOf(cities[i])); if (row === null) cities.splice(i, 1); else if (row) cities[i] = row; }
 cities.push(...FIX.ADD);
 for (const c of cities) { const n = (FIX.CITY_NAME[c[1]] || {})[c[0]]; if (n) { used.add(keyOf(c)); c[0] = n; } } // from here on every table uses the right name
 for (const co in FIX.CITY_NAME) for (const n in FIX.CITY_NAME[co]) if (!used.has(co + "|" + n)) throw new Error("city_fixes.js: no such city: " + co + "|" + n);
 const rowKeys = new Set([...Object.values(FIX.ROW), ...FIX.ADD].filter(Boolean).map(keyOf));
-const notCap = new Set(FIX.NOT_CAPITAL), isCap = new Set(FIX.CAPITAL);
+const notCap = new Set(FIX.NOT_CAPITAL), isCap = new Set(FIX.CAPITAL), isNat = new Set(FIX.NATIONAL);
 for (const c of cities) {
   const k = keyOf(c), at = fixFor(FIX.MOVE, k);
   if (at) [c[3], c[4]] = at;
   if (notCap.has(k)) { c[7] = 0; used.add(k); }
   if (isCap.has(k)) { c[7] = 2; used.add(k); }
+  if (isNat.has(k)) { c[7] = 1; used.add(k); }
 }
 let fixed = 0, dropped = 0;
 for (const c of cities) {
@@ -53,7 +55,7 @@ for (const c of cities) {
   }
   if (c[2] && garbled(c[2])) { c[2] = ""; dropped++; }
 }
-for (const k of [...Object.keys(FIX.REGION), ...FIX.NOT_CAPITAL, ...FIX.CAPITAL, ...Object.keys(FIX.ROW), ...Object.keys(FIX.MOVE), ...Object.keys(FIX.REGION_NAME)]) if (!used.has(k)) throw new Error("city_fixes.js: no such place: " + k);
+for (const k of [...Object.keys(FIX.REGION), ...FIX.NOT_CAPITAL, ...FIX.CAPITAL, ...FIX.NATIONAL, ...Object.keys(FIX.ROW), ...Object.keys(FIX.MOVE), ...Object.keys(FIX.REGION_NAME), ...Object.keys(FIX.REGION_TYPE)]) if (!used.has(k)) throw new Error("city_fixes.js: no such place: " + k);
 // Last, so states keep the names checked above: put every dot on the city itself (tools/fetch_city_points.py).
 const POINTS = src("city_points.json");
 for (const c of cities) { const p = POINTS[keyOf(c)]; if (p) [c[3], c[4]] = p; }

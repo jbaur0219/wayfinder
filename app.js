@@ -245,23 +245,34 @@ function loadState(raw) {
   }
   if (raw.train && typeof raw.train === "object" && !Array.isArray(raw.train)) s.train = raw.train;
   if (raw.learn && raw.learn.cur) s.learn.cur = newCo(raw.learn.cur);
+  // Anything without a rule above is kept as it is, so a new field only needs a default in DEF(). Backup and sync carries it too.
+  for (const k in raw) if (!LOADED.includes(k)) s[k] = raw[k];
+  for (const k in raw.learn || {}) if (!["les", "test", "conf", "cur"].includes(k)) s.learn[k] = raw.learn[k];
   return s;
 }
+const LOADED = ["v", "q", "items", "days", "daily", "match", "best", "intro", "mode", "set", "opt", "learn", "train", "sy"];
+// What this device and the player's account last agreed on (sync.js). It is saved inside the progress itself, so the two can never drift apart.
+const NO_SYNC = () => ({ uid: null, rev: 0, base: null, pend: null });
+let SY = NO_SYNC(), syText = "";
+const setSY = m => { SY = m; syText = ""; };
+const syncBase = b => { if (b) { renameKeys(b.items); renameKeys(b.learn.conf || {}); for (const id in b.learn.conf) renameKeys(b.learn.conf[id]); } return b || null; };
+const loadSY = m => setSY(m && m.uid ? { uid: m.uid, rev: m.rev || 0, base: syncBase(m.base), pend: m.pend ? { ...m.pend, base: syncBase(m.pend.base) } : null } : NO_SYNC());
+const stateText = () => { const t = JSON.stringify(S); return SY.uid ? '{"sy":' + (syText || (syText = JSON.stringify(SY))) + "," + t.slice(1) : t; };
 try {
   const raw = localStorage.getItem(LS), old = JSON.parse(raw);
   // Keep one untouched copy of the progress from before adaptive review timing.
   if (old && old.items && Object.values(old.items).some(r => r.s && !r.st)) try { localStorage.setItem(LS + "_before_fsrs", raw); } catch (e) {}
   if (old && oldLessons(old).length) try { localStorage.setItem(LS + "_before_redraw", raw); } catch (e) {}
-  S = loadState(old);
+  S = loadState(old); loadSY(old && old.sy);
 } catch (e) { console.error(e); }
 // Progress (S) and the spot you are in (freeze, near the end of this file) are written together, so they always match.
 const LIVE = "wayfinder_live_v1";
-let saveT = 0, unsaved = false, liveOn = false;
-function save() { unsaved = true; keep(); }
+let saveT = 0, unsaved = false, liveOn = false, cloud = null;
+function save() { unsaved = true; keep(); if (cloud) cloud.soon(); }
 function keep() { clearTimeout(saveT); saveT = setTimeout(write, 150); }
 function write() {
   clearTimeout(saveT);
-  if (unsaved) try { localStorage.setItem(LS, JSON.stringify(S)); unsaved = false; } catch (e) {}
+  if (unsaved) try { localStorage.setItem(LS, stateText()); unsaved = false; } catch (e) {}
   if (liveOn) try { localStorage.setItem(LIVE, JSON.stringify(freeze())); } catch (e) {}
 }
 // A locked phone may drop the page without ever sending pagehide, so save as soon as the app is out of sight.
@@ -2099,6 +2110,7 @@ function renderProgress() {
     "<div class='boxed'><div class='hero'><b>" + cnt.mastered.toLocaleString() + "</b><span>of " + pool.length.toLocaleString() + " places mastered. You've seen " + played.toLocaleString() + " and got " + seen.filter(isKnown).length.toLocaleString() + " right last time.</span></div>" +
     "<div class='stack' aria-hidden='true'>" + part("mastered", "var(--good)") + part("learning", "var(--mid)") + part("struggling", "var(--bad)") + "<i style='background:var(--fill2)'></i></div>" +
     "<div class='legend'>" + leg("mastered", "Mastered", "var(--good)") + leg("learning", "Learning", "var(--mid)") + leg("struggling", "Struggling", "var(--bad)") + leg("new", "Not seen", "rgba(255,255,255,.3)") + "</div></div>" +
+    (cloud && !cloud.signedIn() && total ? "<div class='group' style='margin-top:10px'><button class='prow' id='saveIt'><span class='nm'>Back up your progress<small>It's only on this device right now</small></span>" + ICON.chev + "</button></div>" : "") +
     "<div class='tiles' style='margin-top:10px'>" + tile(playStreak(), "Day streak") + tile(td.n, "Today") + tile(dayAvg(td), "Today's avg") + tile(total, "All answers") + tile(S.best, "Best run") + tile(dailyStreak(), "Daily streak") + "</div>" +
     (mh.length ? "<h4>Matches</h4><div class='tiles'>" + tile(mh.length, "Played") + tile(Math.round(mh.slice(-10).reduce((a, h) => a + h.t, 0) / Math.min(10, mh.length)), "Last 10 avg") + tile(Math.max(...mh.map(h => h.t)), "Best") + "</div>" + (mh.length > 1 ? "<div class='boxed'><div class='chart'>" + mh.slice(-14).map((h, i) => "<i title='" + h.t + " out of 1,000' style='height:" + Math.max(5, h.t / 10) + "%;animation-delay:" + i * 18 + "ms;background:" + scoreCol(h.t / 10) + "'></i>").join("") + "</div><div class='chartx'><span>Older</span><span>Latest</span></div></div>" : "") : "") +
     (seen.length ? "<h4>Your memory right now</h4><div class='tiles'>" + tile(pct(known / seen.length), "Remembered") + tile(seen.filter(r => isDue(r, now)).length, "Due now") + tile(week, "Due this week") + "</div>" +
@@ -2110,6 +2122,7 @@ function renderProgress() {
 }
 const tile = (v, l, c) => "<div class='tile'><b" + (c ? " style='color:" + c + "'" : "") + ">" + (typeof v === "number" ? v.toLocaleString() : v) + "</b><span>" + l + "</span></div>";
 $("pane-progress").addEventListener("click", e => {
+  if (e.target.closest("#saveIt")) return openAcct("new");
   const s = e.target.closest("[data-study]"); if (s) { setMode("study"); studySelect(BYID.get(s.dataset.study), true); return; }
   const ng = e.target.closest("[data-nat]"); if (ng) { practiceNature(ng.dataset.nat); return; }
   const c = e.target.closest("[data-co]"); if (c) { practiceCountry(c.dataset.co); return; }
@@ -2120,30 +2133,141 @@ let resetArm = 0;
 function renderSettings() {
   const sw = (k, l, sub) => "<div class='row'><span class='lbl'>" + l + (sub ? "<small>" + sub + "</small>" : "") + "</span><button class='sw" + (S.opt[k] ? " on" : "") + "' data-o='" + k + "' role='switch' aria-checked='" + !!S.opt[k] + "' aria-label='" + esc(l) + "'></button></div>";
   $("pane-settings").innerHTML =
+    (WFSync.on ? "<h4>Backup and sync</h4><div id='acct'>" + acctHtml() + "</div><h4>Playing</h4>" : "") +
     "<div class='group'>" +
     sw("auto", "Auto-advance", "Move on by itself after a good answer") +
     sw("line", "Distance line", "Draw a line from your pin to the answer") +
     sw("motion", "Animations", "Fly between places instead of jumping") + "</div>" +
     emptyHtml("Borders, place names and imagery are in the layers button on the map.") +
     (matchMedia("(pointer:fine)").matches ? "<h4>Keyboard</h4><div class='boxed kbd'><kbd>Enter</kbd><span>Guess, then next</span><kbd>H</kbd><span>Hint</span><kbd>S</kbd><span>Show me the answer</span><kbd>R</kbd><span>Recenter</span><kbd>L</kbd><span>Map layers</span><kbd>T</kbd><span>3D mountains (after a guess, in lessons and in Explore)</span><kbd>Esc</kbd><span>Close</span><kbd>+ −</kbd><span>Zoom</span><kbd>1-4</kbd><span>Play, Learn, Explore, Progress</span><kbd>/</kbd><span>Search (Explore)</span></div>" : "") +
-    "<h4>Your data</h4><p class='muted' style='margin-top:0'>Progress is saved in this browser. Export it to move to another device.</p>" +
-    "<div class='btnrow'><button class='ghost' id='expBtn'>Export</button><button class='ghost' id='impBtn'>Import</button><button class='ghost danger' id='resetBtn'>" + (Date.now() - resetArm < 4000 ? "Tap to erase" : "Reset") + "</button></div><input type='file' id='impFile' accept='application/json,.json' hidden>" +
+    "<h4>Your data</h4><p class='muted' style='margin-top:0'>" + (cloud && cloud.signedIn() ? "Your progress is on this device and in your account. Export gives you a copy as a file." : "Progress is saved on this device. Export gives you a copy as a file.") + "</p>" +
+    "<div class='btnrow'><button class='ghost' id='expBtn'>Export</button><button class='ghost' id='impBtn'>Import</button><button class='ghost danger' id='resetBtn'>" + (Date.now() - resetArm < 4000 ? (cloud && cloud.signedIn() ? "Erase everywhere" : "Tap to erase") : "Reset") + "</button></div><input type='file' id='impFile' accept='application/json,.json' hidden>" +
     "<h4>About</h4><p class='muted'>Every place has its own review schedule, set by how close and how quick your answers are and how long you remembered it. It comes back when you have about a 90% chance of still knowing it: easy places wait weeks or months, tricky ones return the next day, misses return within a few questions. A place is mastered once it can wait 3 weeks or more. Timing by FSRS.</p>" +
     "<p class='muted'>The globe is NASA's Blue Marble. Closer in it is <a href='https://cloudless.eox.at' target='_blank' rel='noopener'>Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2024, <a href='https://creativecommons.org/licenses/by-nc-sa/4.0/' target='_blank' rel='noopener'>CC BY-NC-SA 4.0</a>). Street-level photos and names © Esri, Maxar, Earthstar Geographics. Water from OpenStreetMap and <a href='https://www.hydrosheds.org' target='_blank' rel='noopener'>HydroSHEDS</a> (CC BY 4.0). Borders and places from Natural Earth, towns from <a href='https://www.geonames.org' target='_blank' rel='noopener'>GeoNames</a> (<a href='https://creativecommons.org/licenses/by/4.0/' target='_blank' rel='noopener'>CC BY 4.0</a>), with city positions and the provinces of eight countries © <a href='https://www.openstreetmap.org/copyright' target='_blank' rel='noopener'>OpenStreetMap contributors</a>, <a href='https://overturemaps.org' target='_blank' rel='noopener'>Overture Maps Foundation</a>. 3D mountains from <a href='https://mapterhorn.com/attribution' target='_blank' rel='noopener'>Mapterhorn</a>. Globe by MapLibre.</p>" +
     "<div class='btnrow'><button class='ghost' id='introBtn'>Show the welcome tips</button></div>";
 }
 $("pane-settings").addEventListener("click", e => {
+  if (e.target.closest("#acct")) return acctTap(e);
   const s = e.target.closest("[data-o]"); if (s) { S.opt[s.dataset.o] = !S.opt[s.dataset.o]; save(); renderSettings(); if (s.dataset.o === "line" && !S.opt.line) G.src("line", EMPTY); return; }
   if (e.target.closest("#expBtn")) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: "application/json" })); a.download = "wayfinder-progress-" + today() + ".json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); return; }
   if (e.target.closest("#impBtn")) { $("impFile").click(); return; }
-  if (e.target.closest("#resetBtn")) { if (Date.now() - resetArm < 4000) { const o = S.opt; S = DEF(); S.opt = o; S.intro = true; save(); resetArm = 0; renderSettings(); toast("Progress erased"); paintProgress(); refresh(); } else { resetArm = Date.now(); renderSettings(); } return; }
+  if (e.target.closest("#resetBtn")) { if (Date.now() - resetArm < 4000) { const o = S.opt; S = DEF(); S.opt = o; S.intro = true; newEra(); save(); resetArm = 0; renderSettings(); toast("Progress erased"); paintProgress(); refresh(); } else { resetArm = Date.now(); renderSettings(); } return; }
   if (e.target.closest("#introBtn")) { closeSheet(); intro(); }
 });
 $("pane-settings").addEventListener("change", e => {
   if (e.target.id !== "impFile" || !e.target.files[0]) return;
-  e.target.files[0].text().then(t => { const raw = JSON.parse(t); if (!raw || !raw.items) throw 0; S = loadState(raw); fillContinent(); save(); toast("Progress imported: " + Object.keys(S.items).length + " places"); renderSettings(); paintProgress(); applyLayers(); refresh(); })
+  e.target.files[0].text().then(t => { const raw = JSON.parse(t); if (!raw || !raw.items) throw 0; S = loadState(raw); newEra(); fillContinent(); save(); toast("Progress imported: " + Object.keys(S.items).length + " places"); renderSettings(); paintProgress(); applyLayers(); refresh(); })
     .catch(() => toast("That file isn't a Wayfinder export"));
 });
+
+/* ================= backup and sync ================= */
+// sync.js does the work; this is the account (who is signed in here), the moment to sync, and the block in Settings.
+const ACCT = "wayfinder_account_v1";
+let acctForm = null, acctBusy = false, acctNote = "", syncState = "idle";
+const account = () => { try { return JSON.parse(localStorage.getItem(ACCT)); } catch (e) { return null; } };
+const setAccount = a => a ? localStorage.setItem(ACCT, JSON.stringify(a)) : localStorage.removeItem(ACCT);
+// Erased or imported progress replaces what is in the account. Signed out it only concerns this device, so signing in brings the account's back.
+function newEra() { delete S.ep; if (cloud && cloud.signedIn()) S.ep = Date.now(); else if (SY.uid) setSY({ ...NO_SYNC(), uid: SY.uid }); }
+// Never swap progress under an open round, lesson or result. Settings and the tabs are fine.
+const canSync = () => DATA_OK && liveOn && !(L || lDone || mode === "match" || mode === "daily" || mode === "train" || Q && (Q.guess || Q.hint || Q.done) || !$("modal").hidden);
+// This device's progress belongs to the player who last signed in here. Someone else starts from their own, and this one is put away until its owner is back.
+function adopt(uid) {
+  if (SY.uid === uid) return;
+  if (SY.uid) {
+    localStorage.setItem(LS + "_of_" + SY.uid, stateText());
+    const { opt, set } = S, own = LS + "_of_" + uid, kept = JSON.parse(localStorage.getItem(own));
+    S = loadState(kept); S.opt = opt; S.set = set; S.intro = true; loadSY(kept && kept.sy);
+    if (SY.uid !== uid) setSY({ ...NO_SYNC(), uid });
+    unsaved = true; write(); localStorage.removeItem(own);
+  } else { setSY({ ...NO_SYNC(), uid }); unsaved = true; write(); }
+}
+function repaint() { if (mode === "study") paintProgress(); refresh(); hud(); }
+function syncText() {
+  const a = account(), at = a && a.at;
+  return syncState === "busy" ? "Syncing…" : syncState === "waiting" ? "Will catch up after this round" : syncState === "offline" ? "Offline. Syncs when you're back online" : syncState === "error" ? "Couldn't sync. Trying again soon" :
+    syncState === "update" ? "Reopen Wayfinder to finish updating" : at ? "Backed up " + (Date.now() - at < 9e4 ? "just now" : Date.now() - at < 36e5 ? Math.round((Date.now() - at) / 6e4) + " min ago" : localDate(at) === today() ? "today" : "on " + new Date(at).toLocaleDateString()) : "Not backed up yet";
+}
+function acctHtml() {
+  const a = account();
+  if (a && !a.lost) return acctForm === "del" ?
+    "<form class='boxed acct'><p>This deletes your account and the copy of your progress in it. Progress on this device stays. Type your password to confirm.</p>" + passField("current-password") + acctErr() +
+      "<div class='btnrow'><button type='button' class='ghost' data-acct='cancel'>Cancel</button><button class='ghost danger'" + (acctBusy ? " disabled" : "") + ">" + (acctBusy ? "One moment…" : "Delete account") + "</button></div></form>" :
+    "<div class='group'><div class='row'><span class='lbl who'>" + esc(a.email) + "<small id='syncText' role='status'>" + syncText() + "</small></span><button class='link' data-acct='sync'>Sync now</button></div></div>" +
+      "<div class='acctlinks'><button class='link' data-acct='out'>Sign out</button><button class='link danger' data-acct='del'>Delete account</button></div>";
+  if (!acctForm && !(a && a.lost)) return "<div class='boxed'><p class='muted' style='margin:0'>Back up your progress and keep it the same on every device.</p><div class='btnrow'><button class='go' data-acct='in'>Sign in</button><button class='ghost' data-acct='new'>Create account</button></div></div>";
+  const isNew = acctForm === "new";
+  return "<form class='boxed acct'>" + (a && a.lost ? "<p>Please sign in again to keep syncing. Your progress is still here.</p>" : "") +
+    "<div class='seg'><button type='button' data-acct='in'" + (isNew ? "" : " class='on'") + ">Sign in</button><button type='button' data-acct='new'" + (isNew ? " class='on'" : "") + ">New account</button></div>" +
+    "<label class='field'><input name='email' type='email' placeholder='Email' aria-label='Email' autocomplete='username' autocapitalize='off' autocorrect='off' spellcheck='false' enterkeyhint='next' required value='" + esc(acctMail || a && a.email || "") + "'></label>" +
+    passField(isNew ? "new-password" : "current-password") + acctErr() +
+    "<button class='go'" + (acctBusy ? " disabled" : "") + ">" + (acctBusy ? "One moment…" : isNew ? "Create account" : "Sign in") + "</button>" +
+    (isNew ? "" : "<button type='button' class='link' data-acct='forgot'>Forgot your password?</button>") +
+    "<p class='fine'>" + (isNew ? "Your email and progress are kept with Google Firebase, only to sync your devices. " : "") + (SY.uid && !(a && a.lost) ? "A different player starts from their own progress." : "Progress on this device is added to your account, not replaced.") + "</p></form>";
+}
+let acctMail = "";
+function openAcct(k) { acctForm = k; acctNote = ""; openSheet("settings"); }
+const passField = ac => "<label class='field'><input name='pass' type='password' placeholder='" + (ac === "new-password" ? "Password, 8 characters or more" : "Password") + "' aria-label='Password' autocomplete='" + ac + "' enterkeyhint='go' required" + (ac === "new-password" ? " minlength='8'" : "") + "></label>";
+const acctErr = () => "<p class='err' role='alert'" + (acctNote ? "" : " hidden") + ">" + esc(acctNote) + "</p>";
+const ACCT_ERR = {
+  OFFLINE: "Can't connect. Check your internet and try again.", EMAIL_EXISTS: "There's already an account with this email. Sign in instead.", INVALID_EMAIL: "That email address doesn't look right.", MISSING_EMAIL: "Type your email first.",
+  INVALID_LOGIN_CREDENTIALS: "That email and password don't match.", INVALID_PASSWORD: "That email and password don't match.", EMAIL_NOT_FOUND: "That email and password don't match.",
+  WEAK_PASSWORD: "Please pick a longer password.", TOO_MANY_ATTEMPTS_TRY_LATER: "Too many tries. Wait a few minutes and try again.", USER_DISABLED: "This account is turned off.", QuotaExceededError: "This device is out of storage space."
+};
+function drawAcct(note = "") {
+  acctNote = note; const box = $("acct"); if (!box) return;
+  const p = box.querySelector("[name=pass]"), had = p ? p.value : ""; box.innerHTML = acctHtml();
+  const q = box.querySelector("[name=pass]"); if (q && had) q.value = had;
+}
+function acctTap(e) {
+  const b = e.target.closest("[data-acct]"); if (!b || acctBusy) return;
+  const k = b.dataset.acct, m = $("acct").querySelector("[name=email]"); if (m) acctMail = m.value.trim();
+  if (k === "sync") return void cloud.sync();
+  if (k === "out") { cloud.sync().finally(() => { cloud.signOut(); acctForm = null; renderSettings(); toast("Signed out. Progress stays on this device"); }); return; }
+  if (k === "forgot") {
+    if (!acctMail) return drawAcct(ACCT_ERR.MISSING_EMAIL);
+    cloud.forgot(acctMail).then(() => drawAcct("If that account exists, an email with a reset link is on its way. Check your spam folder too."), x => drawAcct(ACCT_ERR[x.code] || "That didn't work. Try again."));
+    return;
+  }
+  acctForm = k === "cancel" ? null : k; drawAcct();
+  const f = $("acct").querySelector("[name=email]") || $("acct").querySelector("[name=pass]"); if (f && !f.value) f.focus();
+}
+$("pane-settings").addEventListener("submit", async e => {
+  e.preventDefault(); if (acctBusy) return;
+  const f = e.target, pass = f.elements.pass.value, email = f.elements.email ? f.elements.email.value.trim() : "", what = acctForm; acctMail = email;
+  acctBusy = true; drawAcct();
+  try {
+    if (what === "del") { await cloud.remove(pass); setSY(NO_SYNC()); save(); toast("Account deleted. Progress stays on this device"); }
+    else {
+      const a = await (what === "new" ? cloud.signUp(email, pass) : cloud.signIn(email, pass));
+      const was = account(); if (was && was.lost && was.uid !== a.uid && was.email.toLowerCase() === a.email.toLowerCase()) setSY(NO_SYNC()); // same person, new account
+      adopt(a.uid); setAccount(a); toast(what === "new" ? "Account created" : "Signed in");
+    }
+    acctBusy = false; acctForm = null; acctNote = ""; $("acct").querySelectorAll("input").forEach(i => { i.blur(); i.value = ""; });
+    renderSettings(); repaint(); cloud.sync();
+  } catch (x) { acctBusy = false; if (!x.code) console.error(x); drawAcct(ACCT_ERR[x.code] || ACCT_ERR[x.name] || "That didn't work. Try again."); }
+});
+if (WFSync.on) {
+  cloud = WFSync.client({
+    version: DEF().v, ready: canSync, account: a => a === undefined ? account() : setAccount(a),
+    get: () => S, load: loadState, meta: m => m === undefined ? SY : setSY(m), persist: () => { unsaved = true; write(); },
+    set(s, m, joined) {
+      const had = Object.keys(S.items).length;
+      S = loadState(s); setSY({ ...SY, ...m }); unsaved = true; write(); fillContinent(); repaint();
+      if (!joined && had) toast("Your progress is now together"); 
+    },
+    onStatus(s) {
+      syncState = s;
+      if (s === "reload") return void location.reload();
+      if (s === "gone" || s === "lost") { if (!acctBusy) renderSettings(); return; }
+      const el = $("syncText"); if (el) el.textContent = syncText();
+      if (s === "waiting" || s === "error") cloud.soon(s === "waiting" ? 5000 : 60000);
+    }
+  });
+  if (account()) try { adopt(account().uid); } catch (e) { console.error(e); setAccount(null); }
+  document.addEventListener("visibilitychange", () => cloud.sync());
+  addEventListener("online", () => cloud.sync());
+  setInterval(() => { if (!document.hidden) cloud.sync(); }, 60000); // picks up what another open device did
+}
 
 /* ================= UI: layers popover ================= */
 function renderLayers() {
@@ -2183,7 +2307,8 @@ function intro() {
     step(gl("var(--hot)", "tap"), "Drop a pin", "You get a name. " + (matchMedia("(pointer:fine)").matches ? "Click" : "Tap") + " where you think it is and press Guess.") +
     step(gl("#2f9e62", "learn"), "Learn it properly", "Short lessons teach a few neighbors at a time, with a trick to remember each one.") +
     step(gl("#8a5cf6", "review"), "Keep it", "What you miss comes back in Review, right before you'd forget it.") +
-    "</div><div class='btnrow'><button class='ghost' data-close>Look around</button><button class='go' id='introGo'>Play the Daily</button></div>");
+    "</div>" + (cloud && !cloud.signedIn() ? "<p>Already play on another device? <button class='link' id='introIn'>Sign in</button></p>" : "") + "<div class='btnrow'><button class='ghost' data-close>Look around</button><button class='go' id='introGo'>Play the Daily</button></div>");
+  if ($("introIn")) $("introIn").onclick = () => { closeModal(); openAcct("in"); };
   $("introGo").onclick = () => { closeModal(); setMode("daily"); };
   S.intro = true; save();
 }
@@ -3597,7 +3722,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") addEventList
 if (location.protocol === "https:") (() => {
   // The script URLs exactly as index.html loads them (with any ?v=), so the cache checks below match them.
   const src = n => { const el = document.querySelector('script[src*="' + n + '"]'); return el ? el.getAttribute("src") : n; };
-  const files = ["./", src("app.js"), src("fsrs.js"), src("learn-data.js"), src("spot-data.js"), src("names-data.js"), src("daily-data.js")], seen = {};
+  const files = ["./", src("app.js"), src("sync.js"), src("fsrs.js"), src("learn-data.js"), src("spot-data.js"), src("names-data.js"), src("daily-data.js")], seen = {};
   const tagOf = r => r.ok && (r.headers.get("etag") || r.headers.get("last-modified"));
   let stale = false;
   const check = async (list = files) => {
@@ -3654,6 +3779,7 @@ Promise.all([dataP, mapReady, natP, placeP]).then(([D, , N, P]) => {
   const params = new URLSearchParams(location.search), pm = params.get("mode") === "weak" ? "review" : params.get("mode");
   if (MODE_NAME[pm] || !resume()) setMode(MODE_NAME[pm] ? pm : "home");
   liveOn = true; keep(); bootDone();
+  if (cloud) cloud.sync();
   if (!S.intro) intro();
 }).catch(err => {
   console.error(err); bootDone(); show("game"); setCard("Can't connect", "", "", "");

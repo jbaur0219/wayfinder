@@ -348,6 +348,10 @@ body:not([data-view=learn]):not([data-view=progress]) #page{display:none}
 .kbd{display:grid;grid-template-columns:auto 1fr;gap:9px 16px;font-size:15.5px;color:var(--dim);align-items:center}
 .kbd kbd{font:600 14px/1 var(--font);background:var(--fill2);color:var(--ink);border-radius:8px;padding:7px 9px;text-align:center;min-width:32px}
 .danger{color:var(--bad)}
+.acct{display:grid;gap:10px}.acct p{color:var(--dim);font-size:15px;line-height:1.4;padding:0 4px}.acct .field{height:50px;border-radius:25px;padding:0 18px}.acct .btnrow{margin-top:2px}.acct .link{justify-self:center;padding:8px 12px;font-size:16px}
+.acct input{-webkit-user-select:text;user-select:text}.acct p.err{color:var(--ink)}.acct p.fine{font-size:14px;text-align:center;text-wrap:balance}
+.acctlinks{display:flex;justify-content:space-between;padding:4px 16px 0}.acctlinks .link{padding:10px 0;font-size:16px}.link.danger{color:var(--bad)}
+.who{min-width:0;overflow-wrap:anywhere}
 .intro{font-size:16px;color:var(--dim);line-height:1.45;margin-bottom:16px;padding:0 4px}
 .btnrow{display:flex;gap:10px;margin-top:12px}.btnrow>*{flex:1;min-width:0}
 
@@ -640,6 +644,7 @@ body:not([data-view=game]):not([data-view=explore]) .maplibregl-ctrl-attrib{opac
 <script src="names-data.js?v=5"></script>
 <script src="daily-data.js?v=3"></script>
 <script src="fsrs.js?v=1"></script>
-<script src="app.js?v=46"></script>
+<script src="sync.js?v=1"></script>
+<script src="app.js?v=47"></script>
 </body>
 </html>

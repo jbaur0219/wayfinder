@@ -930,7 +930,14 @@ const ptOf = it => isPt(it) ? [it.lon, it.lat] : d3.geoCentroid(it.f);
 
 /* ================= map helpers ================= */
 const mkEl = (cls, html) => { const d = document.createElement("div"); d.className = cls; if (html) d.innerHTML = html; return d; };
-const PIN_SVG = '<svg viewBox="0 0 34 46" width="34" height="46"><path d="M17 44.5S32 28.4 32 16.8A15 15 0 0 0 2 16.8C2 28.4 17 44.5 17 44.5Z" fill="#ff5a36" stroke="#fff" stroke-width="2.5"/><circle cx="17" cy="16.8" r="5.4" fill="#fff"/></svg>';
+const PINS = {
+  dot: '<svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="8.4" fill="#fff"/><circle cx="22" cy="22" r="5.9" fill="#ff5a36"/></svg>',
+  ring: '<svg viewBox="0 0 44 44" fill="none"><circle cx="22" cy="22" r="12" stroke="#000" stroke-opacity=".4" stroke-width="4"/><circle cx="22" cy="22" r="12" stroke="#fff" stroke-width="2.4"/><circle cx="22" cy="22" r="3.9" fill="#fff"/><circle cx="22" cy="22" r="2.7" fill="#ff5a36"/></svg>',
+  slim: '<svg viewBox="0 0 44 44"><ellipse cx="22" cy="22" rx="3.6" ry="1.7" fill="#000" fill-opacity=".45"/><path d="M22 22V4" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><circle cx="22" cy="0" r="7.6" fill="#fff"/><circle cx="22" cy="0" r="5.6" fill="#ff5a36"/></svg>',
+  cross: '<svg viewBox="0 0 44 44" fill="none" stroke-linecap="round"><path id="x" d="M22 7.5V15M22 29V36.5M7.5 22H15M29 22H36.5" stroke="#000" stroke-opacity=".45" stroke-width="4.6"/><path d="M22 7.5V15M22 29V36.5M7.5 22H15M29 22H36.5" stroke="#fff" stroke-width="2.4"/><circle cx="22" cy="22" r="3.9" fill="#fff"/><circle cx="22" cy="22" r="2.7" fill="#ff5a36"/></svg>'
+};
+PINS.cross = PINS.cross.replace(' id="x"', "");
+const PIN_KIND = new URLSearchParams(location.search).get("pin") || "dot", PIN_SVG = PINS[PIN_KIND] || PINS.dot;
 const G = {
   pin: null, marks: [],
   src(id, data) { const s = map.getSource(id); if (s) s.setData(data); },
@@ -938,7 +945,7 @@ const G = {
   lineRaf: 0, noLine() { cancelAnimationFrame(this.lineRaf); this.src("line", EMPTY); },
   setPin(ll) {
     if (this.pin) { this.pin.setLngLat(ll); return; }
-    this.pin = new maplibregl.Marker({ element: mkEl("pin", PIN_SVG), anchor: "bottom", draggable: true }).setLngLat(ll).addTo(map);
+    this.pin = new maplibregl.Marker({ element: mkEl("pin", PIN_SVG), anchor: "center", draggable: true }).setLngLat(ll).addTo(map);
     this.pin.on("dragend", () => { if (Q && !Q.done) { const p = this.pin.getLngLat().wrap(); Q.guess = [p.lng, p.lat]; } });
   },
   mark(ll, label, hint) {

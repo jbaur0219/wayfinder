@@ -8,7 +8,10 @@ const mapshaper = require("mapshaper"), { mergeArcs, feature } = require("topojs
 const file = path.join(__dirname, "src", "borders.json"), fresh = path.join(__dirname, "src", "new_regions.json");
 const KEEP = new Set(["Norway|Svalbard", "Norway|Bouvet Island"]); // not counties, so not in the new list, but still on the map (Jan Mayen isn't in any county either)
 // Regions that became part of a neighbor whole, so our own two outlines only need to be joined.
-const JOINED = { "Pakistan|Federally Administered Tribal Areas": "Pakistan|Khyber Pakhtunkhwa" }; // since May 2018
+const JOINED = {
+  "Pakistan|Federally Administered Tribal Areas": "Pakistan|Khyber Pakhtunkhwa", // since May 2018
+  "South Korea|Gwangju": "South Korea|South Jeolla" // since 1 July 2026; REGION_NAME in city_fixes.js gives the two their new name
+};
 const id = p => p.co + "|" + p.n;
 const old = JSON.parse(fs.readFileSync(file, "utf8")), now = JSON.parse(fs.readFileSync(fresh, "utf8")).features;
 let joined = 0;

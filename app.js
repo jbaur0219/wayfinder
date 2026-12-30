@@ -89,7 +89,8 @@ const RENAMED = {
   "r-Philippines-Autonomous-Region-in-Muslim-Mindanao": "r-Philippines-Bangsamoro", "r-Philippines-Cordillera-Administrative-Region-CAR": "r-Philippines-Cordillera-Administrative-Region",
   "c-Indonesia-Bandjarmasin": "c-Indonesia-Banjarmasin", "c-Indonesia-Pakalongan": "c-Indonesia-Pekalongan", "c-Indonesia-Palangkaraya": "c-Indonesia-Palangka-Raya",
   "c-Pakistan-Sialkote": "c-Pakistan-Sialkot", "c-Pakistan-Sheikhu-Pura": "c-Pakistan-Sheikhupura", "c-Pakistan-Saidu": "c-Pakistan-Mingora", "c-Saint-Martin-Philipsburg": "c-Sint-Maarten-Philipsburg", "c-Somalia-Loyada": "c-Djibouti-Loyada",
-  "r-Ukraine-Autonomous-Republic-of-Crimea": "r-Ukraine-Crimea", "c-Russia-Simferopol": "c-Ukraine-Simferopol", "c-Russia-Sevastopol": "c-Ukraine-Sevastopol"
+  "r-Ukraine-Autonomous-Republic-of-Crimea": "r-Ukraine-Crimea", "c-Russia-Simferopol": "c-Ukraine-Simferopol", "c-Russia-Sevastopol": "c-Ukraine-Sevastopol",
+  "r-South-Korea-South-Jeolla": "r-South-Korea-Jeonnam-Gwangju", "r-South-Korea-Gwangju": "r-South-Korea-Jeonnam-Gwangju" // one special city since July 2026
 };
 // Cities and towns whose spelling was corrected, by country: "Old>New" as in their ids. The names are in tools/src/city_fixes.js.
 const RENAMED_CITIES = {
@@ -185,10 +186,20 @@ function newId(id) {
     if (kind === "k-" ? tail === a : tail.startsWith(a + "-") && !(b.startsWith(a + "-") && tail.startsWith(b + "-"))) { id = kind + b + tail.slice(a.length); break; }
   return RENAMED[id] || id;
 }
-function renameKeys(o) { for (const a of Object.keys(o)) { const b = newId(a); if (b !== a) { if (!o[b]) o[b] = o[a]; delete o[a]; } } }
-// These countries got new provinces (the first six in state v5, the rest in v6), so their lessons are grouped differently: a finished
+// Two places that became one: counts add up, and the memory is that of the one you know best, since a tap on either now lands in the right shape.
+function joined(a, b) {
+  if (typeof a === "number") return a + b;
+  if (Array.isArray(a)) return a.map((x, i) => x + (b[i] || 0));
+  if (!("s" in a)) { const o = { ...a }; for (const k in b) o[k] = k in o ? joined(o[k], b[k]) : b[k]; return o; } // mix-ups: how often with which place
+  const best = (b.st || 0) > (a.st || 0) ? b : a, r = { ...best };
+  for (const k of ["s", "c", "m"]) r[k] = (a[k] || 0) + (b[k] || 0);
+  if (a.mt || b.mt) r.mt = 1;
+  return r;
+}
+function renameKeys(o) { for (const a of Object.keys(o)) { const b = newId(a); if (b !== a) { o[b] = o[b] ? joined(o[b], o[a]) : o[a]; delete o[a]; } } }
+// These countries got new provinces (the first six in state v5, three more in v6, South Korea later, see loadState), so their lessons are grouped differently: a finished
 // lesson or map test there was about the old map. Those marks are cleared once; what is known about each place that still exists is kept.
-const REDRAWN = /^(Vietnam|Morocco|DR Congo|Norway|Kazakhstan|Ethiopia|Indonesia|Pakistan|Philippines)(\||$)/, REDRAWN_V6 = /^(Indonesia|Pakistan|Philippines)(\||$)/;
+const REDRAWN = /^(Vietnam|Morocco|DR Congo|Norway|Kazakhstan|Ethiopia|Indonesia|Pakistan|Philippines|South Korea)(\||$)/, REDRAWN_V6 = /^(Indonesia|Pakistan|Philippines)(\||$)/;
 function oldLessons(raw) {
   const v = raw.v || 0, re = v < 5 ? REDRAWN : v < 6 ? REDRAWN_V6 : null;
   return re && raw.learn ? ["les", "test"].flatMap(k => Object.keys(raw.learn[k] || {}).filter(x => re.test(x)).map(x => [k, x])) : [];
@@ -197,7 +208,7 @@ let S = DEF();
 function loadState(raw) {
   const s = DEF();
   if (!raw || typeof raw !== "object") return s;
-  if (raw.items) { s.items = raw.items; renameKeys(s.items); for (const id in s.items) upgradeRecord(s.items[id], id); }
+  if (raw.items) { s.items = raw.items; for (const id in s.items) upgradeRecord(s.items[id], newId(id)); renameKeys(s.items); }
   if (raw.days) s.days = raw.days;
   if (raw.q) s.q = raw.q;
   if (raw.daily) { s.daily = raw.daily; for (const d of Object.values(s.daily)) if (d && Array.isArray(d.ids)) d.ids = d.ids.map(newId); }
@@ -226,6 +237,12 @@ function loadState(raw) {
   if (raw.learn && typeof raw.learn === "object") for (const k of ["les", "test", "conf"]) if (raw.learn[k] && typeof raw.learn[k] === "object") s.learn[k] = raw.learn[k];
   renameKeys(s.learn.conf); for (const id in s.learn.conf) { renameKeys(s.learn.conf[id]); delete s.learn.conf[id][id]; }
   for (const [k, x] of oldLessons(raw)) delete s.learn[k][x];
+  // South Korea's two southern lessons are one since Gwangju joined its neighbor (2026): done if both were. Its other lesson and its map test still count.
+  for (const k of ["r", "c"]) {
+    const L = s.learn.les, [e, w] = ["South-east", "South-west"].map(g => "South Korea|" + g + "|" + k), x = L[e], y = L[w];
+    if (x && y && !L["South Korea|South|" + k]) L["South Korea|South|" + k] = { t: Math.max(x.t || 0, y.t || 0), acc: Math.round(((x.acc || 0) + (y.acc || 0)) / 2) };
+    delete L[e]; delete L[w];
+  }
   if (raw.train && typeof raw.train === "object" && !Array.isArray(raw.train)) s.train = raw.train;
   if (raw.learn && raw.learn.cur) s.learn.cur = newCo(raw.learn.cur);
   return s;
@@ -3616,8 +3633,8 @@ setTimeout(bootDone, 12000);
 if (window.ResizeObserver) { const ro = new ResizeObserver(measure); ["bar", "card", "home"].forEach(id => ro.observe($(id))); }
 document.addEventListener("touchstart", () => {}, { passive: true }); // without this iPhones never show a button as pressed
 const natP = fetch("data/nature.json?v=2").then(r => r.ok ? r.json() : null).catch(() => null); // the app works without it
-const placeP = fetch("data/places.json?v=5").then(r => r.ok ? r.json() : null).catch(() => null); // small towns and landmarks
-const dataP = fetch("data/geo.json?v=14").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+const placeP = fetch("data/places.json?v=6").then(r => r.ok ? r.json() : null).catch(() => null); // small towns and landmarks
+const dataP = fetch("data/geo.json?v=15").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
 Promise.all([dataP, mapReady, natP, placeP]).then(([D, , N, P]) => {
   if (P) D.cities.push(...P.towns);
   const { cityFeats } = buildData(D);

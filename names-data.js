@@ -121,7 +121,7 @@ regions: {
   "Gyeonggi": "'Gyeong' = capital, 'gi' = surrounding area: Around the Capital. It rings Seoul completely.",
   "North Gyeongsang": "Gyeongsang = Gyeongju + Sangju, its two old cities. Korea joins the first syllables of two cities to name a province.",
   "South Gyeongsang": "Gyeongsang = Gyeongju + Sangju. The south-east corner, with Busan beside it.",
-  "North Jeolla": "Jeolla = Jeonju + Naju, its two old cities. The south-west of the peninsula.",
+  "Jeonbuk": "'Jeonbuk' is short for North Jeolla ('buk' = north), its name until 2024. Jeolla = Jeonju + Naju, its two old cities. The south-west of the peninsula.",
   "Jeonnam-Gwangju": "'Jeonnam' is short for South Jeolla ('nam' = south), which joined with the city of Gwangju in July 2026. The very south-west tip, with hundreds of islands.",
   "North Chungcheong": "Chungcheong = Chungju + Cheongju. The only landlocked province, in the middle.",
   "South Chungcheong": "Chungcheong = Chungju + Cheongju. The west coast below Gyeonggi.",

@@ -273,6 +273,7 @@ const REGION_NAME = {
   "Peru|Cusco Departament": "Cusco", "Ukraine|Autonomous Republic of Crimea": "Crimea", "Czechia|Plzeň-": "Plzeň",
   "Ecuador|Napo": "Tungurahua", "Ecuador|Tungurahua": "Napo", // the two outlines had each other's name
   "South Korea|South Jeolla": "Jeonnam-Gwangju", // with Gwangju since 1 July 2026 (redraw_regions.js joins the outlines)
+  "South Korea|North Jeolla": "Jeonbuk", // officially Jeonbuk State since January 2024. Gangwon (Gangwon State since 2023) keeps its short name.
   "Mexico|Mexico": "Mexico City", "France|Provence-Alpes-Côte-d'Azur": "Provence-Alpes-Côte d'Azur"
 };
 // What a region is called on its question card ("Region in France"), where borders.json has it wrong: a leftover from the smaller units it was

@@ -435,7 +435,10 @@ const NET = {
   ref: (z, x, y) => ESRI + `Reference/World_Boundaries_and_Places/MapServer/tile/${z}/${y}/${x}`
 };
 const MOST = 64; // on their way at once, per service
-const NET_Z = { s2: [5, 14], sat: [11, 19], ref: [0, 19] }, LEVELS_UP = Math.log2(512 / SAT_SIZE); // a photo's zoom is the map's plus this (names: plus 1)
+const NET_Z = { s2: [5, 14], sat: [5, 19], ref: [0, 19] }, LEVELS_UP = Math.log2(512 / SAT_SIZE); // a photo's zoom is the map's plus this (names: plus 1)
+// EOX is one server in Austria. Where a phone can't get its photos, Esri's (a worldwide network) take over from map zoom STAND on, instead
+// of only from STREET, until EOX answers again: see net.lost. AWAY remembers it, so the next start doesn't have to find out anew.
+const STAND = 6.2, AWAY = "wayfinder_eox_away", showSat = from => ["interpolate", ["linear"], ["zoom"], from, 0, from + 0.6, 1];
 // Esri has no close-up photos of some places. There it sends a picture that says so (asked for an error instead, it sends one the
 // browser won't let us read, which looks like a lost connection). Nobody lives at 0, 0, so that spot shows what the picture looks like.
 let blank = null;
@@ -471,13 +474,50 @@ const net = {
     return { id, z: top, x, y, key: id + "/" + top + "/" + x + "/" + y };
   },
   reals(id, view) { return [...new Map(view.map(k => { const g = this.real(id, ...k.split("/").map(Number)); return [g.key, g]; })).values()]; },
+  // EOX's photos don't come (blocked, down or far too slow): Esri's stand in. EOX is asked for one photo now and then,
+  // and once it answers and the whole view is here, the map goes back to it.
+  out: false, back: 0, miss: 0, missT: 0, lack: 0, wait: 15000, // Esri stands in; since when EOX is being given another go; failures in a row and since when; since when the view lacks photos; time to the next try
+  lost(from) { // a photo didn't come; from: when it was asked for
+    const t = performance.now();
+    if (!this.miss++) this.missT = from;
+    if (this.back) return this.retry();
+    if (!this.out && this.miss >= 6 && t - this.missT > 4000 && navigator.onLine !== false) this.swap(true);
+  },
+  swap(out) {
+    this.out = out; this.back = this.miss = this.lack = 0;
+    try { if (out) localStorage.setItem(AWAY, Date.now()); else localStorage.removeItem(AWAY); } catch (e) {}
+    if (map.getLayer("sat")) {
+      map.setPaintProperty("sat", "raster-opacity", showSat(out ? STAND : STREET));
+      if (out) map.setLayerZoomRange("sat", STAND, 24); else setTimeout(() => { if (!this.out) map.setLayerZoomRange("sat", STREET, 24); }, 600); // after it has faded
+    }
+    if (out) this.retry();
+    this.ahead(map.getCenter(), map.getZoom());
+  },
+  retry() {
+    this.back = 0; clearTimeout(this.retryT);
+    for (const [k, a] of this.going) if (k.startsWith("s2/")) { this.going.delete(k); a.abort(); }
+    this.retryT = setTimeout(() => this.probe(), this.wait); this.wait = Math.min(this.wait * 2, 300000);
+  },
+  async probe() {
+    clearTimeout(this.retryT);
+    if (!this.out || this.back) return;
+    if (document.hidden) { this.retryT = setTimeout(() => this.probe(), 5000); return; }
+    const c = maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()), z = Math.max(NET_Z.s2[0], Math.min(NET_Z.s2[1], Math.round(map.getZoom() + LEVELS_UP))), n = 2 ** z, at = v => Math.max(0, Math.min(n - 1, Math.floor(v * n)));
+    try {
+      const res = await fetch(NET.s2(z, at(c.x), at(c.y)), { signal: AbortSignal.timeout(4000), cache: "no-store" });
+      if (!res.ok) throw new Error(res.status);
+      await res.arrayBuffer();
+      this.back = performance.now(); this.miss = 0; this.rest.s2 = 0; this.tries.clear();
+      this.ahead(map.getCenter(), map.getZoom());
+    } catch (e) { this.retry(); }
+  },
   show(list) { for (const g of list) { this.go.add(g.key); g.tm._reloadTile(g.k, "loading"); } },
   trainRun() {
     const t = performance.now(), need = [], c = maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
     const off = g => Math.hypot((g.x + 0.5) / 2 ** g.z - c.x, (g.y + 0.5) / 2 ** g.z - c.y);
     let again = 0;
     // Close in, the street photos cover the Sentinel ones, so they go first.
-    for (const id of map.getZoom() > STREET + 0.6 ? ["sat", "s2", "ref"] : ["s2", "sat", "ref"]) {
+    for (const id of map.getZoom() > STREET + 0.6 || this.out ? ["sat", "s2", "ref"] : ["s2", "sat", "ref"]) {
       const every = this.tiles(id), all = every.filter(g => !g.ring), gaps = every.filter(g => g.state === "errored");
       this.show(gaps.filter(g => g.ring && this.got.has(g.key)));
       // Photos for the view are fetched as soon as it is known, without waiting for MapLibre to ask for each.
@@ -485,8 +525,17 @@ const net = {
       const lacks = g => !this.got.has(g.key) && !(this.bad.get(g.key) > t), has = g => this.got.has(g.key);
       // MapLibre also asks for every coarser tile above a gap. What counts are the gaps themselves...
       const seen = new Set(near ? near.view.map(k => id + "/" + k) : []), holes = gaps.filter(g => near ? seen.has(g.key) : !gaps.some(f => f.z === g.z + 1 && f.x >> 1 === g.x && f.y >> 1 === g.y));
-      const may = g => t > (this.rest[id] || 0) || album.keys.has(g.key);
+      const may = g => t > (this.rest[id] || 0) && !(id === "s2" && this.out && !this.back) || album.keys.has(g.key);
       need.push(...view.filter(g => lacks(g) && may(g)).sort((a, b) => off(a) - off(b)));
+      if (id === "s2" && S.opt.base !== "dark") {
+        // Failing isn't the only way to be of no use: most of the view still missing after 12 seconds is one too.
+        const wants = near ? this.reals(id, near.view) : [], left = wants.filter(g => !this.got.has(g.key) && this.bad.get(g.key) !== Infinity).length;
+        if (left <= wants.length / 2) this.lack = 0; else if (!this.lack) this.lack = t;
+        if (this.back && !left) this.swap(false);
+        else if (this.back && t - this.back > 12000) this.retry();
+        else if (!this.out && this.lack && t - this.lack > 12000 && navigator.onLine !== false) this.swap(true);
+        if (this.lack && !this.out || this.back) again = again || 500;
+      }
       if (!holes.length) { this.since[id] = 0; continue; }
       const top = Math.max(...holes.map(g => g.z));
       // Where there is no photo that close, the closest one there is takes its place.
@@ -529,7 +578,7 @@ const net = {
     for (const all of [false, true]) for (const [k, a] of this.going) if (!must.has(k) && (all || !wanted.has(k)) && busy(of(k)) + (start[of(k)] || 0) > MOST) { a.abort(); this.going.delete(k); }
     for (const g of need) if (!this.going.has(g.key) && (album.keys.has(g.key) || busy(g.id) < MOST)) this.fetch(g);
     this.soon = this.soon.filter(g => !this.got.has(g.key) && !(this.bad.get(g.key) > t));
-    for (const g of this.soon) if ((!(this.rest[g.id] > t - 60000) || album.keys.has(g.key)) && !this.going.has(g.key) && busy(g.id) < MOST && this.going.size < (this.target ? 64 : 32)) this.fetch(g, !this.target);
+    for (const g of this.soon) if (!(g.id === "s2" && this.out && !this.back && !album.keys.has(g.key)) && (!(this.rest[g.id] > t - 60000) || album.keys.has(g.key)) && !this.going.has(g.key) && busy(g.id) < MOST && this.going.size < (this.target ? 64 : 32)) this.fetch(g, !this.target);
     if (again) this.kick(again);
   },
   // Names blown up from a coarser tile are huge and blurry, so they step aside until sharp ones are in.
@@ -552,7 +601,8 @@ const net = {
   async fetch({ id, z, x, y, key }, low) {
     const stop = new AbortController(); let late = setTimeout(() => { slow = true; stop.abort(); }, Math.min(2500 * 2 ** (this.tries.get(key) || 0), 15000)), slow = false; // no answer by then: ask again, and wait longer each time
     this.going.set(key, stop);
-    const failed = () => { const n = (this.tries.get(key) || 0) + 1, wait = slow ? 0 : Math.min(400 * 2 ** n, 15000); this.tries.set(key, n); this.bad.set(key, performance.now() + wait); setTimeout(() => this.kick(), wait + 20); };
+    const from = performance.now(), lost = () => { if (id === "s2") this.lost(from); };
+    const failed = () => { lost(); const n = (this.tries.get(key) || 0) + 1, wait = slow ? 0 : Math.min(400 * 2 ** n, 15000); this.tries.set(key, n); this.bad.set(key, performance.now() + wait); setTimeout(() => this.kick(), wait + 20); };
     try {
       const kept = album.keys.has(key) && await album.run("readonly", s => s.get(key));
       if (kept) this.got.set(key, kept);
@@ -562,6 +612,7 @@ const net = {
           const n = this.rests[id] = Math.min((this.rests[id] || 0) + 1, 4), wait = 2500 * 2 ** n;
           this.rest[id] = performance.now() + wait; setTimeout(() => this.kick(), wait + 100);
         }
+        lost();
       } else if (res.status === 404) this.bad.set(key, Infinity);
       else if (!res.ok) failed();
       else {
@@ -569,7 +620,7 @@ const net = {
           clearTimeout(late); late = setTimeout(() => { slow = true; stop.abort(); }, 15000); // on its way: a weak connection gets more time
           const data = await res.arrayBuffer();
           if (id === "sat" && z > 12 && await isBlank(data)) this.bad.set(key, Infinity); else this.got.set(key, data);
-          this.tries.delete(key); this.rests[id] = 0;
+          this.tries.delete(key); this.rests[id] = 0; if (id === "s2") this.miss = 0;
         }
         if (!kept && id === "s2" && this.got.has(key)) album.put(key, this.got.get(key));
         if (this.got.size > 2000) this.got.delete(this.got.keys().next().value);
@@ -593,12 +644,12 @@ const net = {
   ahead(center, zoom, way) { // way: 1 zooming in, -1 out, 0 dragging, none at rest
     if (S.opt.base === "dark") return;
     const c = maplibregl.MercatorCoordinate.fromLngLat(center), list = [], names = map.getLayer("ref") && map.getLayoutProperty("ref", "visibility") !== "none";
-    for (const [id, from, to] of [["ref", names ? 0 : 99, 99], ["s2", 3.5, STREET + 0.6], ["sat", STREET - 1.5, 99]]) {
+    for (const [id, from, to] of [["ref", names ? 0 : 99, 99], ["s2", this.out && !this.back ? 99 : 3.5, STREET + 0.6], ["sat", this.out ? STAND - 0.7 : STREET - 1.5, 99]]) {
       if (zoom < from || zoom > to) continue;
       const own = [0, id === "ref" ? 1.5 : 384 / SAT_SIZE];
       for (const [up, rim] of way > 0 ? [[1, 0], own, [2, 0]] : way < 0 ? [[-1, 0.8], [-2, 0.8], own] : way === 0 ? [own, [-1, 0.8]] : [[-1, 0.8], own, [-2, 0.8], [1, 0]]) {
         const size = id === "ref" ? 256 : SAT_SIZE, z = Math.round(zoom + Math.log2(512 / size)) + up, n = 2 ** z, k = [1, 0.9, 0.5][Math.max(0, -up)]; // zooming out shows nearly twice as much before the next set takes over
-        if (z < NET_Z[id][0] || z > NET_Z[id][1]) continue;
+        if (z < (id === "sat" && !this.out ? STREET - 1 : NET_Z[id][0]) || z > NET_Z[id][1]) continue;
         const w = innerWidth / size / 2 * k + rim, h = innerHeight / size / 2 * k + rim, part = [];
         for (let y = Math.max(0, Math.floor(c.y * n - h)); y <= Math.min(n - 1, Math.floor(c.y * n + h)); y++)
           for (let x = Math.floor(c.x * n - w); x <= Math.floor(c.x * n + w); x++) { const X = (x % n + n) % n; part.push({ far: Math.hypot(x + 0.5 - c.x * n, y + 0.5 - c.y * n), id, z, x: X, y, key: id + "/" + z + "/" + X + "/" + y }); }
@@ -663,7 +714,7 @@ const map = new maplibregl.Map({
       ] : []),
       { id: "s2", type: "raster", source: "s2", minzoom: 3.9, paint: { "raster-contrast": GRADE_S2, "raster-fade-duration": 250 } },
       ...(window.pmtiles ? [{ id: "earth", type: "raster", source: "earth", paint: { "raster-fade-duration": 0, "raster-opacity": EARTH() } }] : []),
-      { id: "sat", type: "raster", source: "sat", minzoom: STREET, paint: { "raster-contrast": GRADE_SAT, "raster-fade-duration": 450, "raster-opacity": ["interpolate", ["linear"], ["zoom"], STREET, 0, STREET + 0.6, 1] } },
+      { id: "sat", type: "raster", source: "sat", minzoom: STREET, paint: { "raster-contrast": GRADE_SAT, "raster-fade-duration": 450, "raster-opacity": showSat(STREET) } },
       // Where painted water meets land MapTap has a thin, darker rim.
       ...(window.pmtiles ? [
         ...["river", "bigriver"].flatMap((id, big) => [
@@ -731,6 +782,11 @@ map.on("moveend", () => { net.target = false; net.ahead(map.getCenter(), map.get
 const flyTo = map.flyTo; // fitBounds flies too
 map.flyTo = function (to, ...more) { const r = flyTo.call(this, to, ...more); if (to.center && isFinite(to.zoom)) { net.target = this.isMoving(); net.ahead(to.center, to.zoom); } return r; };
 map.once("load", () => { if (window.pmtiles) setTimeout(copyPacks, 1500); });
+map.once("load", () => { // EOX's photos couldn't be had last time: start with Esri's, and ask EOX right away
+  let away = 0; try { away = +localStorage.getItem(AWAY); } catch (e) {}
+  if (away && !net.out) { if (Date.now() - away < 7 * 864e5) { net.swap(true); net.probe(); } else localStorage.removeItem(AWAY); }
+});
+addEventListener("online", () => { net.wait = 15000; net.probe(); });
 map.on("resize", mapSteps);
 map.on("style.load", mapSteps);
 // MapLibre only loads what is on screen. For the map and the borders, also keep ready what a move uncovers next: a ring of tiles around the
@@ -2097,6 +2153,7 @@ function renderSettings() {
     "<div class='btnrow'><button class='ghost' id='expBtn'>Export</button><button class='ghost' id='impBtn'>Import</button><button class='ghost danger' id='resetBtn'>" + (Date.now() - resetArm < 4000 ? "Tap to erase" : "Reset") + "</button></div><input type='file' id='impFile' accept='application/json,.json' hidden>" +
     "<h4>About</h4><p class='muted'>Every place has its own review schedule, set by how close and how quick your answers are and how long you remembered it. It comes back when you have about a 90% chance of still knowing it: easy places wait weeks or months, tricky ones return the next day, misses return within a few questions. A place is mastered once it can wait 3 weeks or more. Timing by FSRS.</p>" +
     "<p class='muted'>The globe is NASA's Blue Marble. Closer in it is <a href='https://cloudless.eox.at' target='_blank' rel='noopener'>Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2024, <a href='https://creativecommons.org/licenses/by-nc-sa/4.0/' target='_blank' rel='noopener'>CC BY-NC-SA 4.0</a>). Street-level photos and names © Esri, Maxar, Earthstar Geographics. Water from OpenStreetMap and <a href='https://www.hydrosheds.org' target='_blank' rel='noopener'>HydroSHEDS</a> (CC BY 4.0). Borders and places from Natural Earth, towns from <a href='https://www.geonames.org' target='_blank' rel='noopener'>GeoNames</a> (<a href='https://creativecommons.org/licenses/by/4.0/' target='_blank' rel='noopener'>CC BY 4.0</a>), with city positions and the provinces of eight countries © <a href='https://www.openstreetmap.org/copyright' target='_blank' rel='noopener'>OpenStreetMap contributors</a>, <a href='https://overturemaps.org' target='_blank' rel='noopener'>Overture Maps Foundation</a>. 3D mountains from <a href='https://mapterhorn.com/attribution' target='_blank' rel='noopener'>Mapterhorn</a>. Globe by MapLibre.</p>" +
+    (net.out ? "<p class='muted'>The Sentinel-2 photos can't be reached from here right now, so Esri's are shown instead.</p>" : "") +
     "<div class='btnrow'><button class='ghost' id='introBtn'>Show the welcome tips</button></div>";
 }
 $("pane-settings").addEventListener("click", e => {

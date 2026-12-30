@@ -3712,10 +3712,9 @@ function fitUnder() { // phones: the globe fits in what the results leave free
   lift(top ? (top + 50 - innerHeight) / 2 : 0);
 }
 function trainIntro() {
-  modal("<h2>Find your level</h2><p>Up to 12 quick guesses, from famous cities to obscure ones. It stops once it gets hard for you. Training then skips what you know and starts where you begin to lose points.</p>" +
-    "<div class='btnrow'><button class='ghost' id='trNew'>I'm new to this</button><button class='go' id='trCheck'>Start</button></div>");
+  modal("<h2>Find your level</h2><p>6 to 12 quick guesses. The cities get harder while you do well and easier if you don't, so just take your best guess. Training then starts where you begin to lose points.</p>" +
+    "<div class='btnrow'><button class='go' id='trCheck'>Start</button></div>");
   $("trCheck").onclick = () => { closeModal(); newCheck(); setMode("train"); };
-  $("trNew").onclick = () => { closeModal(); T().pick = { t: Date.now(), lv: 1 }; save(); setMode("train"); };
 }
 function checkDone(R, k) {
   const first = !T().check; T().check = { t: Date.now(), lv: k, res: R.res }; R.over = 1;
@@ -3744,7 +3743,7 @@ function trainDone(R) {
   $("trGo").onclick = () => { closeModal(); setMode("train"); };
   fitUnder();
 }
-const trainSub = () => { const R = trainRun(), k = trainLevel(); return R ? R.kind === "check" ? "Your level check is half done" : "Pick up where you left off" : k ? "Level " + k + ", " + pickRegion(k) : "Find your level, about 10 guesses"; };
+const trainSub = () => { const R = trainRun(), k = trainLevel(); return R ? R.kind === "check" ? "Your level check is half done" : "Pick up where you left off" : k ? "Level " + k + ", " + pickRegion(k) : "Find your level, 6 to 12 guesses"; };
 /* --- its page in Learn --- */
 function trainSection() {
   const k = trainLevel(), e = estimate(), R = trainRun(), c = T().check;

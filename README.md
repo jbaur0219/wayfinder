@@ -20,7 +20,7 @@ Until today's Daily is finished it leads: it has its own card at the top of Home
 
 ## Training
 The guided path for getting good at MapTap, one button a day (Home, and its own page in Learn).
-- **Level check**: three guesses a round starting at round 2, up while they average 90 points or more, down to round 1 otherwise, 12 at most. Skipping it starts at level 1.
+- **Level check**: three guesses a round starting at round 2, up while they average 90 points or more, down to round 1 otherwise, so 6 to 12 guesses. A beginner who misses both lands on level 1 after 6.
 - **Six levels**: 1 to 5 are the cities in the five lists of `daily-data.js`, which follow MapTap's rounds, with landmarks from level 3 up; 6 is every other city and town. A level is cleared when 9 of the last 10 first tries in it were close enough, or 85% of it is known. How close is close enough goes from 350 km (level 1) to 150 km (level 5), in the right country (`GOAL`). These numbers are our own choices, not MapTap's.
 - **A session**: up to 8 places due for review, then new places asked before anything is explained until 5 are missed (12 at most), a lesson on only the missed ones, and those again from the whole globe. One new place in each session comes from a skipped level, to find holes. The lesson measures each place from the nearest city you know (`anchorOf`), then asks with borders on.
 - **Which region**: the one where practice is worth most: how often MapTap asks it, times the points you lose there, resting regions from the last three sessions (`pickRegion`).

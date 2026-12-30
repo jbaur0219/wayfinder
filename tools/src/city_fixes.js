@@ -61,7 +61,8 @@ const NOT_CAPITAL = [
   // capitals of provinces merged away in 2025, or whose new province is run from another city
   "Vietnam|Bạc Liêu", "Vietnam|Bến Tre", "Vietnam|Cao Lãnh", "Vietnam|Hai Duong", "Vietnam|Hoa Binh", "Vietnam|Kon Tum", "Vietnam|Lào Cai", "Vietnam|Long Xuyen",
   "Vietnam|Phan Rang", "Vietnam|Phan Thiet", "Vietnam|Pleiku", "Vietnam|Sóc Trăng", "Vietnam|Tây Ninh", "Vietnam|Thái Bình", "Vietnam|Thu Dau Mot", "Vietnam|Tra Vinh", "Vietnam|Tuy Hòa",
-  "Zambia|Livingstone"
+  "Zambia|Livingstone",
+  "South Korea|Gwangju" // Jeonnam-Gwangju is run from three equal offices (Gwangju, Muan, Suncheon)
 ];
 const CAPITAL = [
   // the biggest city, no longer the national capital (see NATIONAL)
@@ -271,6 +272,7 @@ const TOWN_NAME = {
 const REGION_NAME = {
   "Peru|Cusco Departament": "Cusco", "Ukraine|Autonomous Republic of Crimea": "Crimea", "Czechia|Plzeň-": "Plzeň",
   "Ecuador|Napo": "Tungurahua", "Ecuador|Tungurahua": "Napo", // the two outlines had each other's name
+  "South Korea|South Jeolla": "Jeonnam-Gwangju", // with Gwangju since 1 July 2026 (redraw_regions.js joins the outlines)
   "Mexico|Mexico": "Mexico City", "France|Provence-Alpes-Côte-d'Azur": "Provence-Alpes-Côte d'Azur"
 };
 // What a region is called on its question card ("Region in France"), where borders.json has it wrong: a leftover from the smaller units it was
@@ -282,7 +284,7 @@ const REGION_TYPE = {
   "Myanmar|Division": "Region", "New Zealand|Regional Council": "Region", "New Zealand|Unitary Authority": "Region",
   "Poland|Voivodeship|Province": "Voivodeship", "Russia|Autonomous Province": "Autonomous Okrug", "Russia|Sakha Republic": "Republic",
   "Russia|Kamchatka Krai": "Territory", "Russia|Zabaykalsky Krai": "Territory", "Russia|Moscow (city)": "Federal City",
-  "South Korea|South Jeolla": "Province", "South Korea|North Gyeongsang": "Province",
+  "South Korea|Jeonnam-Gwangju": "Special City", "South Korea|North Gyeongsang": "Province",
   "Mongolia|Darkhan-Uul": "Province", "Mongolia|Orkhon": "Province", "Mongolia|Govisümber": "Province",
   "Argentina|Tierra del Fuego": "Province", "Mexico|Mexico City": "City", "Peru|Callao": "Constitutional Province", "Japan|Hokkaidō": "Prefecture",
   "Nigeria|Federal Capital Territory": "Capital Territory", "Czechia|Prague": "Capital City", "Thailand|Bangkok": "Capital City",

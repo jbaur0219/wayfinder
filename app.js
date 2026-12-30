@@ -72,7 +72,7 @@ const DEF = () => ({
   v: 6, q: 0, items: {}, days: {}, daily: {}, match: { cur: null, hist: [] }, best: 0, intro: false, mode: "endless",
   set: { kinds: ["city", "region"], countries: [], depth: "all", nat: [] },
   opt: { base: "sat", borders: "quiz", states: "quiz", labels: "auto", line: true, auto: false, colorStudy: true, dots: true, motion: true },
-  learn: { les: {}, test: {}, conf: {}, cur: null }
+  learn: { les: {}, test: {}, conf: {}, cur: null }, train: {}
 });
 // States whose names were corrected in the data (tools/src/city_fixes.js), and a city moved to its real country: old id to new id.
 const RENAMED = {
@@ -226,6 +226,7 @@ function loadState(raw) {
   if (raw.learn && typeof raw.learn === "object") for (const k of ["les", "test", "conf"]) if (raw.learn[k] && typeof raw.learn[k] === "object") s.learn[k] = raw.learn[k];
   renameKeys(s.learn.conf); for (const id in s.learn.conf) { renameKeys(s.learn.conf[id]); delete s.learn.conf[id][id]; }
   for (const [k, x] of oldLessons(raw)) delete s.learn[k][x];
+  if (raw.train && typeof raw.train === "object" && !Array.isArray(raw.train)) s.train = raw.train;
   if (raw.learn && raw.learn.cur) s.learn.cur = newCo(raw.learn.cur);
   return s;
 }
@@ -447,7 +448,7 @@ const isBlank = async data => {
 const net = {
   got: new Map(), going: new Map(), bad: new Map(), soon: [], near: {}, // pictures here, on their way, not to be had (until when), and worth having early
   get(key) { const d = this.got.get(key); if (d) { this.got.delete(key); this.got.set(key, d); } return d; },
-  kick(ms = 0) { if (!this.t) this.t = setTimeout(() => { this.t = 0; this.run(); }, ms); },
+  kick(ms = 0) { if (!this.t) this.t = setTimeout(() => { this.t = 0; this.trainRun(); }, ms); },
   // Tiles on screen that are still without their picture. (MapLibre has no public list of them; checked with 5.19.)
   tiles(id) {
     const tm = map.style && map.style.tileManagers && map.style.tileManagers[id], near = this.near[id];
@@ -471,7 +472,7 @@ const net = {
   },
   reals(id, view) { return [...new Map(view.map(k => { const g = this.real(id, ...k.split("/").map(Number)); return [g.key, g]; })).values()]; },
   show(list) { for (const g of list) { this.go.add(g.key); g.tm._reloadTile(g.k, "loading"); } },
-  run() {
+  trainRun() {
     const t = performance.now(), need = [], c = maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
     const off = g => Math.hypot((g.x + 0.5) / 2 ** g.z - c.x, (g.y + 0.5) / 2 ** g.z - c.y);
     let again = 0;
@@ -1172,7 +1173,7 @@ function learn(it, score, grade = gradeFor(it, score)) {
   const now = Date.now(), r = S.items[it.id] || (S.items[it.id] = { s: 0, c: 0, m: 0 });
   schedule(r, it.id, grade, now);
   S.q++; r.s++; r.ls = score; r.lt = now; delete r.dq;
-  if (mode === "match" || mode === "daily") r.mt = 1;
+  if (mode === "match" || mode === "daily" || mode === "train") r.mt = 1;
   if (score >= 70) r.c++;
   else { if (score < 40) r.m++; r.dq = S.q + (score < 40 ? 3 : 4); }
   const day = S.days[localDate(now)] || (S.days[localDate(now)] = { n: 0, sum: 0, ok: 0 });
@@ -1284,7 +1285,7 @@ async function shareText(text) {
 /* ================= game ================= */
 let view = "play", tabNow = "play"; // the screen that is up, and the tab it belongs to (see tabs)
 let mode = "endless", reviewWhy = "due", Q = null, session = { n: 0, sum: 0, streak: 0 }, autoT = 0, DATA_OK = false, dirtyScope = false;
-const MODE_NAME = { home: "Home", endless: "Endless", match: "Match", review: "Review", daily: "Daily 5", study: "Explore", learn: "Learn" };
+const MODE_NAME = { home: "Home", endless: "Endless", match: "Match", review: "Review", daily: "Daily 5", study: "Explore", learn: "Learn", train: "Training" };
 mode = "home";
 const KIND_WORD = { city: "City", region: "State / province", country: "Country", site: "Landmark", nature: "Nature" };
 // The camera must never hint at the answer while a question is open: each new
@@ -1417,6 +1418,7 @@ function showCard(it, tagText, tagCls) {
 }
 // The five rounds of a match or the Daily under the question. A round fills in as soon as it is scored.
 function paintRounds() {
+  if (mode === "train") return trainSteps();
   if (mode !== "daily" && mode !== "match") { $("dailyDots").hidden = true; return; }
   const { sc } = mode === "match" ? S.match.cur : dailyState();
   paintSteps([0, 1, 2, 3, 4].map(i => i < sc.length ? [1, scoreCol(sc[i])] : [0]));
@@ -1432,6 +1434,7 @@ const scoreCol = s => s >= 70 ? "var(--good)" : s >= 40 ? "var(--mid)" : "var(--
 function nextQuestion() {
   clearTimeout(autoT);
   G.clear(); spotHide();
+  if (mode === "train") return trainNext();
   let it;
   if (mode === "daily") {
     const ds = dailyState(); if (ds.sc.length >= 5) return showSummary("daily");
@@ -1458,7 +1461,7 @@ function nextQuestion() {
 function ask(it, tag) {
   Q = { item: it, guess: null, done: false, hint: false, t0: Date.now(), tag };
   showCard(it, ...tag);
-  setBar({ msg: "", go: isPhone() ? "Tap the map" : "Click the map", goOn: false, hint: mode !== "match", skip: true, ask: true });
+  setBar({ msg: "", go: isPhone() ? "Tap the map" : "Click the map", goOn: false, hint: mode !== "match" && mode !== "train", skip: true, ask: true });
   applyLayers();
   neutralView(1100);
   hud();
@@ -1489,10 +1492,12 @@ function guess(giveUp) {
   res.pts = res.dist == null ? 0 : matchScore(it, g, res);
   if (Q.hint) { res.score = Math.min(60, res.score); res.pts = Math.min(60, res.pts); }
   Q.done = true; Q.score = res.score; Q.res = res;
+  if (mode === "train") res.score = Q.score = trainScore(it, g, res);
   learn(it, res.score, gradeFor(it, res.score, Date.now() - Q.t0));
   const day = S.days[today()]; day.pn = (day.pn || 0) + 1; day.pts = (day.pts || 0) + res.pts; save();
   session.n++; session.sum += res.pts; session.streak = res.score >= 70 ? session.streak + 1 : 0;
   if (session.streak > S.best) S.best = session.streak;
+  if (mode === "train") trainRecord(it, res); else S.items[it.id].pt = res.pts;
   if (mode === "daily") { const ds = dailyState(); ds.sc.push(res.pts); (ds.km = ds.km || []).push(res.dist == null ? null : Math.round(res.dist)); save(); }
   if (mode === "match") {
     const m = S.match.cur;
@@ -1528,8 +1533,8 @@ function reveal(it, g, res, again) { // again: the same answer put back on scree
     if (!res.inside && tapped) line = "You picked " + esc(tapped.properties.n) + (it.kind === "region" && tapped.properties.co !== it.co ? " in " + esc(tapped.properties.co) : "") + ".";
   }
   const r = rec(it.id);
-  const inRev = mode === "review";
-  const next = res.score >= 70 ? "Next review " + inDays(r.iv) + "." : res.pts >= 70 ? "Still a miss, so it " + (inRev ? "comes back soon." : "goes to Review.") : inRev ? "Comes back in a few questions." : "Added to Review.";
+  const inRev = mode === "review", tr = mode === "train" && trainRun();
+  const next = tr ? (res.ok ? "" : (isPt(it) && res.pts >= 85 ? "Close enough at this level is " + GOAL[tr.lv] + " km" + (res.dist <= GOAL[tr.lv] ? " and the right country" : "") + ". " : "") + (tr.kind === "check" ? "" : res.st === "last" ? "It comes back in your next session." : isPt(it) ? "You'll learn it in a minute." : "It comes back soon.")) : res.score >= 70 ? "Next review " + inDays(r.iv) + "." : res.pts >= 70 ? "Still a miss, so it " + (inRev ? "comes back soon." : "goes to Review.") : inRev ? "Comes back in a few questions." : "Added to Review.";
   const capped = Q.hint ? "Hint used, 60 at most." : "";
   const mt = mode === "match", last = mode === "daily" ? dailyState().sc.length >= 5 : mt && matchDone();
   const w = mt ? WEIGHT[res.round] : 1;
@@ -1540,10 +1545,10 @@ function reveal(it, g, res, again) { // again: the same answer put back on scree
   revealView(pts, it);
   hud();
   $("goBtn").focus({ preventScroll: true, focusVisible: false });
-  if (S.opt.auto && res.score >= 70 && mode !== "daily" && mode !== "match") autoT = setTimeout(() => { if (Q && Q.done) nextQuestion(); }, 1800);
+  if (S.opt.auto && res.score >= 70 && mode !== "daily" && mode !== "match" && mode !== "train") autoT = setTimeout(() => { if (Q && Q.done) nextQuestion(); }, 1800);
 }
 function useHint() {
-  if (!Q || Q.done || Q.hint || mode === "match") return;
+  if (!Q || Q.done || Q.hint || mode === "match" || mode === "train") return;
   Q.hint = true; $("hintBtn").disabled = true; keep();
   const it = Q.item, c = COUNTRY.get(it.co);
   let txt;
@@ -1655,6 +1660,7 @@ function setMode(m) {
   if (!DATA_OK) return;
   if (m === "learn" || m === "home") return goHome(m === "learn" ? m : "play");
   if (m === "daily") { dailyDay = today(); if (dailyDone()) return showSummary("daily"); }
+  if (m === "train" && !trainRun()) { if (!trainLevel()) return trainIntro(); newRun(); }
   clearTimeout(autoT);
   if (mode === "learn") lClear();
   leaveHome();
@@ -1770,6 +1776,7 @@ const drift = {
 };
 ["pointerdown", "wheel"].forEach(ev => map.getContainer().addEventListener(ev, () => drift.stop(), { passive: true, capture: true }));
 
+const leads = () => !dailyDone() ? "daily" : trainedToday() ? null : "train"; // what today still has for you
 const dueNow = () => { const now = Date.now(); return { due: dueList(now).length, weak: ITEMS.filter(it => inReview(it) && weakReady(it, now) && !isDue(rec(it.id), now)).length }; };
 function renderHome() {
   const cos = S.set.countries, one = cos.length === 1 && !natOnly(), n = ITEMS.filter(inScope).length, { due, weak } = dueNow(), run = playStreak();
@@ -1777,24 +1784,27 @@ function renderHome() {
   $("kindsBtn").innerHTML = ICON.kinds + "<b>" + esc(scopeKinds()) + "</b><span class='ct'>" + n.toLocaleString() + "</span>" + ICON.pick;
   $("hGo").disabled = !n;
   $("dayStreak").hidden = run < 2; $("dayStreak").innerHTML = ICON.flame + run; $("dayStreak").setAttribute("aria-label", run + " days in a row"); $("dayStreak").title = run + " days in a row";
-  const ds = S.daily[today()], dn = ds ? ds.sc.length : 0, left = !dailyDone(), ran = dailyStreak(), mc = S.match.cur, mh = S.match.hist, on = mc && mc.sc.length > 0 && !matchDone();
+  const ds = S.daily[today()], dn = ds ? ds.sc.length : 0, left = !dailyDone(), lead = leads(), ran = dailyStreak(), mc = S.match.cur, mh = S.match.hist, on = mc && mc.sc.length > 0 && !matchDone();
   const card = (m, l, c, sub, now) => "<button class='tile2" + (now ? " now" : "") + "' data-m='" + m + "'><span class='gl' style='--c:" + c + "'>" + ICON[m] + "</span><b>" + l + "</b><small>" + sub + "</small></button>";
-  // Until today's Daily is finished it leads: its own card on top with the blue button, and Endless steps back to gray.
-  $("today").hidden = !left; $("home").classList.toggle("lead", left);
+  // Until today's Daily is finished it leads: its own card on top with the blue button, and Endless steps back to gray. Then today's training does.
+  $("today").hidden = !lead; $("home").classList.toggle("lead", !!lead); $("home").classList.toggle("four", !lead);
+  $("todayT").textContent = left ? "Today's Daily" : "Today's training"; $("todayIc").style.setProperty("--c", left ? "#f0713a" : "#3d6df0");
+  if (lead === "train") { $("todaySub").textContent = trainSub(); $("todayIc").innerHTML = ICON.train; $("todayGo").textContent = trainRun() ? "Continue" : "Start"; }
   if (left) {
     $("todaySub").textContent = dn ? "Round " + (dn + 1) + " of 5 is next" : ran > 1 ? "Five new cities. Keep your " + ran + " day streak" : "Five new cities, easy to hard";
     $("todayIc").innerHTML = ICON.daily;
     $("todayGo").textContent = dn ? "Continue" : "Play";
   }
-  $("hGo").className = left ? "ghost" : "go"; $("hGoT").textContent = left ? "Play Endless" : "Play";
+  $("hGo").className = lead ? "ghost" : "go"; $("hGoT").textContent = lead ? "Play Endless" : "Play";
   $("tiles").innerHTML =
     (left ? "" : card("daily", "Daily", "#f0713a", ds.sc.reduce((a, b) => a + b, 0) + " points")) +
+    (lead === "train" ? "" : card("train", "Training", "#3d6df0", trainRun() ? "Continue" : trainLevel() ? "Level " + trainLevel() : "Find your level", trainRun())) +
     card("review", "Review", "#8a5cf6", due ? due.toLocaleString() + " due" : weak ? plural(weak, "weak spot") : "All caught up", due) +
     card("match", "Match", "#169c9c", on ? "Round " + (mc.sc.length + 1) + " of 5" : mh.length ? "Best " + Math.max(...mh.map(h => h.t)) : "Out of 1,000", on);
 }
 $("tiles").addEventListener("click", e => { const b = e.target.closest("[data-m]"); if (b) setMode(b.dataset.m); });
 $("hGo").addEventListener("click", () => setMode("endless"));
-$("todayGo").addEventListener("click", () => setMode("daily"));
+$("todayGo").addEventListener("click", () => setMode(leads() || "endless"));
 $("whereBtn").addEventListener("click", () => openSheet("play", "where"));
 $("kindsBtn").addEventListener("click", () => openSheet("play", "kinds"));
 document.addEventListener("click", e => { const b = e.target.closest("[data-sheet]"); if (b) openSheet(b.dataset.sheet); });
@@ -1847,7 +1857,7 @@ function showSummary(kind) {
 
 /* ================= UI: pages and sheets ================= */
 let learnPage = null, sheetTab = null, playPage = null;
-const LPAGE = { nature: "Nature", spots: "Landmark tours", names: "Name decoder", mix: "Your mix-ups", method: "How to memorize places" };
+const LPAGE = { train: "MapTap training", nature: "Nature", spots: "Landmark tours", names: "Name decoder", mix: "Your mix-ups", method: "How to memorize places" };
 // Learn and Progress are pages: a large title that shrinks into the bar as you scroll, and a back button one level down.
 function renderPage(anim) {
   const t = tabNow, P = $("pane-" + t), y = P.scrollTop, deep = t === "learn" && !!(learnCo || learnPage);
@@ -1896,6 +1906,8 @@ for (const id of ["sheet", "layers"]) { // drag a sheet down to close it
 }
 const svg = (d, c = "") => "<svg class='ic" + c + "' viewBox='0 0 24 24'>" + d + "</svg>";
 const ICON = {
+  arrow: svg('<path d="M4 12h16M14 6l6 6-6 6"/>', ' to'),
+  train: svg('<circle cx="12" cy="12" r="8.7"/><circle cx="12" cy="12" r="4.4"/><circle cx="12" cy="12" r=".6"/>'),
   daily: svg('<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M16 3v4M8 3v4M3.5 10.5h17"/>'),
   review: svg('<path d="M3.5 12a8.5 8.5 0 1 0 2.7-6.2L3.5 8.3"/><path d="M3.5 3.5v4.8h4.8"/>'),
   match: svg('<path d="M7 4h10v5.5a5 5 0 0 1-10 0V4ZM7 6H3.8v1a3.2 3.2 0 0 0 3.2 3.2M17 6h3.2v1a3.2 3.2 0 0 1-3.2 3.2M12 14.5V20M8 20.5h8"/>'),
@@ -2195,7 +2207,7 @@ document.addEventListener("keydown", e => {
   if (k === "+" || k === "=") return map.zoomIn({ duration: dur(350) });
   if (k === "-") return map.zoomOut({ duration: dur(350) });
   if (view !== "game" && TABS[k - 1]) return openTab(TABS[k - 1]);
-  if (mode === "home") { if (view === "play" && e.key === "Enter" && e.target.tagName !== "BUTTON" && !$("sheet").classList.contains("open")) setMode(dailyDone() ? "endless" : "daily"); return; }
+  if (mode === "home") { if (view === "play" && e.key === "Enter" && e.target.tagName !== "BUTTON" && !$("sheet").classList.contains("open")) setMode(leads() || "endless"); return; }
   if (e.key === "Enter" || e.key === " ") { if (e.target.tagName === "BUTTON" && e.target !== $("goBtn")) return; e.preventDefault(); if (!$("goBtn").disabled && !$("goBtn").hidden) onGo(); }
   else if (k === "h") useHint();
   else if (k === "s") { if (mode === "learn") lSkip(); else if (Q && !Q.done) guess(true); }
@@ -2371,7 +2383,8 @@ function cityInfo(it) {
   const facts = [it.cap === 1 ? "Capital of " + it.co : it.cap === 2 && it.a1 ? cap1(seatWord(it.co)) + " of " + it.a1 : "", it.pop ? fmtPop(it.pop) + " people" : ""].filter(Boolean);
   return { hook: hook + ".", rel: rel + ".", facts };
 }
-const infoOf = it => it.kind === "nature" || it.kind === "site" ? { hook: it.hook, rel: "", facts: [it.t] } : it.kind === "city" ? cityInfo(it) : regionInfo(it);
+const infoOf = it => { const inf = baseInfo(it), t = isPt(it) && (L && L.train || mode === "train") && anchorText(it); return t ? { ...inf, rel: t } : inf; }; // training measures from a place you know
+const baseInfo = it => it.kind === "nature" || it.kind === "site" ? { hook: it.hook, rel: "", facts: [it.t] } : it.kind === "city" ? cityInfo(it) : regionInfo(it);
 const lessonKey = (co, g, k) => co + "|" + g.name + "|" + k;
 const lessonRec = (co, g, k) => S.learn.les[lessonKey(co, g, k)];
 const cityTestKey = co => co + "|c", cityLessons = co => course(co).groups.filter(g => g.cities.length);
@@ -2493,7 +2506,7 @@ const METHOD = [
   ["Mix in old groups.", "Recall slips in places from earlier groups, so you learn to tell them apart, not just repeat the last few."],
   ["Fix mix-ups directly.", "Wayfinder notices which places you confuse and drills them side by side."],
   ["Use landmarks.", "Borders often follow things you can see from above: rivers, lakes, coasts, ruler-straight survey lines. Spot it tips point them out with teal markers, so you find the place by looking, not guessing."],
-  ["Hang cities on states.", "Learn the states first. City lessons then ask which state each city is in before you place it, so the two stick together."],
+  ["Hang cities on states.", "In a country's course, learn the states first. City lessons then ask which state each city is in before you place it, so the two stick together."],
   ["Review right before you forget.", "Learned places come back in Review after 1, 3, 7, 21 and 60 days."]
 ];
 const natKey = ni => "~nature|" + NAT_SETS[ni].n;
@@ -2517,7 +2530,7 @@ function renderLearn() {
   cos.sort((a, b) => (!!started(b) - !!started(a)) || (!!LEARN[b] - !!LEARN[a]) || (REGION_TIER1.has(b) - REGION_TIER1.has(a)) || regionsOf(b).length - regionsOf(a).length);
   const list = learnFilter.trim() ? findCountries(cos, learnFilter) : cos;
   if (learnPage) {
-    const body = { nature: natSection, spots: spotSection, names: nameSection, mix: mixSection, method: methodSection }[learnPage];
+    const body = { train: trainSection, nature: natSection, spots: spotSection, names: nameSection, mix: mixSection, method: methodSection }[learnPage];
     P.innerHTML = "<h1>" + LPAGE[learnPage] + "</h1>" + body();
     return;
   }
@@ -2528,7 +2541,7 @@ function renderLearn() {
     "<div class='acts'><button class='go' " + (nx ? "id='lNext'>" + (nx.kind === "test" || nx.kind === "ctest" ? "Start test" : "Start lesson") : "data-open='" + esc(cc) + "'>Open course") + "</button>" + (nx ? "<button class='ghost' data-open='" + esc(cc) + "'>All lessons</button>" : "") + "</div></div>";
   const row = co => { const p = prog(co), t = S.learn.test[co], [m, n] = masteredIn(co); return "<button class='crow' data-open='" + esc(co) + "'>" + flagHtml(co) + "<span class='nm'>" + esc(co) + "<small>" + (p.done ? p.done + " of " + p.total + " lessons" + (t ? ", test best " + t.best + "%" : "") : n + " " + pl(course(co).tw)) + "</small></span>" + (m ? "<em>" + Math.round(100 * m / n) + "%</em>" : "") + ICON.chev + "</button>"; };
   const part = (t, l) => l.length ? "<h4>" + t + "</h4><div class='group has'>" + l.map(row).join("") + "</div>" : "";
-  P.innerHTML = "<h1>Learn</h1><label class='field'>" + ICON.find + "<input id='lfilter' type='search' placeholder='Find a country' aria-label='Find a country' value='" + esc(learnFilter) + "' autocomplete='off' autocorrect='off'></label>" + next +
+  P.innerHTML = "<h1>Learn</h1><label class='field'>" + ICON.find + "<input id='lfilter' type='search' placeholder='Find a country' aria-label='Find a country' value='" + esc(learnFilter) + "' autocomplete='off' autocorrect='off'></label>" + (searching ? "" : "<div class='group withgl' style='margin-top:14px'>" + nav("train", glyph("train", "#3d6df0"), "MapTap training", trainLevel() ? "Level " + trainLevel() + ", " + LEVELS[trainLevel()][0].toLowerCase() : "Find your level and train it daily") + "</div>") + next +
     (searching ? (list.length ? "<div class='group has' style='margin-top:14px'>" + list.map(row).join("") + "</div>" : emptyHtml("No course matches that.")) :
     part("Started", list.filter(started)) + "<h4>Memory tools</h4><div class='group withgl'>" +
     (NAT_SETS.length ? nav("nature", glyph("nature"), "Nature", "Rivers, seas and mountains", NAT_SETS.filter((x, i) => S.learn.les[natKey(i)]).length + "/" + NAT_SETS.length) : "") +
@@ -2617,6 +2630,9 @@ function startLesson(spec) {
     items = [...new Set(pairs.flatMap(p => [p.a, p.b]))];
     title = "Mix-ups"; sub = "Tell them apart"; steps = ["meet", "find", "recall"];
     screens = pairs.map(p => ({ pair: p }));
+  } else if (spec.kind === "train") {
+    const R = trainRun(); if (!R) return goHome("play");
+    items = R.miss.map(id => BYID.get(id)); title = "New places"; sub = R.name || R.reg; steps = ["meet", "recall"];
   } else if (spec.kind === "test") {
     C = course(spec.co); items = shuffle(regionsOf(spec.co)); title = spec.co; sub = "Map test"; steps = ["test"];
   } else if (spec.kind === "ctest") {
@@ -2642,12 +2658,12 @@ function startLesson(spec) {
   }
   if (!items.length) { goHome(); return toast("Nothing to learn here yet"); }
   // City lessons first tie each city to its state, which also brings the group's states back to mind.
-  const states = items[0].kind === "city" ? [...new Set((g ? g.items : []).concat(items.map(stateOf)).filter(Boolean))] : [];
+  const states = items[0].kind === "city" && spec.kind !== "train" ? [...new Set((g ? g.items : []).concat(items.map(stateOf)).filter(Boolean))] : [];
   if (steps.includes("find") && new Set(items.map(stateOf).filter(Boolean)).size > 1) steps.splice(1, 0, "state");
   if (spec.co) { S.learn.cur = spec.co; save(); }
   // Alaska and Hawaii would shrink the other Pacific states to nothing, so practice frames the mainland and says what's off screen.
   const main = spec.co && COUNTRY.get(spec.co).main, off = main ? states.filter(s => !inBox(main, labelPt(s))) : [], far = off.length < states.length ? off : [];
-  L = { spec, C, g, items, states, far, review, title, sub, steps, si: -1, screens, isCity: items[0].kind === "city", isCountry: items[0].kind === "country" || items[0].kind === "nature", tour: spec.kind === "spot" || spec.kind === "names", names: spec.kind === "names", co: spec.co || null, t0: Date.now(), first: new Map(), misses: [] };
+  L = { spec, C, g, items, states, far, review, title, sub, steps, si: -1, screens, isCity: items[0].kind === "city" || spec.kind === "train", train: spec.kind === "train", isCountry: items[0].kind === "country" || items[0].kind === "nature", tour: spec.kind === "spot" || spec.kind === "names", names: spec.kind === "names", co: spec.co || null, t0: Date.now(), first: new Map(), misses: [] };
   lOpen();
   lNextStep();
 }
@@ -2666,7 +2682,7 @@ function lClear(keepMode) {
   $("skipBtn").textContent = "Show me"; G.noLine();
   if (!keepMode) L = null;
 }
-function lExit() { goHome("learn"); }
+function lExit() { goHome(L && L.train ? "play" : "learn"); }
 function lNextStep() {
   L.si++;
   if (L.si >= L.steps.length) return lFinish();
@@ -2674,7 +2690,7 @@ function lNextStep() {
   relief.sync(); // practice is always on the flat globe
   if (L.step === "meet") {
     L.screens = L.screens && L.screens[0] && L.screens[0].pair ? L.screens : [{ overview: true }].concat(L.items.map(it => ({ it })));
-    if (L.spec.kind === "miss") L.screens = L.items.map(it => ({ it }));
+    if (L.spec.kind === "miss" || L.train) L.screens = L.items.map(it => ({ it }));
     L.mi = 0; return lMeet();
   }
   L.queue = L.step === "recall" ? shuffle(L.items.concat(L.review)) : shuffle(L.step === "state" ? L.items.filter(c => askState(c, L.items)) : L.items);
@@ -2690,7 +2706,8 @@ function lFitBounds() {
   const addBox = b => { const [[w, s], [e, n]] = boundsLL(b), ref = pts.length ? (pts[0][0] + pts[1 % pts.length][0]) / 2 : 0, k = pts.length ? 360 * Math.round((ref - (w + e) / 2) / 360) : 0; pts.push([w + k, s], [e + k, n]); };
   const add = it => addBox(it.kind === "city" ? [it.lon, it.lat, it.lon, it.lat] : it.box);
   const near = c => !L.far.includes(stateOf(c));
-  if (L.isCity && L.step === "recall") { L.items.concat(L.review).filter(near).forEach(c => { add(c); const st = stateOf(c); if (st) add(st); }); }
+  if (L.train) regionPoints(regOf(L.cur || L.items[0])).forEach(([x, y]) => addBox([x, y, x, y]));
+  else if (L.isCity && L.step === "recall") { L.items.concat(L.review).filter(near).forEach(c => { add(c); const st = stateOf(c); if (st) add(st); }); }
   else if (L.step === "test" || L.step === "recall") {
     const cos = [...new Set(L.items.concat(L.review).map(i => i.co))];
     cos.forEach(co => { const c = COUNTRY.get(co); if (c) addBox(c.main); });
@@ -2708,11 +2725,11 @@ function lFit(ms) { if (!L) return; G.fitLL(lFitBounds(), ms, L.isCity ? 10 : 8)
 function lLayers() {
   ["ref", "dots", "prog-region", "prog-country"].forEach(id => vis(id, false));
   applyBase(false); vis("countries", S.opt.borders !== "off");
-  const cityClose = L && L.isCity && L.step === "meet" && L.screens && L.screens[L.mi] && L.screens[L.mi].it; // zoomed into one city: the simplified state lines would cut through it
+  const cityClose = L && L.isCity && !L.train && L.step === "meet" && L.screens && L.screens[L.mi] && L.screens[L.mi].it; // zoomed into one city: the simplified state lines would cut through it
   const showLines = L && !L.isCountry && !cityClose && (L.step === "meet" || L.step === "state" || L.step === "find" || L.step === "test" || (L.isCity && L.step === "recall"));
   vis("lrn-fill", !cityClose); vis("lrn-line", !cityClose);
   if (showLines && L.co) { vis("states", true); filt("states", ["==", ["get", "co"], L.co]); }
-  else if (showLines) { vis("states", true); filt("states", null); }
+  else if (showLines) { vis("states", true); filt("states", L.train ? ["in", ["get", "co"], ["literal", L.items.map(c => c.co).filter(co => NAMES_STATE.has(co))]] : null); }
   else vis("states", false);
 }
 function lSetMarks(list) {
@@ -2750,6 +2767,7 @@ function lShapes(list) { // [item, fill color, fill opacity, line color, line wi
 function lCard(name, tagText, at) { // at: where the place is; without it, the name of the lesson
   setCard(name, at || L.sub, tagText === L.sub ? "" : tagText, "lrn");
   const part = L.step === "meet" ? L.mi / Math.max(1, L.screens.length - 1) : L.done ? L.done.size / (L.total || 1) : 0;
+  if (L.train) return trainSteps((L.si + (L.step === "meet" ? L.mi / L.screens.length : part)) / L.steps.length);
   paintSteps(L.steps.map((s, i) => [i < L.si ? 1 : i === L.si ? part : 0, i < L.si ? "var(--tint)" : "#fff"]));
 }
 function lBar({ msg, go, back = false, pass = false, ask = false }) {
@@ -2793,6 +2811,7 @@ function lMeet() {
     lShapes(shapes); lSetMarks(marks); applyLayers(); G.fitLL(lFitBounds(), 1000, 8); return;
   }
   if (L.tour) return lTour(sc, n);
+  if (L.train) return trainMeet(sc, n);
   if (L.isCity) {
     const it = sc.it;
     const st = it && regionByName(it.co, it.a1);
@@ -2883,6 +2902,7 @@ function lAsk() {
   if (L.zoomed) { L.zoomed = false; lFit(700); }
   if (!L.queue.length) return lNextStep();
   L.cur = L.queue.shift();
+  if (L.train) { if (regOf(L.cur) !== (L.reg || regOf(L.items[0]))) lFit(900); L.reg = regOf(L.cur); }
   lPrompt();
 }
 function lPrompt() {
@@ -2900,7 +2920,7 @@ function lDraw() {
   const shapes = [], marks = [];
   const okIt = it => L.done.has(it.id);
   if (L.isCity) {
-    const states = [...new Set(L.items.map(c => regionByName(c.co, c.a1)).filter(Boolean))];
+    const states = [...new Set(L.items.map(stateOf).filter(Boolean))];
     if (L.step === "find") states.forEach(s => shapes.push([s, "#ffffff", 0.03, "#ffffff", 1, 0.35]));
     if (L.step === "state") {
       const got = new Set(L.items.filter(okIt).map(stateOf));
@@ -2958,7 +2978,7 @@ function lTap(e) {
       ok = tapped === it;
     } else {
       const dist = gdist(p, [it.lon, it.lat]), K = (COUNTRY.get(it.co) || { K: 200 }).K;
-      const tol = Math.max(25, 15 + 0.16 * K);
+      const tol = Math.max(L.train ? 0.35 * GOAL[(trainRun() || { lv: 5 }).lv] : 25, 15 + 0.16 * K);
       ok = dist <= tol || (dist * k < 16 && dist <= tol * 1.5); // a finger's width, but not half a country when zoomed out
       L.lastDist = dist;
       if (!ok) { tapped = pool.filter(c => c !== it).sort((a, b) => gdist(p, [a.lon, a.lat]) - gdist(p, [b.lon, b.lat]))[0]; if (tapped && gdist(p, [tapped.lon, tapped.lat]) > 60) tapped = null; }
@@ -3029,6 +3049,7 @@ function lSkip() {
   if (L.cur && !L.fb && !L.wait) lAnswer(false, null, null);
 }
 function lFinish() {
+  if (L.train) return lessonOver();
   const sp = L.spec, final = L.steps[L.steps.length - 1];
   const assessed = [...L.first.entries()];
   const right = assessed.filter(([, ok]) => ok).length, acc = assessed.length ? Math.round(100 * right / assessed.length) : 100;
@@ -3100,7 +3121,7 @@ function quizTip(it) {
   try {
     const inf = infoOf(it);
     const txt = it.kind === "city" ? inf.hook + " " + inf.rel : inf.hook;
-    return (spotOf(it) ? spotHtml(it, "tipq spotq").replace(/<\/span>$/, "") : "<span class='tipq'><b>Remember</b> " + esc(txt)) + (groupOf(it).gi >= 0 ? " <button class='link' data-learn='" + esc(it.id) + "'>Learn this area</button>" : "") + "</span>";
+    return (spotOf(it) ? spotHtml(it, "tipq spotq").replace(/<\/span>$/, "") : "<span class='tipq'><b>Remember</b> " + esc(txt)) + (mode !== "train" && groupOf(it).gi >= 0 ? " <button class='link' data-learn='" + esc(it.id) + "'>Learn this area</button>" : "") + "</span>";
   } catch (e) { return ""; }
 }
 $("bar").addEventListener("click", e => {
@@ -3109,6 +3130,316 @@ $("bar").addEventListener("click", e => {
   if (it.kind === "nature") return startLesson({ kind: "nat", ni: it.set });
   const { C, gi } = groupOf(it);
   if (gi >= 0) startLesson({ co: it.co, gi, kind: it.kind === "city" && C.groups[gi].cities.length ? "c" : "r" });
+});
+
+/* ================= training: the guided path ================= */
+// One button a day for getting good at MapTap. Its six levels follow MapTap's five rounds (level 1 is what round 1 asks, and so on), then
+// everything else. A session: places due for review, new places you try before anything is explained, a short lesson on only the ones you
+// missed, and those again from the whole globe, as MapTap asks them. What you already know is never taught, so a strong player moves fast.
+// Saved in S.train, one entry per thing with its time t: check (the level check), pick (a level you chose), pass|3 (level cleared),
+// day|2026-12-30 (that day's first tries), run (the session under way). What you know of each place stays in S.items.
+const LEVELS = [null,
+  ["World famous", "What round 1 asks"], ["Well known", "What round 2 asks"], ["Heard of it", "Round 3, counts double"],
+  ["Hard", "Round 4, counts triple"], ["Obscure", "Round 5, counts triple"], ["Deep cuts", "Everything else"]];
+const TOP = 6, GOAL = [0, 350, 300, 250, 200, 150, 150]; // how close, in km, counts as knowing it: about 93 to 97 MapTap points
+const TEACH = 5, TRIES = 12, WARM = 8, PER_LEVEL = 3, CLEAR = 90; // places taught, first tries and reviews in a session; guesses and average points per level of the check
+const REGIONS = {
+  "Western Europe": "United Kingdom|Ireland|France|Belgium|Netherlands|Luxembourg|Germany|Switzerland|Austria|Liechtenstein|Monaco|Jersey|Guernsey|Isle of Man",
+  "Northern Europe": "Norway|Sweden|Denmark|Finland|Iceland|Estonia|Latvia|Lithuania|Åland|Faroe Islands",
+  "Southern Europe": "Spain|Portugal|Italy|Greece|Malta|Andorra|San Marino|Vatican City|Gibraltar",
+  "Eastern Europe": "Poland|Czechia|Slovakia|Hungary|Ukraine|Belarus|Moldova|Romania|Bulgaria|Serbia|Croatia|Slovenia|Bosnia and Herzegovina|Montenegro|Kosovo|North Macedonia|Albania",
+  "Russia and Central Asia": "Russia|Kazakhstan|Uzbekistan|Turkmenistan|Kyrgyzstan|Tajikistan|Georgia|Armenia|Azerbaijan",
+  "Middle East": "Turkey|Syria|Lebanon|Israel|Palestine|Jordan|Iraq|Iran|Kuwait|Saudi Arabia|Yemen|Oman|United Arab Emirates|Qatar|Bahrain|Cyprus",
+  "South Asia": "India|Pakistan|Bangladesh|Nepal|Bhutan|Sri Lanka|Maldives|Afghanistan|British Indian Ocean Territory",
+  "Southeast Asia": "Thailand|Vietnam|Cambodia|Laos|Myanmar|Malaysia|Singapore|Indonesia|Philippines|Brunei|East Timor|Christmas and Cocos Islands",
+  "East Asia": "China|Japan|South Korea|North Korea|Taiwan|Mongolia|Hong Kong|Macau",
+  "North Africa": "Morocco|Algeria|Tunisia|Libya|Egypt|Sudan|Western Sahara",
+  "West Africa": "Nigeria|Ghana|Ivory Coast|Senegal|Mali|Burkina Faso|Niger|Togo|Benin|Guinea|Guinea-Bissau|Sierra Leone|Liberia|The Gambia|Mauritania|Cape Verde",
+  "East Africa": "Ethiopia|Eritrea|Djibouti|Somalia|Kenya|Uganda|Tanzania|Rwanda|Burundi|South Sudan|Madagascar|Comoros|Mauritius|Seychelles",
+  "Central and Southern Africa": "Cameroon|Central African Republic|Chad|DR Congo|Republic of the Congo|Gabon|Equatorial Guinea|Sao Tome and Principe|Angola|Zambia|Zimbabwe|Malawi|Mozambique|Botswana|Namibia|South Africa|Lesotho|Eswatini|Saint Helena|French Southern and Antarctic Lands",
+  "United States": "United States",
+  "Canada and Greenland": "Canada|Greenland|Saint Pierre and Miquelon",
+  "Mexico and Central America": "Mexico|Guatemala|Belize|Honduras|El Salvador|Nicaragua|Costa Rica|Panama",
+  "Caribbean": "Cuba|Jamaica|Haiti|Dominican Republic|Puerto Rico|Trinidad and Tobago|Dominica|Barbados|Saint Vincent and the Grenadines|Saint Lucia|Saint Kitts and Nevis|Grenada|Antigua and Barbuda|Bermuda|The Bahamas|Curaçao|Sint Maarten|Anguilla|Turks and Caicos Islands|Aruba|British Virgin Islands|Montserrat|Saint Martin|Saint Barthélemy|Cayman Islands|U.S. Virgin Islands|Martinique",
+  "South America": "Venezuela|Ecuador|Colombia|Uruguay|Paraguay|Chile|Brazil|Argentina|Peru|Bolivia|Guyana|Suriname|French Guiana|Falkland Islands|South Georgia and the South Sandwich Islands",
+  "Oceania": "Australia|New Zealand|Papua New Guinea|Micronesia|Marshall Islands|Tuvalu|Palau|Kiribati|Vanuatu|Solomon Islands|Fiji|Tonga|Samoa|Nauru|New Caledonia|Norfolk Island|French Polynesia|Wallis and Futuna|Cook Islands|Niue|Guam|American Samoa|Northern Mariana Islands|Pitcairn Islands"
+};
+const REG_CONT = ["Europe", "Europe", "Europe", "Europe", "Asia", "Asia", "Asia", "Asia", "Asia", "Africa", "Africa", "Africa", "Africa", "North America", "North America", "North America", "North America", "South America", "Oceania"];
+const REG_OF = new Map(Object.entries(REGIONS).flatMap(([r, l]) => l.split("|").map(co => [co, r]))), REG_NAMES = Object.keys(REGIONS);
+const regOf = it => REG_OF.get(it.co), regCont = r => REG_CONT[REG_NAMES.indexOf(r)];
+let LV = null; // LV.of: place id to level; LV[1] to LV[6]: the places
+function levels() {
+  if (LV) return LV;
+  LV = [0, 1, 2, 3, 4, 5, 6].map(() => []); LV.of = new Map();
+  const put = (it, k) => { if (it && !LV.of.has(it.id) && regOf(it)) { LV.of.set(it.id, k); LV[k].push(it); } };
+  window.WF_DAILY.rounds.forEach((round, i) => { for (const co in round) for (const n of round[co].split(", ")) put(BYID.get("c-" + slug(co) + "-" + slug(n)), i + 1); });
+  for (const it of ITEMS) if (it.kind === "site") put(it, it.tier + 2);
+  for (const it of ITEMS) if (it.kind === "city") put(it, TOP);
+  return LV;
+}
+const T = () => S.train, dayKey = (d = today()) => "day|" + d;
+const dayEntry = () => T()[dayKey()] || (T()[dayKey()] = { t: Date.now(), done: 0, cold: [], regs: [] });
+const trainedToday = () => (T()[dayKey()] || {}).done > 0;
+const dayEntries = () => Object.keys(T()).filter(k => k.startsWith("day|")).sort().map(k => T()[k]);
+// The level you are on: where the check or your own choice put you, whichever is later, and up from there with every level cleared since.
+const baseLevel = () => { const a = T().check, b = T().pick; return a && b ? (b.t > a.t ? b : a) : a || b || null; };
+function trainLevel() { const b = baseLevel(); if (!b) return 0; let k = b.lv; while (k < TOP && (T()["pass|" + k] || {}).t > b.t) k++; return k; }
+const knownIn = l => l.filter(it => isKnown(rec(it.id))).length;
+// Cleared: 9 of your last 10 first tries there were close enough, or you know nearly all of it.
+function clearsLevel(k) {
+  const b = baseLevel(), last = dayEntries().flatMap(d => d.cold).filter(c => c[2] === k && (!c[3] || !b || c[3] > b.t)).slice(-10), l = levels()[k];
+  return k < TOP && (last.length >= 10 && last.filter(c => c[1]).length >= 9 || knownIn(l) >= l.length * 0.85);
+}
+// A session left half done can be continued the same day.
+const trainRun = () => { const r = T().run; return r && !r.over && (localDate(r.t) === today() || Date.now() - r.t < 6 * 36e5) && [...r.q, ...r.miss].every(id => BYID.has(id)) ? r : null; };
+// Today's Daily must stay a surprise until it is played.
+const unplayed = () => { if (dailyDone()) return new Set(); const sc = (S.daily[today()] || { sc: [] }).sc.length; return new Set(dailyItems(today()).slice(sc).map(it => it.id)); };
+
+/* --- where you lose points --- */
+// Your latest MapTap points on each place, from every mode. Answers right after a lesson don't count: they only show it was just taught.
+function lastPoints() {
+  const m = new Map(), add = (ids, sc) => (ids || []).forEach((id, i) => { if (sc && sc[i] != null) m.set(id, sc[i]); });
+  for (const h of S.match.hist) add(h.ids, h.sc);
+  for (const d of Object.keys(S.daily).sort()) add(S.daily[d].ids, S.daily[d].sc);
+  for (const id in S.items) if (S.items[id].pt != null) m.set(id, S.items[id].pt);
+  return m;
+}
+function averages(key) { // [name, average points, places], for places that are one point on the map
+  const m = new Map();
+  for (const [id, p] of lastPoints()) { const it = BYID.get(id), k = it && isPt(it) && key(it); if (!k) continue; const o = m.get(k) || [k, 0, 0]; o[1] += p; o[2]++; m.set(k, o); }
+  return [...m.values()].map(([k, s, n]) => [k, s / n, n]);
+}
+// What you'd score in MapTap: your average in each of the five rounds, from your last ten Daily and Match games and the level check.
+// A round you haven't been tested on is guessed from the one before it.
+function estimate() {
+  const games = [...Object.entries(S.daily).filter(([, d]) => d && d.sc && d.sc.length >= 5).map(([d, x]) => [d, x.sc]), ...S.match.hist.filter(h => h.sc && h.sc.length >= 5).map(h => [h.d, h.sc])].sort((a, b) => a[0] < b[0] ? -1 : 1).slice(-10).map(x => x[1]);
+  const by = [0, 1, 2, 3, 4].map(i => games.map(g => g[i])), c = T().check;
+  if (c && c.res && games.length < 10) for (const [k, , p] of c.res) if (k <= 5) by[k - 1].push(p);
+  if (!by.some(l => l.length)) return null;
+  const avg = by.map(l => l.length ? l.reduce((a, b) => a + b, 0) / l.length : null);
+  for (let i = 3; i >= 0; i--) if (avg[i] == null && avg[i + 1] != null) avg[i] = (avg[i + 1] + 100) / 2;
+  for (let i = 1; i < 5; i++) if (avg[i] == null) avg[i] = Math.max(0, avg[i - 1] - 6);
+  return { v: Math.round(matchTotal(avg) / 5) * 5, n: games.length };
+}
+
+/* --- building a session --- */
+// The region where practice is worth most: what MapTap asks often, you score low on, and still has places you don't know.
+function pickRegion(k) {
+  const pool = levels()[k], avg = new Map(averages(regOf).map(([r, p, n]) => [r, (p * n + 85 * 3) / (n + 3)])), lately = dayEntries().flatMap(d => d.regs || []).slice(-3);
+  const perCont = {}; for (const it of pool) { const c = regCont(regOf(it)); perCont[c] = (perCont[c] || 0) + 1; }
+  let best = null, top = -1;
+  for (const r of REG_NAMES) {
+    const l = pool.filter(it => regOf(it) === r), left = l.length - knownIn(l); if (!left) continue;
+    const often = CONT_ODDS[1][regCont(r)] * l.length / perCont[regCont(r)], v = often * (103 - (avg.get(r) ?? 85)) * Math.min(1, left / 5) * (lately.includes(r) ? 0.3 : 1);
+    if (v > top) { top = v; best = r; }
+  }
+  return best;
+}
+// New places to try: the region's, then its continent's when it has few left, landmarks at most one in four, and one from a
+// level you skipped, which finds holes.
+function newPlaces(k, reg, not = []) {
+  const no = unplayed(), ok = it => !isKnown(rec(it.id)) && !no.has(it.id) && !not.includes(it.id), all = levels()[k].filter(ok);
+  let own = all.filter(it => regOf(it) === reg);
+  if (k === TOP) own = own.sort((a, b) => a.tier - b.tier || b.pop - a.pop).slice(0, 40);
+  own = shuffle(own);
+  let name = reg;
+  if (own.length < 8) {
+    const near = all.filter(it => regOf(it) !== reg && regCont(regOf(it)) === regCont(reg)), mid = own[0] ? cenOf(own[0]) : null;
+    if (near.length) name = regCont(reg);
+    own = own.concat(mid ? near.sort((a, b) => gdist(mid, cenOf(a)) - gdist(mid, cenOf(b))) : shuffle(near));
+  }
+  const sites = own.filter(it => it.kind === "site"), cities = own.filter(it => it.kind === "city"), q = [];
+  while (q.length < TRIES * 2 && (cities.length || sites.length)) q.push((q.length % 4 === 3 && sites.length || !cities.length ? sites : cities).shift());
+  const gaps = levels().slice(1, k).flat().filter(it => it.kind === "city" && !rec(it.id) && !no.has(it.id) && !not.includes(it.id)), gap = gaps.filter(it => regOf(it) === reg);
+  if (gaps.length && q.length > 2) q.splice(2, 0, rnd(gap.length ? gap : gaps));
+  return { q: q.map(it => it.id), name };
+}
+function newRun(reg) {
+  const k = trainLevel(), now = Date.now(), no = unplayed(), urgency = it => { const r = rec(it.id); return r.ls < 70 ? -1 : recall(r, now); };
+  const warm = dueList(now).filter(it => !no.has(it.id)).map(it => [it, urgency(it)]).sort((a, b) => a[1] - b[1]).slice(0, WARM).map(([it]) => it.id);
+  T().run = { t: now, kind: "day", lv: k, reg: reg || pickRegion(k) || REG_NAMES[0], st: warm.length ? "warm" : "try", warm: warm.length, q: warm, i: 0, miss: [], a: {}, b: {} };
+  if (!warm.length) startTries(T().run);
+  save();
+}
+function startTries(R) { const p = newPlaces(R.lv, R.reg, Object.keys(R.a)); Object.assign(R, { st: "try", q: p.q, i: 0, name: p.name }); }
+// The level check: three guesses a round, starting at round 2. It goes on to harder rounds while you do well, or back to round 1.
+function newCheck() { T().run = { t: Date.now(), kind: "check", lv: 2, st: "check", q: checkPlaces(2), i: 0, miss: [], a: {}, b: {}, res: [] }; save(); }
+function checkPlaces(k, not = []) {
+  const no = unplayed(), used = new Set(not.map(id => BYID.get(id).co)), conts = new Set(), out = [];
+  for (let i = 0; i < PER_LEVEL; i++) {
+    let l = levels()[k].filter(it => it.kind === "city" && !no.has(it.id) && !used.has(it.co) && !conts.has(contOf(it.co))); if (l.some(it => !rec(it.id))) l = l.filter(it => !rec(it.id));
+    const c = weighted([...new Set(l.map(it => contOf(it.co)))], x => CONT_ODDS[1][x] || 1), it = rnd(l.filter(x => contOf(x.co) === c));
+    conts.add(c); used.add(it.co); out.push(it.id);
+  }
+  return out;
+}
+/* --- playing it --- */
+// Close enough for your level: within its goal, and in the right country unless you are right next door.
+function closeEnough(it, g, res, k) {
+  if (!isPt(it)) return res.score >= 70;
+  if (res.dist == null || res.dist > GOAL[k]) return false;
+  const at = res.dist > 100 && COUNTRY.has(it.co) && countryAt(g);
+  return !at || at.properties.n === it.co;
+}
+function trainNext() {
+  const R = trainRun(); if (!R) return goHome("play");
+  if (R.kind === "check") {
+    if (R.i >= R.q.length) {
+      const mine = R.res.filter(x => x[0] === R.lv), pass = mine.reduce((a, x) => a + x[2], 0) / mine.length >= CLEAR, was = R.res.map(x => x[1]);
+      const down = !pass && R.lv === 2, up = pass && R.lv > 1 && R.lv < 5;
+      if (!down && !up) return checkDone(R, pass ? Math.min(5, R.lv + 1) : R.lv === 1 ? 1 : R.lv);
+      R.lv += up ? 1 : -1; R.q = checkPlaces(R.lv, was); R.i = 0;
+    }
+    return trainAsk(R, "Guess " + (R.res.length + 1), "rev");
+  }
+  if (R.st === "warm" && R.i >= R.q.length) startTries(R);
+  if (R.st === "try") {
+    if (!R.up && clearsLevel(R.lv)) { // too easy: move on right away
+      T()["pass|" + R.lv] = { t: Date.now() }; R.up = R.lv; R.lv = trainLevel(); startTries(R);
+      toast("Level " + R.up + " cleared. On to level " + R.lv);
+    }
+    const n = R.i;
+    if (R.miss.length >= TEACH || n >= TRIES || n >= R.q.length) { R.st = R.miss.length ? "learn" : "over"; R.i = 0; }
+  }
+  save();
+  if (R.st === "learn") return startLesson({ kind: "train" });
+  if (R.st === "last" && R.i >= R.q.length) R.st = "over";
+  if (R.st === "over") return trainDone(R);
+  const n = R.i + 1;
+  trainAsk(R, ...(R.st === "warm" ? ["Review " + n + " of " + R.q.length, "rev"] : R.st === "try" ? ["New place " + n, "new"] : ["Final check " + n + " of " + R.q.length, "daily"]));
+}
+function trainAsk(R, tag, cls) { R.cur = R.q[R.i]; save(); ask(BYID.get(R.cur), [tag, cls]); }
+// Called for every guess before it is recorded. Returns what Review should make of it.
+function trainScore(it, g, res) {
+  const R = trainRun(), ok = res.ok = closeEnough(it, g, res, R.lv);
+  return ok ? Math.max(70, res.score) : Math.min(69, res.score);
+}
+function trainRecord(it, res) {
+  const R = trainRun(), got = [res.pts, res.dist == null ? null : Math.round(res.dist)];
+  R.i++; R.t = Date.now(); res.st = R.st;
+  if (R.st === "last") { R.b[it.id] = got; save(); return; }
+  R.a[it.id] = got; rec(it.id).pt = res.pts;
+  if (R.kind === "check") R.res.push([R.lv, it.id, res.pts, got[1]]);
+  else {
+    if (!res.ok && isPt(it) && R.miss.length < TEACH + 1) R.miss.push(it.id);
+    if (R.st === "try") { const d = dayEntry(); d.cold.push([it.id, res.ok ? 1 : 0, levels().of.get(it.id), Date.now()]); d.t = Date.now(); }
+  }
+  save();
+}
+// Bars under the question: reviews, first tries, lesson, final check. part: how far into the lesson.
+function trainSteps(part) {
+  const R = trainRun(); if (!R) return;
+  if (R.kind === "check") return paintSteps([0, 1, 2, 3].map(i => [Math.max(0, Math.min(1, R.res.length / PER_LEVEL - i)), "var(--tint)"]));
+  const all = ["warm", "try", "learn", "last"].slice(R.warm ? 0 : 1), at = all.indexOf(R.st);
+  const p = R.st === "try" ? Math.min(1, Math.max(R.i / TRIES, R.miss.length / TEACH)) : R.st === "learn" ? part || 0 : R.i / (R.q.length || 1);
+  paintSteps(all.map((s, i) => [i < at ? 1 : i === at ? p : 0, i < at ? "var(--tint)" : "#fff"]));
+}
+function lessonOver() { // back from the lesson: everything taught, then the shakiest of today, up to five
+  const R = trainRun(); if (!R) return goHome("play");
+  const extra = Object.keys(R.a).filter(id => !R.miss.includes(id) && isPt(BYID.get(id)) && R.a[id][1] > 60).sort((x, y) => R.a[x][0] - R.a[y][0]);
+  R.st = "last"; R.i = 0; R.q = shuffle([...R.miss, ...extra.slice(0, Math.max(0, 3 - R.miss.length))]); save();
+  setMode("train");
+}
+/* --- the lesson: each place hung on one you know --- */
+// The closest place worth measuring from: one you know, or a more famous one, and not so close that both are the same dot.
+function anchorOf(it) {
+  if (it.anc && it.ancQ === S.q) return it.anc;
+  const k = levels().of.get(it.id) || TOP, p = cenOf(it); let best = null, bd = 1600;
+  for (let i = 1; i <= Math.max(k, 3); i++) for (const c of LV[i]) { // never one more obscure than the place itself
+    if (c === it || c.kind !== "city") continue; const known = isKnown(rec(c.id)); if (!known && i >= k) continue;
+    if (Math.abs(c.lat - it.lat) > 15) continue;
+    const d = gdist(p, [c.lon, c.lat]), w = d * (known ? 1 : 1.35) * (c.co === it.co ? 1 : 1.2); if (d > 40 && w < bd) { bd = w; best = { c, d, known }; }
+  }
+  it.anc = best; it.ancQ = S.q; return best;
+}
+function anchorText(it) {
+  const a = anchorOf(it); if (!a) return "";
+  return Math.round(a.d / 10) * 10 + " km " + dir8([a.c.lon, a.c.lat], [it.lon, it.lat]) + " of " + bareName(a.c).replace(/\s+/g, " ") + (a.c.co === it.co ? "" : " in " + a.c.co) + (a.known ? ", which you know" : "") + ".";
+}
+function trainMeet(sc, n) {
+  const it = sc.it, R = trainRun(), a = anchorOf(it), c = COUNTRY.get(it.co), st = NAMES_STATE.has(it.co) ? (it.kind === "city" ? stateOf(it) : regionAt([it.lon, it.lat], it.co)?.item) : null, inf = infoOf(it);
+  lShapes([c && [c, "#ffffff", 0.05, "#ffffff", 1.8, 0.8], st && [st, "#5cc8ff", 0.16, "#5cc8ff", 2.6]].filter(Boolean));
+  const was = L.items.slice(0, L.mi).filter(x => !a || x !== a.c), dot = (x, cls) => ({ dot: true, ll: [x.lon, x.lat], text: bareName(x).replace(/\s+/g, " "), cls });
+  lSetMarks([dot(it, "cur"), a && dot(a.c, "ok"), ...was.map(x => dot(x, ""))].filter(Boolean)); applyLayers();
+  lCard(shownName(it), "Learn " + (L.mi + 1) + " of " + n, placeOf(it));
+  const off = R && R.a[it.id];
+  lBar({ msg: "<span class='hook'>" + esc(inf.rel || inf.hook) + "</span>" + (inf.rel ? "<span class='sm'>" + esc(inf.hook) + "</span>" : "") + spotHtml(it) + nameHtml(it) +
+    "<span class='facts'>" + [off ? off[1] == null ? "You skipped it" : "Your guess was " + fmtKm(off[1]) + " off" : "", ...inf.facts].filter(Boolean).map(esc).join(SEP) + "</span>", go: L.mi < n - 1 ? "Next" : "Practice", back: L.mi > 0, pass: true });
+  G.noLine(); if (a) G.line([a.c.lon, a.c.lat], [it.lon, it.lat]);
+  // Far enough out to see where in the country it is, and what it is measured from.
+  const lb = new maplibregl.LngLatBounds([it.lon - 4, it.lat - 3], [it.lon + 4, it.lat + 3]), near = x => it.lon + ((x - it.lon + 540) % 360 - 180);
+  if (a) lb.extend([near(a.c.lon), a.c.lat]);
+  if (c) { const [[w, s], [e, no]] = boundsLL(c.main); if (e - w < 26) { const k = near((w + e) / 2) - (w + e) / 2; lb.extend([w + k, s]).extend([e + k, no]); } }
+  G.fitLL(lb, 1300, 5.6);
+}
+// Practice frames the whole region, so the view says nothing about where in it the place is.
+const regionPoints = r => levels().slice(1, 5).flat().filter(it => it.kind === "city" && regOf(it) === r).map(it => [it.lon, it.lat]);
+
+/* --- results --- */
+const kmOff = x => !x ? "" : x[1] == null ? "no guess" : x[1] < 15 ? "right on it" : fmtKm(x[1]) + " off";
+function overMap(ids, okOf) {
+  goHome("play", true); homeLayers(); G.src("lrn", EMPTY);
+  lSetMarks(ids.map(id => BYID.get(id)).map(it => ({ dot: true, ll: ptOf(it), text: bareName(it), cls: okOf(it.id) ? "ok" : "bad" })));
+}
+function fitUnder() { // phones: the globe fits in what the results leave free
+  const top = isPhone() ? innerHeight - $("modalBox").offsetHeight - 20 : 0, p = lMarks[0] && lMarks[0].getLngLat();
+  map.flyTo({ center: [p ? p.lng : map.getCenter().lng, 15], zoom: top ? zoomFor(Math.max(90, Math.min(innerWidth * 0.9, top - 70))) : WORLD_ZOOM(), bearing: 0, pitch: 0, duration: dur(1200), essential: true });
+  lift(top ? (top + 50 - innerHeight) / 2 : 0);
+}
+function trainIntro() {
+  modal("<h2>Find your level</h2><p>Up to 12 quick guesses, from famous cities to obscure ones. It stops once it gets hard for you. Training then skips what you know and starts where you begin to lose points.</p>" +
+    "<div class='btnrow'><button class='ghost' id='trNew'>I'm new to this</button><button class='go' id='trCheck'>Start</button></div>");
+  $("trCheck").onclick = () => { closeModal(); newCheck(); setMode("train"); };
+  $("trNew").onclick = () => { closeModal(); T().pick = { t: Date.now(), lv: 1 }; save(); setMode("train"); };
+}
+function checkDone(R, k) {
+  const first = !T().check; T().check = { t: Date.now(), lv: k, res: R.res }; R.over = 1;
+  const e = estimate(); T().check.est = first || !e ? e && e.v : T().check.est; save();
+  const rounds = [...new Set(R.res.map(x => x[0]))].sort();
+  overMap(R.res.map(x => x[1]), id => R.res.find(x => x[1] === id)[2] >= CLEAR);
+  modal("<div class='hero'><b>Level " + k + "</b><span>" + LEVELS[k][0] + ". " + LEVELS[k][1] + ".</span></div>" +
+    "<p>" + (k >= 4 ? "You already have the famous ones. What's left is where most of MapTap's points are." : k === 3 ? "You know the big names. The next ones count double." : "You'll start with the cities MapTap asks most, a few at a time.") + (e ? " In a real game you'd score about <strong>" + e.v + "</strong> of 1,000." : "") + "</p>" +
+    "<table class='dsum'>" + rounds.map(r => { const l = R.res.filter(x => x[0] === r), a = Math.round(l.reduce((s, x) => s + x[2], 0) / l.length); return "<tr><td>" + LEVELS[r][0] + "<small>" + l.map(x => esc(bareName(BYID.get(x[1])))).join(", ") + "</small></td><td style='color:" + scoreCol(a) + "'>" + a + "</td></tr>"; }).join("") + "</table>" +
+    "<div class='btnrow'><button class='ghost' id='trPage'>All levels</button><button class='go' id='trGo'>Start training</button></div>");
+  $("trPage").onclick = () => { closeModal(); openTab("learn", "train"); };
+  $("trGo").onclick = () => { closeModal(); setMode("train"); };
+  fitUnder();
+}
+function trainDone(R) {
+  const d = dayEntry(); d.done = (d.done || 0) + 1; d.t = Date.now(); (d.regs = d.regs || []).push(R.reg); R.over = 1;
+  if (!R.up && clearsLevel(R.lv)) { T()["pass|" + R.lv] = { t: Date.now() }; R.up = R.lv; }
+  save();
+  const ids = Object.keys(R.b), avg = o => Math.round(ids.reduce((a, id) => a + (o[id] || [0])[0], 0) / ids.length), k = trainLevel(), all = Object.keys(R.a), l = levels()[k];
+  overMap(ids.length ? ids : all.filter(id => isPt(BYID.get(id))), id => (R.b[id] || R.a[id])[0] >= CLEAR);
+  modal((ids.length ? "<div class='hero'><b>" + avg(R.a) + ICON.arrow + avg(R.b) + "</b><span>points a guess, before and after the lesson</span></div>" : "<h2>Nothing to teach you here</h2>") +
+    "<p>" + (R.up ? "<strong>Level " + R.up + " cleared.</strong> You're on level " + k + " now, " + LEVELS[k][0].toLowerCase() + ". " : ids.length ? "" : "You placed all " + all.length + " close enough. ") + (ids.length ? "They come back tomorrow. " : "") + "You know " + knownIn(l).toLocaleString() + " of " + l.length.toLocaleString() + " in level " + k + ".</p>" +
+    (ids.length ? "<table class='dsum'>" + ids.map(id => { const it = BYID.get(id), a = R.a[id], b = R.b[id]; return "<tr><td>" + esc(shownName(it)) + "<small>First try " + kmOff(a) + "</small></td><td style='color:" + scoreCol(b[0]) + "'>" + cap1(kmOff(b)) + "</td></tr>"; }).join("") + "</table>" : "") +
+    "<div class='btnrow'><button class='ghost' id='trPage'>All levels</button><button class='go' id='trGo'>Keep going</button></div>");
+  $("trPage").onclick = () => { closeModal(); openTab("learn", "train"); };
+  $("trGo").onclick = () => { closeModal(); setMode("train"); };
+  fitUnder();
+}
+const trainSub = () => { const R = trainRun(), k = trainLevel(); return R ? R.kind === "check" ? "Your level check is half done" : "Pick up where you left off" : k ? "Level " + k + ", " + pickRegion(k) : "Find your level, about 10 guesses"; };
+/* --- its page in Learn --- */
+function trainSection() {
+  const k = trainLevel(), e = estimate(), R = trainRun(), c = T().check;
+  if (!k && !(R && R.kind === "day")) return "<p class='intro'>A daily session made for MapTap: it finds where you lose points, teaches just those places and tests them the way MapTap asks. The levels follow MapTap's five rounds, from world famous to obscure.</p><button class='go big' id='trStart'>" + (R ? "Continue the level check" : "Find my level") + "</button>";
+  const reg = R ? R.name || R.reg : pickRegion(k), up = e && c && c.est && e.n ? e.v - c.est : 0, due = Math.min(WARM, dueList(Date.now()).length);
+  const rows = averages(regOf).filter(x => x[2] >= 3).sort((a, b) => a[1] - b[1]), states = averages(it => NAMES_STATE.has(it.co) && lessonsIn(it.co) ? it.co : null).filter(x => x[2] >= 3 && x[1] < 92).sort((a, b) => a[1] - b[1]).slice(0, 3);
+  const pts = x => "<em style='color:" + (x >= 94 ? "var(--good)" : x >= 85 ? "var(--mid)" : "var(--bad)") + "'>" + Math.round(x) + "</em>";
+  return (e ? "<div class='boxed'><div class='hero'><b>" + e.v + "</b><span>of 1,000 is about what you'd score in MapTap today" + (up > 0 ? ", up " + up + " since your level check" : "") + "</span></div><span class='minibar'><i style='width:" + e.v / 10 + "%'></i></span><p class='muted' style='padding:8px 0 0;margin:0'>An estimate from " + (e.n ? "your last " + (e.n > 1 ? e.n + " Daily and Match games" : "game") + (e.n < 10 && c && c.res ? " and the level check" : "") : "your level check") + ".</p></div>" : "") +
+    "<div class='upnext'><div class='top'><span class='gl' style='--c:#3d6df0'>" + ICON.train + "</span><span><small>Level " + (R ? R.lv : k) + "</small><b>" + esc(reg) + "</b></span></div><p class='muted' style='padding:0;margin:0 0 14px'>" + (R ? "You're in the middle of this one." : (due ? plural(due, "review") + ", then up" : "Up") + " to " + TEACH + " new places and a final check. Close enough at this level is " + GOAL[k] + " km.") + "</p><div class='acts'><button class='go' id='trStart'>" + (R ? "Continue" : trainedToday() ? "Train again" : "Start today's training") + "</button></div></div>" +
+    "<h4>Levels</h4><div class='group'>" + LEVELS.slice(1).map(([n, d], i) => { const x = i + 1, l = levels()[x], kn = knownIn(l); return "<button class='crow lev' data-level='" + x + "'" + (x === k ? " aria-current='true'" : "") + "><span class='num" + (x < k ? " done" : x === k ? " now" : "") + "'>" + (x < k ? ICON.check : x) + "</span><span class='nm'>" + n + "<small>" + d + "</small></span><em>" + kn.toLocaleString() + " of " + l.length.toLocaleString() + "</em></button>"; }).join("") + "</div><p class='muted'>Tap a level to train there instead.</p>" +
+    (rows.length ? "<h4>Where you lose points</h4><div class='group'>" + rows.map(([r, p, n]) => "<button class='crow' data-reg='" + esc(r) + "'><span class='nm'>" + esc(r) + "<small>" + plural(n, "place") + "</small></span>" + pts(p) + ICON.chev + "</button>").join("") + "</div><p class='muted'>Your average MapTap points on each place's latest guess. Tap a region to train it now.</p>" : "") +
+    (states.length ? "<h4>States worth learning</h4><div class='group has'>" + states.map(([co, p]) => "<button class='crow' data-open='" + esc(co) + "'>" + flagHtml(co) + "<span class='nm'>" + esc(co) + "<small>MapTap names the " + esc(course(co).tw) + " here</small></span>" + pts(p) + ICON.chev + "</button>").join("") + "</div>" : "") +
+    "<div class='btnrow'><button class='ghost' id='trAgain'>Retake the level check</button></div>";
+}
+$("pane-learn").addEventListener("click", e => {
+  const lv = e.target.closest("[data-level]"), rg = e.target.closest("[data-reg]");
+  if (e.target.closest("#trStart")) return setMode("train");
+  if (e.target.closest("#trAgain")) { newCheck(); return setMode("train"); }
+  if (lv) { const k = +lv.dataset.level; if (k === trainLevel()) return; T().pick = { t: Date.now(), lv: k }; if (T().run) T().run.over = 1; save(); renderPage(); toast("Training level " + k + " from now on"); }
+  if (rg) { newRun(rg.dataset.reg); setMode("train"); }
 });
 
 /* ================= picking up where you left off ================= */
@@ -3182,8 +3513,9 @@ function resumeQuiz(v) {
     setMode(v.mode); session = v.session; hud();
     return true;
   }
+  if (v.mode === "train" && (!trainRun() || trainRun().cur !== q.item.id)) return false;
   // An open round has to be the one the match or the Daily 5 is up to.
-  const at = m ? m.ids[m.sc.length] : v.mode === "daily" ? (dailyItems(dailyDay)[dailyState().sc.length] || {}).id : q.item.id;
+  const at = m ? m.ids[m.sc.length] : v.mode === "train" ? (trainRun() || {}).cur : v.mode === "daily" ? (dailyItems(dailyDay)[dailyState().sc.length] || {}).id : q.item.id;
   if (q.done ? v.mode === "daily" && !dailyItems(dailyDay).includes(q.item) : q.item.id !== at) { setMode(v.mode); return true; }
   mode = v.mode; session = v.session; recent.push(...v.recent);
   ask(q.item, q.tag);
@@ -3198,6 +3530,7 @@ function resumeLesson(v) {
   const l = v.L, C = l && l.spec.co ? course(l.spec.co) : null, g = l && l.group ? C.groups[l.spec.gi] : null;
   if (l && l.group && (!g || g.name !== l.group)) return false; // the course was regrouped since
   mode = "learn"; session = v.session; recent.push(...v.recent);
+  if (l && l.train && !trainRun()) return false;
   if (!l) { lResults(v.lDone); return true; }
   L = { ...l, C, g, t0: Date.now() - l.ms, wait: false };
   lOpen();
@@ -3222,7 +3555,7 @@ document.addEventListener("visibilitychange", () => {
 const busy = () => !!(L || lDone || mode === "study" || Q && (Q.guess || Q.hint || Q.done) || mode === "match" && S.match.cur?.sc.length || mode === "daily" || !$("modal").hidden || $("sheet").classList.contains("open"));
 
 /* ================= boot ================= */
-if (/[?&]debug\b/.test(location.search)) window.__wf = { stateLabel, placeOf, goHome, openTab, homeTap, lResults, flag, lAnswer, lGo, showSummary, map, BYID, labelPt, startLesson, openSheet, setMode, newMatch, matchScore, dailyItems, placePin, guess, onGo, ITEMS, pickEndless, pickReview, citiesOf, COUNTRY, REGIONS_BY_CO, studySelect, neutralView, course, lAsk, nextQuestion, get Q() { return Q; }, set Q(v) { Q = v; }, get L() { return L; }, get S() { return S; } };
+if (/[?&]debug\b/.test(location.search)) window.__wf = { trainLevel, trainRun, levels, estimate, pickRegion, newPlaces, anchorText, regOf, clearsLevel, newRun, renderHome, isPt, stateLabel, placeOf, goHome, openTab, homeTap, lResults, flag, lAnswer, lGo, showSummary, map, BYID, labelPt, startLesson, openSheet, setMode, newMatch, matchScore, dailyItems, placePin, guess, onGo, ITEMS, pickEndless, pickReview, citiesOf, COUNTRY, REGIONS_BY_CO, studySelect, neutralView, course, lAsk, nextQuestion, get Q() { return Q; }, set Q(v) { Q = v; }, get L() { return L; }, get S() { return S; } };
 if ("serviceWorker" in navigator && location.protocol === "https:") addEventListener("load", () => navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {}));
 /* Live updates: GitHub Pages lets browsers (and the iPhone app's web view) cache files for 10 minutes, so ask
    the server directly whether index.html or app.js changed. Opening the app on a stale copy reloads at once,

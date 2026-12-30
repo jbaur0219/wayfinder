@@ -1131,7 +1131,13 @@ const G = {
     const h = holo.make([HOT, [255, 214, 120], [214, 16, 120]]), el = mkEl("pin"); el.append(h.c); h.ll = ll;
     this.pin = new maplibregl.Marker({ opacityWhenCovered: "0", element: el, anchor: "center", draggable: true }).setLngLat(ll).addTo(map); this.pin._h = h; holo.add(h);
     const at = () => { const p = this.pin.getLngLat().wrap(); return h.ll = [p.lng, p.lat]; };
-    this.pin.on("drag", at); this.pin.on("dragend", () => { if (Q && !Q.done) Q.guess = at(); });
+    this.pin.on("drag", () => { if (Q && Q.done) this.pin.setLngLat(h.ll); else at(); }); // a finger still down when the answer shows can't carry it off
+    this.pin.on("dragend", () => { if (Q && !Q.done) Q.guess = at(); });
+  },
+  lockPin(ll) { // the answer is showing: the pin stays on the spot that was scored, and dragging it moves the map
+    if (!this.pin) return;
+    this.pin.setDraggable(false); this.pin.getElement().classList.add("set");
+    this.pin.setLngLat(ll); this.pin._h.ll = ll;
   },
   mark(ll, label, kind) { // kind: "hint" (yellow dot), "holo" (the answer to a guess) or a plain green dot
     const el = mkEl("ans", "<span class='dot" + (kind ? " " + kind : "") + "'></span>" + (label ? "<span class='tip'>" + esc(label) + "</span>" : ""));
@@ -1720,6 +1726,7 @@ function guess(giveUp) {
 }
 function reveal(it, g, res, again) { // again: the same answer put back on screen, nothing new to record
   if (mode === "daily" || mode === "match") paintRounds();
+  if (g) G.lockPin(g);
   const pts = g ? [g] : [];
   let title, line = ""; // how close it was, then what you picked or where it is. The name itself stays at the top.
   if (isPt(it)) {

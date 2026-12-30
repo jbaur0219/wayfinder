@@ -64,11 +64,17 @@ const NOT_CAPITAL = [
   "Zambia|Livingstone"
 ];
 const CAPITAL = [
+  // the biggest city, no longer the national capital (see NATIONAL)
+  "Benin|Cotonou", "Burundi|Bujumbura", "Equatorial Guinea|Malabo", "Ivory Coast|Abidjan", "Tanzania|Dar es Salaam",
   "Somalia|Hargeisa", // the source has it as the capital of Somaliland
   "Turkey|Adapazarı", "DR Congo|Kolwezi", "DR Congo|Tshikapa", "France|Strasbourg", "Indonesia|Gorontalo", "Japan|Fukuoka", "Japan|Sapporo",
   // regional centers. Bacolod shares Negros with Dumaguete; Bangsamoro is still run from Cotabato while its new seat in Parang is built (August 2026).
   "Philippines|Bacolod", "Philippines|Baguio", "Philippines|Cagayan de Oro", "Philippines|Cebu", "Philippines|Cotabato", "Philippines|Davao", "Philippines|Iloilo", "Philippines|Legazpi", "Philippines|Tacloban"
 ];
+
+// National capitals the source has wrong. Burundi moved to Gitega in 2019 and Equatorial Guinea to Ciudad de la Paz in January 2026. Jakarta is
+// still Indonesia's (Constitutional Court, May 2026), and Colombo stays: Sri Lanka's government sits there, only parliament is in Kotte.
+const NATIONAL = ["Benin|Porto-Novo", "Burundi|Gitega", "Equatorial Guinea|Ciudad de la Paz", "Tanzania|Dodoma"];
 
 // Ghosts and strays: the whole row is replaced, or dropped when null. Columns as in cities.json.
 const ROW = {
@@ -100,6 +106,9 @@ const ROW = {
   "Saudi Arabia|Al Hillah": null // a village carrying the population of Al Hillah, Iraq
 };
 const ADD = [
+  // national capitals that were missing here or only in the towns list
+  ["Gitega", "Burundi", "Gitega", -3.4271, 29.9246, 135000, 2, 1], ["Dodoma", "Tanzania", "Dodoma", -6.1791, 35.7468, 765179, 2, 1],
+  ["Ciudad de la Paz", "Equatorial Guinea", "Djibloho", 1.5995, 10.8268, 2000, 4, 1],
   ["Maradi", "Niger", "Maradi", 13.5, 7.102, 232555, 4, 2], // was hidden behind the ghost Niamey
   // Capitals missing from the source, for the countries redrawn in 2026 (positions and populations from GeoNames, 0 = unknown).
   ["Cao Bằng", "Vietnam", "Cao Bằng", 22.666, 106.258, 41112, 4, 2], ["Lai Châu", "Vietnam", "Lai Châu", 22.396, 103.458, 0, 4, 2],
@@ -261,7 +270,23 @@ const TOWN_NAME = {
 // Region names that are wrong or misspelled in borders.json. Key "Country|Old name". app.js moves saved progress to the new names (RENAMED).
 const REGION_NAME = {
   "Peru|Cusco Departament": "Cusco", "Ukraine|Autonomous Republic of Crimea": "Crimea", "Czechia|Plzeň-": "Plzeň",
-  "Ecuador|Napo": "Tungurahua", "Ecuador|Tungurahua": "Napo" // the two outlines had each other's name
+  "Ecuador|Napo": "Tungurahua", "Ecuador|Tungurahua": "Napo", // the two outlines had each other's name
+  "Mexico|Mexico": "Mexico City", "France|Provence-Alpes-Côte-d'Azur": "Provence-Alpes-Côte d'Azur"
+};
+// What a region is called on its question card ("Region in France"), where borders.json has it wrong: a leftover from the smaller units it was
+// joined from (France, Italy), a kind abolished since (Colombia, Myanmar, Mexico) or a plain mistake. Key "Country|kind" for every region of
+// that kind, or "Country|Region name" for one, which wins. Names are the corrected ones. Checked against ISO 3166-2 (December 2026).
+const REGION_TYPE = {
+  "France|Metropolitan department": "Region", "Italy|Province": "Region",
+  "Colombia|Intendancy": "Department", "Colombia|Commissiary": "Department", "Colombia|Bogotá": "Capital District",
+  "Myanmar|Division": "Region", "New Zealand|Regional Council": "Region", "New Zealand|Unitary Authority": "Region",
+  "Poland|Voivodeship|Province": "Voivodeship", "Russia|Autonomous Province": "Autonomous Okrug", "Russia|Sakha Republic": "Republic",
+  "Russia|Kamchatka Krai": "Territory", "Russia|Zabaykalsky Krai": "Territory", "Russia|Moscow (city)": "Federal City",
+  "South Korea|South Jeolla": "Province", "South Korea|North Gyeongsang": "Province",
+  "Mongolia|Darkhan-Uul": "Province", "Mongolia|Orkhon": "Province", "Mongolia|Govisümber": "Province",
+  "Argentina|Tierra del Fuego": "Province", "Mexico|Mexico City": "City", "Peru|Callao": "Constitutional Province", "Japan|Hokkaidō": "Prefecture",
+  "Nigeria|Federal Capital Territory": "Capital Territory", "Czechia|Prague": "Capital City", "Thailand|Bangkok": "Capital City",
+  "Ukraine|Kyiv (city)": "City with special status", "Pakistan|Centrally Administered Area": "Administrative territory", "Norway|Bouvet Island": "Dependent territory", "Ukraine|Kherson": "Region"
 };
 // Country names in the source that are abbreviated, unclear or not the usual English one. Applied to cities.json and borders.json before anything
 // else, so every other table and every data file uses the right name. app.js carries saved progress over (RENAMED_COUNTRIES).
@@ -278,4 +303,4 @@ const COUNTRY_NAME = {
   "Fr. S. Antarctic Lands": "French Southern and Antarctic Lands", "St-Barthélemy": "Saint Barthélemy", "St-Martin": "Saint Martin",
   "St. Pierre and Miquelon": "Saint Pierre and Miquelon"
 };
-module.exports = { COUNTRY_NAME, REGION, NOT_CAPITAL, CAPITAL, ROW, ADD, MOVE, REGION_NAME, CITY_NAME, TOWN_NAME };
+module.exports = { COUNTRY_NAME, REGION, NOT_CAPITAL, CAPITAL, NATIONAL, ROW, ADD, MOVE, REGION_NAME, REGION_TYPE, CITY_NAME, TOWN_NAME };

@@ -7,15 +7,26 @@ Live: https://jbaur0219.github.io/wayfinder/
 ## Home
 A tab bar with four places: **Play** (the globe, what to ask and where, and Daily, Review and Match), **Learn** (courses and memory tools), **Explore** (the free map) and **Progress**. A round or a lesson takes the whole screen, with an X that leads back to the tab it came from. Tapping a country on the globe plays just that one; tapping Play again goes back to the whole world. Home doesn't mark places that are due or missed, so it gives no answers away.
 
-Until today's Daily is finished it leads: it has its own card at the top of Home with the blue button (and the Enter key), and Endless turns gray below it. The first opening of a day goes to Home even if you left off somewhere else (`newDay` in `app.js`), unless you were well into a lesson or map test. Once the Daily is done, Home is back to normal with your score on the Daily tile.
+Until today's Daily is finished it leads: it has its own card at the top of Home with the blue button (and the Enter key), and Endless turns gray below it. The first opening of a day goes to Home even if you left off somewhere else (`newDay` in `app.js`), unless you were well into a lesson or map test. Once the Daily is done, today's training leads the same way, and after that Home is back to normal (`leads` in `app.js`).
 
 ## Modes
+- **Training**: the guided daily session, see below.
 - **Endless**: tap the globe to place each named place and get 0-100 points. Only places you have not been asked yet.
 - **Match**: five rounds from famous to obscure, scored out of 1,000 (rounds count 1, 1, 2, 3, 3). Asks cities, small towns, landmarks and a few nature places, and picks a continent and country first so big countries don't crowd out the rest. No hints.
 - **Review**: places that are due, the ones you are closest to forgetting first, then weak spots.
 - **Daily**: five random cities a day, the same for everyone, each round harder than the last, scored out of 500, with a shareable result. The question is just the city and its country. The cities come from five hand-sorted lists in `daily-data.js`, by how well known they are, and one only returns once its list has run out (about 70 days for the famous ones, nearly a year for the hardest).
 - **Sharing** a finished Daily or Match: a short text with each round's points and a face for how it went, then the total and the address, which chats show as a card (`og.jpg`). It names no city. A phone opens its share menu, a computer copies.
 - **Explore**: satellite imagery with names, city dots and your progress colored in. Search anything and fly to it.
+
+## Training
+The guided path for getting good at MapTap, one button a day (Home, and its own page in Learn).
+- **Level check**: three guesses a round starting at round 2, up while they average 90 points or more, down to round 1 otherwise, 12 at most. Skipping it starts at level 1.
+- **Six levels**: 1 to 5 are the cities in the five lists of `daily-data.js`, which follow MapTap's rounds, with landmarks from level 3 up; 6 is every other city and town. A level is cleared when 9 of the last 10 first tries in it were close enough, or 85% of it is known. How close is close enough goes from 350 km (level 1) to 150 km (level 5), in the right country (`GOAL`). These numbers are our own choices, not MapTap's.
+- **A session**: up to 8 places due for review, then new places asked before anything is explained until 5 are missed (12 at most), a lesson on only the missed ones, and those again from the whole globe. One new place in each session comes from a skipped level, to find holes. The lesson measures each place from the nearest city you know (`anchorOf`), then asks with borders on.
+- **Which region**: the one where practice is worth most: how often MapTap asks it, times the points you lose there, resting regions from the last three sessions (`pickRegion`).
+- **Estimated MapTap score**: your average in each round over the last ten Daily and Match games and the level check, weighted 1, 1, 2, 3, 3. A round without data is guessed from its neighbor.
+- An answer close enough for your level counts as right in Review too, as a "hard" one when our strict score says miss, so newcomers don't drown in reviews. Places in today's Daily aren't asked until it is played.
+- Saved in `S.train` as one entry per thing, each with a time `t`, so two devices can be merged entry by entry; `pt` on a place is its latest MapTap points.
 
 ## Learn
 Guided courses for every country's states/provinces and their main cities. Each country is split into small named groups of neighbors (4 to 7). A lesson goes:

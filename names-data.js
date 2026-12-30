@@ -355,7 +355,7 @@ regions: {
   "Hauts-de-France": "'Upper France' = the far north (the top of the map), against Belgium.",
   "Nouvelle-Aquitaine": "From Latin 'aqua' = water, probably: the land of waters, the whole south-west Atlantic coast.",
   "Occitanie": "Land of the 'langue d'oc', where people said 'oc' for yes. The south, along the Mediterranean.",
-  "Provence-Alpes-Côte-d'Azur": "Provence = the Roman 'Provincia', Rome's first province beyond the Alps. Côte d'Azur = blue coast.",
+  "Provence-Alpes-Côte d'Azur": "Provence = the Roman 'Provincia', Rome's first province beyond the Alps. Côte d'Azur = blue coast.",
   "Normandy": "Land of the Normans, the 'north men' (Vikings) who settled here. The Channel coast.",
   "Brittany": "Named for Britons who sailed over from Britain in the 400s-500s. The peninsula on the west tip.",
   "Grand Est": "'Big East': the whole eastern border with Germany, Belgium, Luxembourg and Switzerland.",

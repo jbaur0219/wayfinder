@@ -56,7 +56,7 @@ module.exports = [
   ["Baffin Bay", "Bay", 2, "Baffin Bay", "Between Baffin Island and Greenland, north of the Labrador Sea."],
   ["Chesapeake Bay", "Bay", 2, "Chesapeake Bay", "The long inlet that splits Maryland in two and opens to the ocean in Virginia."],
   ["Bay of Fundy", "Bay", 2, "Bay of Fundy", "Between New Brunswick and Nova Scotia. It has the highest tides in the world."],
-  ["Río de la Plata", "Gulf", 2, "Río de la Plata", "The funnel between Buenos Aires and Montevideo."]
+  ["Río de la Plata", "Estuary", 2, "Río de la Plata", "The funnel between Buenos Aires and Montevideo."]
 ]},
 { n: "Straits: the big ones", items: [
   ["Strait of Gibraltar", "Strait", 1, "Strait of Gibraltar", "Between Spain and Morocco: the door from the Atlantic to the Mediterranean."],

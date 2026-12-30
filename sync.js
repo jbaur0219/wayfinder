@@ -5,7 +5,7 @@
 window.WFSync = (() => {
   "use strict";
   // Public by design: these only say which project to talk to. What anyone may read or write is decided by tools/firebase/database.rules.json.
-  const CONFIG = { key: "", db: "" };
+  const CONFIG = { key: "AIzaSyDN9uQK7xPsLHJW80CYz_FLYOLdeF1G7z8", db: "https://wayfinder-6eb14-default-rtdb.firebaseio.com" };
   const AUTH = "https://identitytoolkit.googleapis.com/v1/accounts:", TOKEN = "https://securetoken.googleapis.com/v1/token";
 
   /* ---------- combining two devices ----------

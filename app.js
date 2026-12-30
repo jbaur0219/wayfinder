@@ -693,7 +693,7 @@ const map = new maplibregl.Map({
       { id: "hl-fill", type: "fill", source: "hl", filter: ["in", ["geometry-type"], ["literal", ["Polygon", "MultiPolygon"]]], paint: { "fill-color": ["get", "c"], "fill-opacity": 0.2 } },
       { id: "hl-line", type: "line", source: "hl", layout: LINE_LAYOUT, paint: { "line-color": ["get", "c"], "line-width": ZW(["*", 2, ["get", "w"]], ["*", 2.6, ["get", "w"]], ["*", 3.4, ["get", "w"]]) } },
       { id: "ref", type: "raster", source: "ref", layout: { visibility: "none" }, paint: { "raster-fade-duration": 200, "raster-opacity-transition": { duration: 160 } } },
-      { id: "line", type: "line", source: "line", layout: { "line-cap": "round" }, paint: { "line-color": "#fff", "line-width": 2.2, "line-dasharray": [1.5, 2] } },
+      { id: "line", type: "line", source: "line", layout: { "line-cap": "round" }, paint: { "line-color": "#04070f", "line-opacity": 0.45, "line-width": 3.2, "line-blur": 2 } }, // the shadow under the arc
       { id: "dots", type: "circle", source: "cities", layout: { visibility: "none" }, paint: {
         // from far out only the biggest cities, the rest as you come closer
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, ["case", ["<=", ["get", "tier"], 1], 2.4, 0], 3, ["case", ["<=", ["get", "tier"], 1], 3.4, ["<=", ["get", "tier"], 2], 2.2, 0], 4.5, ["case", ["<=", ["get", "tier"], 2], 4.2, ["<=", ["get", "tier"], 3], 2.8, 0], 6, ["case", ["<=", ["get", "tier"], 2], 5, 3], 10, 6],
@@ -930,31 +930,135 @@ const ptOf = it => isPt(it) ? [it.lon, it.lat] : d3.geoCentroid(it.f);
 
 /* ================= map helpers ================= */
 const mkEl = (cls, html) => { const d = document.createElement("div"); d.className = cls; if (html) d.innerHTML = html; return d; };
-const PINS = {
-  dot: '<svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="8.4" fill="#fff"/><circle cx="22" cy="22" r="5.9" fill="#ff5a36"/></svg>',
-  ring: '<svg viewBox="0 0 44 44" fill="none"><circle cx="22" cy="22" r="12" stroke="#000" stroke-opacity=".4" stroke-width="4"/><circle cx="22" cy="22" r="12" stroke="#fff" stroke-width="2.4"/><circle cx="22" cy="22" r="3.9" fill="#fff"/><circle cx="22" cy="22" r="2.7" fill="#ff5a36"/></svg>',
-  slim: '<svg viewBox="0 0 44 44"><ellipse cx="22" cy="22" rx="3.6" ry="1.7" fill="#000" fill-opacity=".45"/><path d="M22 22V4" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><circle cx="22" cy="0" r="7.6" fill="#fff"/><circle cx="22" cy="0" r="5.6" fill="#ff5a36"/></svg>',
-  cross: '<svg viewBox="0 0 44 44" fill="none" stroke-linecap="round"><path id="x" d="M22 7.5V15M22 29V36.5M7.5 22H15M29 22H36.5" stroke="#000" stroke-opacity=".45" stroke-width="4.6"/><path d="M22 7.5V15M22 29V36.5M7.5 22H15M29 22H36.5" stroke="#fff" stroke-width="2.4"/><circle cx="22" cy="22" r="3.9" fill="#fff"/><circle cx="22" cy="22" r="2.7" fill="#ff5a36"/></svg>'
+/* The hologram that marks a spot: a cone of light whose tip touches the exact point, rings around it, and a crystal turning above.
+   It is a small 3D model drawn on its own canvas, so it can sit in an ordinary draggable marker. It stands up from the globe and leans
+   outward with it, but never points straight at you: from right above, a pole on a globe is only a dot. */
+const holo = {
+  H: 34, set: new Set(), raf: 0, arc: null,
+  // Which way "up from the ground" points on the screen at a place: x right, y up, z toward you.
+  up(ll) {
+    const r = Math.PI / 180, c = map.getCenter(), v = (lng, lat) => [Math.cos(lat * r) * Math.cos(lng * r), Math.cos(lat * r) * Math.sin(lng * r), Math.sin(lat * r)];
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], p = v(ll[0], ll[1]), l = c.lng * r, f = c.lat * r, b = map.getBearing() * r, t = map.getPitch() * r;
+    const e = dot(p, [-Math.sin(l), Math.cos(l), 0]), n = dot(p, [-Math.sin(f) * Math.cos(l), -Math.sin(f) * Math.sin(l), Math.cos(f)]), z = dot(p, v(c.lng, c.lat));
+    const x = e * Math.cos(b) - n * Math.sin(b), y = e * Math.sin(b) + n * Math.cos(b), yy = y * Math.cos(t) + z * Math.sin(t), zz = z * Math.cos(t) - y * Math.sin(t);
+    const a = (44 + 0.3 * Math.max(-80, Math.min(80, Math.atan2(yy, Math.max(zz, 0.05)) / r))) * r, nx = x * 0.62, k = Math.sqrt(1 - nx * nx);
+    return [nx, Math.sin(a) * k, Math.cos(a) * k];
+  },
+  // False for places behind the camera: close in with the map tilted, those would land on the screen upside down.
+  ahead(ll) {
+    const t = map.getPitch(); if (!t) return true;
+    const c = map.getCenter(), r = Math.PI / 180, R = 512 * 2 ** map.getZoom() / (2 * Math.PI) / Math.cos(c.lat * r), k = d3.geoDistance(ll, [c.lng, c.lat]);
+    const la = c.lat * r, lb = ll[1] * r, dl = (ll[0] - c.lng) * r, az = Math.atan2(Math.sin(dl) * Math.cos(lb), Math.cos(la) * Math.sin(lb) - Math.sin(la) * Math.cos(lb) * Math.cos(dl)) - map.getBearing() * r;
+    const y = Math.sin(k) * Math.cos(az) * R, D = map.transform.cameraToCenterDistance;
+    return D + (1 - Math.cos(k)) * R * Math.cos(t * r) + y * Math.sin(t * r) > D * 0.2;
+  },
+  make([rgb, warm, deep]) {
+    const c = document.createElement("canvas"), px = Math.min(3, devicePixelRatio || 1); c.className = "holo"; c.width = c.height = 128 * px;
+    return { c, g: c.getContext("2d"), px, rgb, warm, deep, ll: null, t0: performance.now() };
+  },
+  add(h) { this.set.add(h); this.draw(h, performance.now()); this.run(); },
+  drop(h) { this.set.delete(h); },
+  run() {
+    if (this.raf) return;
+    const step = t => {
+      this.raf = 0;
+      if (!this.set.size && !this.arc) return;
+      for (const h of this.set) this.draw(h, t);
+      if (this.arc && !map.isMoving()) this.drawArc(t);
+      if (!dur(1)) { if (!this.still) { this.still = true; map.on("move", () => { if (!dur(1)) this.run(); }); } return; } // reduced motion: one still picture, redrawn only when the map moves
+      this.raf = requestAnimationFrame(step);
+    };
+    this.raf = requestAnimationFrame(step);
+  },
+  draw(h, now) {
+    const { g, px, rgb, warm, deep } = h, calm = !dur(1), T = calm ? 0.9 : now / 1000, age = calm ? 9 : Math.max(0, (now - h.t0) / 1000);
+    const N = this.up(h.ll), q = Math.hypot(N[0], N[1]) || 1, U = [N[1] / q, -N[0] / q, 0], V = [N[1] * U[2] - N[2] * U[1], N[2] * U[0] - N[0] * U[2], N[0] * U[1] - N[1] * U[0]];
+    const P = (x, y, z) => [64 + x * U[0] + y * V[0] + z * N[0], 64 - (x * U[1] + y * V[1] + z * N[1]), x * U[2] + y * V[2] + z * N[2]];
+    const col = (a, w = 0) => "rgba(" + rgb.map(v => Math.round(v + (255 - v) * w)) + "," + a + ")", out = k => 1 - Math.pow(1 - Math.min(1, Math.max(0, k)), 3);
+    const ring = (r, z, a0 = 0, a1 = 6.2832) => { g.beginPath(); const n = Math.max(6, Math.ceil((a1 - a0) * 7)); for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n, p = P(Math.cos(a) * r, Math.sin(a) * r, z); i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); } };
+    const ink = (s, w) => { g.strokeStyle = s; g.lineWidth = w; g.stroke(); };
+    g.setTransform(px, 0, 0, px, 0, 0); g.clearRect(0, 0, 128, 128); g.lineCap = "round"; g.lineJoin = "round";
+    const open = out(age / 0.45), rise = out((age - 0.08) / 0.5), H = this.H;
+    // rings spreading over the ground
+    for (let i = 0; i < 2; i++) { const k = calm ? 0.45 : ((age / 2.4 + i / 2) % 1), a = (1 - k) * 0.6 * open; if (calm && i) break; ring(5 + 19 * out(k), 0); ink(col(a, 0.25), 1.3); }
+    if (age < 0.6) { const k = out(age / 0.6); ring(4 + 34 * k, 0); ink(col(1 - k, 0.6), 2.4); }
+    // the sight around the exact spot: a fine ring with three arcs turning on it
+    const R = 11 * open; ring(R, 0); g.fillStyle = "rgba(4,8,16,.22)"; g.fill(); ink("rgba(0,0,0,.4)", 3); ring(R, 0); ink(col(0.8, 0.15), 1);
+    for (let i = 0; i < 3; i++) { const a = T * 1.1 + i * 2.0944; ring(R, 0, a, a + 0.95); ink(col(1, 0.3), 2.3); }
+    // the cone of light, tip on the spot
+    const top = (H - 8) * rise, wide = 8 * rise, tip = P(0, 0, 0), mid = P(0, 0, top), s = Math.abs(N[2]);
+    if (rise > 0.02) {
+      const L = P(-wide, 0, top), E = P(wide, 0, top), lg = g.createLinearGradient(tip[0], tip[1], mid[0], mid[1]);
+      lg.addColorStop(0, col(1, 0.45)); lg.addColorStop(0.35, col(0.62)); lg.addColorStop(1, col(0.2));
+      g.beginPath(); g.moveTo(tip[0], tip[1]); g.lineTo(L[0], L[1]); g.ellipse(mid[0], mid[1], wide, wide * s, Math.atan2(E[1] - L[1], E[0] - L[0]), Math.PI, 0, true); g.closePath(); g.fillStyle = lg; g.fill();
+      for (let i = 0; i < 4; i++) { const k = (T * 0.55 + i / 4) % 1; ring(wide * k, top * k); ink(col(0.75 * Math.sin(k * Math.PI), 0.55), 0.9); } // scan lines climbing it
+      g.beginPath(); g.moveTo(L[0], L[1]); g.lineTo(tip[0], tip[1]); g.lineTo(E[0], E[1]); ink(col(0.5, 0.4), 0.8);
+    }
+    g.beginPath(); g.arc(tip[0], tip[1], 2.9, 0, 6.2832); g.fillStyle = "rgba(0,0,0,.5)"; g.fill(); g.beginPath(); g.arc(tip[0], tip[1], 2, 0, 6.2832); g.fillStyle = "#fff"; g.fill();
+    // the crystal
+    const z = H * rise + (calm ? 0 : Math.sin(T * 2.1) * 1.1) + 1, r = 8 * rise, o = P(0, 0, z), a = T * 1.25;
+    if (r < 0.3) return;
+    const glow = g.createRadialGradient(o[0], o[1], 0, o[0], o[1], 17 * rise); glow.addColorStop(0, col(0.6)); glow.addColorStop(1, col(0)); g.fillStyle = glow; g.beginPath(); g.arc(o[0], o[1], 17 * rise, 0, 6.2832); g.fill();
+    const rim = [0, 1, 2, 3].map(i => P(Math.cos(a + i * 1.5708) * r, Math.sin(a + i * 1.5708) * r, z)), hi = P(0, 0, z + r * 1.35), lo = P(0, 0, z - r * 1.35), faces = [];
+    for (let i = 0; i < 4; i++) for (const c of [hi, lo]) faces.push([rim[i], rim[(i + 1) % 4], c]);
+    const depth = f => f[0][2] + f[1][2] + f[2][2];
+    faces.sort((m, n) => depth(m) - depth(n)).forEach((f, i) => {
+      const u = [f[1][0] - f[0][0], f[1][1] - f[0][1], f[1][2] - f[0][2]], v = [f[2][0] - f[0][0], f[2][1] - f[0][1], f[2][2] - f[0][2]];
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], m = Math.hypot(...n) || 1, lit = Math.abs(n[0] * -0.45 + n[1] * -0.65 + n[2] * 0.6) / m;
+      g.beginPath(); f.forEach((p, k) => k ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath();
+      const k = lit * 2 - 1, to = k > 0 ? warm : deep; // facets shift color as they turn, the way a hologram does
+      g.fillStyle = "rgba(" + rgb.map((v, j) => Math.round(v + (to[j] - v) * Math.abs(k))) + "," + (i < 4 ? 0.55 : 0.72) + ")"; g.fill(); ink("rgba(255,255,255," + (i < 4 ? 0.25 : 0.9) + ")", i < 4 ? 0.6 : 0.85);
+    });
+  },
+  /* The arc of light from your spot to the answer, standing up off the globe. A faint shadow stays on the ground below it (the "line" layer). */
+  showArc(a, b, from, to, h0, h1) {
+    this.hideArc();
+    if (!this.sky) { this.sky = document.createElement("canvas"); this.sky.className = "sky"; map.getCanvas().after(this.sky); map.on("render", () => { if (this.arc) this.drawArc(performance.now()); }); }
+    const ip = d3.geoInterpolate(a, b); this.arc = { pts: Array.from({ length: 65 }, (_, i) => ip(i / 64)), from, to, h0, h1, t0: performance.now() };
+    this.run();
+  },
+  hideArc() { this.arc = null; if (this.sky) this.sky.width = this.sky.height = 0; },
+  drawArc(now) {
+    const c = this.sky, m = map.getCanvas(), w = m.clientWidth, h = m.clientHeight, px = Math.min(2, devicePixelRatio || 1), A = this.arc, g = c.getContext("2d");
+    if (c.width !== Math.round(w * px) || c.height !== Math.round(h * px)) { c.width = Math.round(w * px); c.height = Math.round(h * px); c.style.width = w + "px"; c.style.height = h + "px"; }
+    g.setTransform(px, 0, 0, px, 0, 0); g.clearRect(0, 0, w, h); g.lineCap = "round";
+    const flat = A.pts.map(p => map.project(p)); let len = 0; for (let i = 1; i < 65; i++) len += Math.hypot(flat[i].x - flat[i - 1].x, flat[i].y - flat[i - 1].y);
+    const tall = Math.min(130, len * 0.3), calm = !dur(1), age = calm ? 99 : (now - A.t0) / 1000, seen = A.pts.map(p => this.ahead(p) && !map.transform.isLocationOccluded(new maplibregl.LngLat(p[0], p[1])));
+    const P = flat.map((q, i) => { const k = i / 64, u = this.up(A.pts[i]), z = A.h0 + (A.h1 - A.h0) * k + tall * 4 * k * (1 - k); return [q.x + u[0] * z, q.y - u[1] * z]; });
+    const col = (k, a, wh = 0) => "rgba(" + A.from.map((v, i) => { const c = v + (A.to[i] - v) * k; return Math.round(c + (255 - c) * wh); }) + "," + a + ")";
+    const end = 64 * (1 - Math.pow(1 - Math.min(1, age / 0.9), 3)), n = Math.floor(end);
+    const path = (style, lw) => { // short strokes, so the color can run from one end to the other
+      g.lineWidth = lw;
+      for (let i = 0; i < n; i += 4) { const e = Math.min(n, i + 4); g.beginPath(); let on = false; for (let j = i; j <= e; j++) { if (!seen[j]) { on = false; continue; } on ? g.lineTo(P[j][0], P[j][1]) : g.moveTo(P[j][0], P[j][1]); on = true; } g.strokeStyle = style((i + 2) / 64); g.stroke(); }
+    };
+    g.lineCap = "butt"; path(() => "rgba(0,0,0,.28)", 5); path(k => col(k, 0.28), 7); path(k => col(k, 0.95, 0.35), 2.2); g.lineCap = "round";
+    if (calm) return;
+    const head = age < 0.9 ? end : ((age - 0.9) / 1.9 % 1) * 78; // a spark runs along it, again and again
+    for (let i = 0; i < 12; i++) { const j = Math.floor(head - i), k = 1 - i / 12; if (j < 1 || j > 64 || !seen[j]) continue; g.beginPath(); g.moveTo(P[j - 1][0], P[j - 1][1]); g.lineTo(P[j][0], P[j][1]); g.strokeStyle = "rgba(255,255,255," + k * 0.95 + ")"; g.lineWidth = 1 + 3 * k; g.stroke(); }
+  }
 };
-PINS.cross = PINS.cross.replace(' id="x"', "");
-const PIN_KIND = new URLSearchParams(location.search).get("pin") || "dot", PIN_SVG = PINS[PIN_KIND] || PINS.dot;
+const HOT = [255, 90, 54], GREEN = [64, 214, 132], PALE = [225, 236, 255];
 const G = {
   pin: null, marks: [],
   src(id, data) { const s = map.getSource(id); if (s) s.setData(data); },
-  clear() { if (this.pin) this.pin.remove(); this.pin = null; this.marks.forEach(m => m.remove()); this.marks = []; this.src("hl", EMPTY); this.noLine(); },
-  lineRaf: 0, noLine() { cancelAnimationFrame(this.lineRaf); this.src("line", EMPTY); },
+  clear() { if (this.pin) { holo.drop(this.pin._h); this.pin.remove(); } this.pin = null; this.marks.forEach(m => { if (m._h) holo.drop(m._h); m.remove(); }); this.marks = []; this.src("hl", EMPTY); this.noLine(); },
+  lineRaf: 0, noLine() { cancelAnimationFrame(this.lineRaf); this.src("line", EMPTY); holo.hideArc(); },
   setPin(ll) {
-    if (this.pin) { this.pin.setLngLat(ll); return; }
-    this.pin = new maplibregl.Marker({ element: mkEl("pin", PIN_SVG), anchor: "center", draggable: true }).setLngLat(ll).addTo(map);
-    this.pin.on("dragend", () => { if (Q && !Q.done) { const p = this.pin.getLngLat().wrap(); Q.guess = [p.lng, p.lat]; } });
+    if (this.pin) { this.pin.setLngLat(ll); this.pin._h.ll = ll; this.pin._h.t0 = performance.now(); return holo.run(); }
+    const h = holo.make([HOT, [255, 214, 120], [214, 16, 120]]), el = mkEl("pin"); el.append(h.c); h.ll = ll;
+    this.pin = new maplibregl.Marker({ opacityWhenCovered: "0", element: el, anchor: "center", draggable: true }).setLngLat(ll).addTo(map); this.pin._h = h; holo.add(h);
+    const at = () => { const p = this.pin.getLngLat().wrap(); return h.ll = [p.lng, p.lat]; };
+    this.pin.on("drag", at); this.pin.on("dragend", () => { if (Q && !Q.done) Q.guess = at(); });
   },
-  mark(ll, label, hint) {
-    const el = mkEl("ans", "<span class='dot" + (hint ? " hint" : "") + "'></span>" + (label ? "<span class='tip'>" + esc(label) + "</span>" : ""));
-    this.marks.push(new maplibregl.Marker({ opacityWhenCovered: "0", element: el, anchor: "left", offset: [-8, 0] }).setLngLat(ll).addTo(map));
+  mark(ll, label, kind) { // kind: "hint" (yellow dot), "holo" (the answer to a guess) or a plain green dot
+    const el = mkEl("ans", "<span class='dot" + (kind ? " " + kind : "") + "'></span>" + (label ? "<span class='tip'>" + esc(label) + "</span>" : ""));
+    const m = new maplibregl.Marker({ opacityWhenCovered: "0", element: el, anchor: "left", offset: [-9, 0] }).setLngLat(ll).addTo(map); this.marks.push(m);
+    if (kind === "holo") { const h = m._h = holo.make([GREEN, [190, 255, 150], [0, 132, 190]]); h.ll = ll; h.t0 += dur(650); el.firstChild.append(h.c); holo.add(h); }
   },
   shapes(list) { this.src("hl", { type: "FeatureCollection", features: list.map(([f, c]) => ({ type: "Feature", geometry: f.geometry, properties: { c, w: f.geometry.type === "MultiLineString" ? 1.7 : 1 } })) }); }, // rivers need a bolder line
-  line(a, b) { // draws itself from your pin to the answer
+  line(a, b, lift = 0) { // draws itself from your pin to the answer
     if (!S.opt.line) return;
+    holo.showArc(a, b, this.pin ? HOT : PALE, this.pin ? GREEN : PALE, this.pin ? holo.H : 0, lift);
     const ip = d3.geoInterpolate(a, b), pts = []; for (let i = 0; i <= 64; i++) pts.push(ip(i / 64));
     const draw = n => this.src("line", { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: pts.slice(0, n) } });
     cancelAnimationFrame(this.lineRaf);
@@ -968,7 +1072,7 @@ const G = {
     if (view === "play") return { top: at("hhead").bottom + 12 - up, bottom: Math.max(60, innerHeight - at("home").top + 16 + up), left: 30, right: 30 };
     if (view === "result") return { top: 90, bottom: Math.min(innerHeight * 0.7, at("modalBox").height + 40), left: 40, right: 40 };
     const top = Math.max(at("card").bottom, at("searchWrap").bottom, 60) + 16;
-    const tall = Q && Q.done && Q.guess && innerHeight > 600 ? 24 : 0; // the pin stands above its point, and the map buttons sit at the right
+    const tall = Q && Q.done && Q.guess && innerHeight > 600 ? 34 : 0; // the hologram stands above its point, and the map buttons sit at the right
     return { top: top + tall, bottom: Math.max(dock() + 20, 60), left: Q && Q.done ? 44 : 24, right: Q && Q.done || view === "explore" ? 84 : 24 };
   },
   fitLL(b, ms = 1300, maxZoom = 16, padOver = null) {
@@ -1520,14 +1624,14 @@ function reveal(it, g, res, again) { // again: the same answer put back on scree
   let title, line = ""; // how close it was, then what you picked or where it is. The name itself stays at the top.
   if (isPt(it)) {
     const at = [it.lon, it.lat]; pts.push(at);
-    if (g) G.line(g, at);
-    G.mark(at, it.n);
+    if (g) G.line(g, at, holo.H);
+    G.mark(at, it.n, "holo");
     title = res.dist == null ? "Here it is" : res.dist < 15 ? "Right on it" : fmtKm(res.dist) + " away";
     if (it.a1 && it.a1 !== it.n && bareName(it) === it.n && (!stateLabel(it) || it.co === "United Kingdom")) line = "In " + esc(it.a1) + ".";
   } else if (it.kind === "nature") {
     const tapped = g && !res.inside ? natAt(g, ITEMS.filter(x => x.kind === "nature" && x.g === it.g && x !== it)) : null;
     G.shapes(tapped ? [[tapped.f, "#ff6b57"], [it.f, "#43d39a"]] : [[it.f, "#43d39a"]]);
-    G.mark(labelPt(it), it.n);
+    G.mark(labelPt(it), it.n, "holo");
     pts.push(...answerPts(it));
     title = res.inside ? "Right on it" : res.dist == null ? "Here it is" : fmtKm(res.dist) + " away";
     if (tapped) line = "You picked " + esc(tapped.n) + ".";
@@ -1566,7 +1670,7 @@ function useHint() {
     else txt = "It's in the <strong>" + compass([it.lon, it.lat], c) + "</strong> of " + esc(it.co) + ".";
   } else if (it.kind === "region") {
     const big = ITEMS.filter(x => x.kind === "city" && x.co === it.co && x.a1 === it.n && norm(x.n) !== norm(it.n)).sort((a, b) => b.pop - a.pop)[0];
-    if (big) { G.mark([big.lon, big.lat], bareName(big), true); txt = "Its largest city is <strong>" + esc(bareName(big)) + "</strong> (marked)."; }
+    if (big) { G.mark([big.lon, big.lat], bareName(big), "hint"); txt = "Its largest city is <strong>" + esc(bareName(big)) + "</strong> (marked)."; }
     else txt = "It's in the <strong>" + compass(d3.geoCentroid(it.f), c) + "</strong> of " + esc(it.co) + ".";
   } else {
     const nb = COUNTRY.get(it.n).nb.filter(n => n !== it.n);
@@ -2096,7 +2200,7 @@ function renderSettings() {
   $("pane-settings").innerHTML =
     "<div class='group'>" +
     sw("auto", "Auto-advance", "Move on by itself after a good answer") +
-    sw("line", "Distance line", "Draw a line from your pin to the answer") +
+    sw("line", "Distance arc", "Draw an arc of light from your pin to the answer") +
     sw("motion", "Animations", "Fly between places instead of jumping") + "</div>" +
     emptyHtml("Borders, place names and imagery are in the layers button on the map.") +
     (matchMedia("(pointer:fine)").matches ? "<h4>Keyboard</h4><div class='boxed kbd'><kbd>Enter</kbd><span>Guess, then next</span><kbd>H</kbd><span>Hint</span><kbd>S</kbd><span>Show me the answer</span><kbd>R</kbd><span>Recenter</span><kbd>L</kbd><span>Map layers</span><kbd>T</kbd><span>3D mountains (after a guess, in lessons and in Explore)</span><kbd>Esc</kbd><span>Close</span><kbd>+ −</kbd><span>Zoom</span><kbd>1-4</kbd><span>Play, Learn, Explore, Progress</span><kbd>/</kbd><span>Search (Explore)</span></div>" : "") +
@@ -2107,7 +2211,7 @@ function renderSettings() {
     "<div class='btnrow'><button class='ghost' id='introBtn'>Show the welcome tips</button></div>";
 }
 $("pane-settings").addEventListener("click", e => {
-  const s = e.target.closest("[data-o]"); if (s) { S.opt[s.dataset.o] = !S.opt[s.dataset.o]; save(); renderSettings(); if (s.dataset.o === "line" && !S.opt.line) G.src("line", EMPTY); return; }
+  const s = e.target.closest("[data-o]"); if (s) { S.opt[s.dataset.o] = !S.opt[s.dataset.o]; save(); renderSettings(); if (s.dataset.o === "line" && !S.opt.line) G.noLine(); return; }
   if (e.target.closest("#expBtn")) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: "application/json" })); a.download = "wayfinder-progress-" + today() + ".json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); return; }
   if (e.target.closest("#impBtn")) { $("impFile").click(); return; }
   if (e.target.closest("#resetBtn")) { if (Date.now() - resetArm < 4000) { const o = S.opt; S = DEF(); S.opt = o; S.intro = true; save(); resetArm = 0; renderSettings(); toast("Progress erased"); paintProgress(); refresh(); } else { resetArm = Date.now(); renderSettings(); } return; }

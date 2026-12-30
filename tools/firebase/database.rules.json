@@ -1,0 +1,23 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "u": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid && (!newData.exists() || newData.child('h/rev').val() === (data.child('h/rev').isNumber() ? data.child('h/rev').val() : 0) + 1)",
+        ".validate": "newData.hasChildren(['h', 'd'])",
+        "h": {
+          ".validate": "newData.hasChildren(['rev', 'w', 'v', 't'])",
+          "rev": { ".validate": "newData.isNumber()" },
+          "w": { ".validate": "newData.isString() && newData.val().length <= 1200" },
+          "v": { ".validate": "newData.isNumber()" },
+          "t": { ".validate": "newData.isNumber()" },
+          "$other": { ".validate": false }
+        },
+        "d": { ".validate": "newData.isString() && newData.val().length <= 3000000" },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}

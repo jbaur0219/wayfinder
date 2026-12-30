@@ -64,6 +64,20 @@ The mountain button (T) tilts the map and raises the terrain. It only exists whe
 ## Names in redrawn countries
 Esri's names layer is a picture that still has the old provinces and their borders in it. Where a country in `REDRAWN` (`app.js`) is in view at region zoom, `ownNames` hides that picture and names provinces and cities from our own data instead.
 
+## Backup and sync
+
+Playing needs no account. With one (email and password, in Settings), progress is backed up in Firebase and every device signed in to it ends up with the same progress. `sync.js` does this with plain requests, no library.
+
+- Each player has one record, `u/<player>`, that only they can read or write (`tools/firebase/database.rules.json`). A write must be exactly one revision after the last, so two devices can't overwrite each other: the slower one takes in the other's progress and tries again.
+- Combining is a three-way merge against what the device and the account last agreed on (`sy`, saved inside the progress itself). Answers on both devices add up, a place's review timing follows its latest answer, a Daily goes to the device that got further. A device that signs in for the first time adds its progress to the account.
+- Settings, the open mode and what to ask stay with each device.
+- A new field in `S` syncs by itself. Give entries a time `t` and the later one wins. Counters need a rule in `merge`.
+- Nothing is swapped in during a round or lesson; it waits until you are done. It syncs on opening and closing the app, 20 seconds after an answer, and once a minute while open.
+- Someone else signing in on a device starts from their own progress; the first player's is put away until they sign in again. Deleting an account removes it and its copy, and leaves progress on the devices.
+- The project settings (`CONFIG` in `sync.js`) are public by design. With them empty, all of this is hidden.
+
+`node tools/check_sync.js` plays hundreds of games on simulated devices with lost connections and checks that every answer counts exactly once. Run it after any change to `sync.js`.
+
 ## Controls
 Play: two rows say where and what; tap them to change it, or tap a country on the globe. Settings are the gear at the top.
 Where: nothing is ticked while the whole world or a whole continent is playing, so the first tap on a country picks just that one, more taps add to it, and Clear goes back. Kinds of places: tick any, or tap Only.
@@ -81,6 +95,8 @@ It should feel like it came with the phone: the system typeface (San Francisco o
 - `fsrs.js`: the FSRS-7 model, bundled from ts-fsrs by `tools/build_fsrs.js` (only rerun to upgrade it).
 - `data/geo.json`: borders, regions and 2,600 cities, built by `tools/build_data.js` from `tools/src` (Natural Earth derived).
 - `tools/src/city_fixes.js`: corrections to Natural Earth's city list (wrong provinces, false capitals, misplaced cities). `tools/check_cities.js` compares every city with GeoNames. City names that are misspelled, outdated or not the usual English one are corrected there too (`CITY_NAME`, `TOWN_NAME`); a new name also goes in `RENAMED_CITIES` in `app.js` so saved progress follows it, and `tools/check_names.js` checks both.
+- Regions that merged whole (Jeonnam-Gwangju, since July 2026): `JOINED` in `tools/redraw_regions.js` joins the two outlines and `REGION_NAME` in `city_fixes.js` gives the new name. Point both old ids at the new one in `RENAMED` (`app.js`) and saved progress on the two adds up (`joined`).
+- What a region is called ("Region in France"): `REGION_TYPE` in `tools/src/city_fixes.js` corrects kinds that are left over from smaller units, abolished or wrong in the source. `build_data.js` applies it. National capitals: `NATIONAL` in the same file. Places that aren't countries (Puerto Rico, Greenland): `TERRITORY` in `app.js`.
 - Country names: `COUNTRY_NAME` in `tools/src/city_fixes.js` turns Natural Earth's abbreviated or unclear names into the usual English ones (Congo (Brazzaville) is Republic of the Congo). Somaliland and Northern Cyprus are part of Somalia and Cyprus, as at the UN. `tools/fix_countries.js` applies both to `borders.json`: run it after `build_borders.js` and `redraw_regions.js`, before `build_data.js`. A new name also goes in `RENAMED_COUNTRIES` in `app.js` so saved progress follows it, and in `spot-data.js`, `daily-data.js`, `sites.js` and `city_points.json`.
 - `tools/src/city_points.json`: where each city and town dot goes (`[lat, lon, old lat, old lon]`), written by `tools/fetch_city_points.py` from OpenStreetMap place points checked against GeoNames. Natural Earth's own points are often the middle of the wider urban area (Las Vegas was 8 km out). Where the two sources disagree by more than 3 km, the choice was made on the satellite map and is listed in the script. `build_data.js` and `build_places.js` apply it.
 - `tools/src/borders.json`: countries and states in one shared 1:10m topology, built by `tools/build_borders.js` from Natural Earth 10m files and the curated names in `tools/src/orig/` (run with `PCT=16`).

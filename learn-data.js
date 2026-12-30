@@ -118,7 +118,7 @@ window.WF_LEARN = {
       ["Oaxaca", "Big southern state where the coast bends east toward the narrow Isthmus of Tehuantepec."],
       ["Chiapas", "The southernmost state, on Guatemala. Palenque's jungle ruins."]]],
     ["Around Mexico City", "Mexico City is wrapped by the State of Mexico like a horseshoe. Hidalgo is above, Morelos below, and Puebla to the east with tiny Tlaxcala tucked into its top.", [
-      ["Mexico", "Mexico City, the capital: a small district almost encircled by the State of Mexico."],
+      ["Mexico City", "The capital: a small district almost encircled by the State of Mexico."],
       ["State of Mexico", "Wraps around Mexico City on the west, north and east. Toluca."],
       ["Hidalgo", "Directly north of Mexico City, between Querétaro and Veracruz."],
       ["Morelos", "Small state directly south of Mexico City. Cuernavaca."],
@@ -424,7 +424,7 @@ window.WF_LEARN = {
     ["The south", "The big three across the south: Nouvelle-Aquitaine (Atlantic), Occitanie (Pyrenees to the Rhône), Provence (Riviera). Above them: Auvergne-Rhône-Alpes and Bourgogne–Franche-Comté. Corsica offshore.", [
       ["Nouvelle-Aquitaine", "The big south-west, down the Atlantic to Spain. Bordeaux."],
       ["Occitanie", "The south, from the Pyrenees to the Rhône. Toulouse, Montpellier."],
-      ["Provence-Alpes-Côte-d'Azur", "The south-east corner on the Mediterranean and Italy. Marseille, Nice."],
+      ["Provence-Alpes-Côte d'Azur", "The south-east corner on the Mediterranean and Italy. Marseille, Nice."],
       ["Auvergne-Rhône-Alpes", "The Alps and the Massif Central, above Provence. Lyon."],
       ["Bourgogne–Franche-Comté", "East-center under Grand Est, on Switzerland. Dijon, Burgundy wine."],
       ["Corsica", "The mountainous island south-east of the mainland, above Sardinia."]]]

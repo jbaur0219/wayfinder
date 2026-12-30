@@ -90,7 +90,7 @@ const RENAMED = {
   "c-Indonesia-Bandjarmasin": "c-Indonesia-Banjarmasin", "c-Indonesia-Pakalongan": "c-Indonesia-Pekalongan", "c-Indonesia-Palangkaraya": "c-Indonesia-Palangka-Raya",
   "c-Pakistan-Sialkote": "c-Pakistan-Sialkot", "c-Pakistan-Sheikhu-Pura": "c-Pakistan-Sheikhupura", "c-Pakistan-Saidu": "c-Pakistan-Mingora", "c-Saint-Martin-Philipsburg": "c-Sint-Maarten-Philipsburg", "c-Somalia-Loyada": "c-Djibouti-Loyada",
   "r-Ukraine-Autonomous-Republic-of-Crimea": "r-Ukraine-Crimea", "c-Russia-Simferopol": "c-Ukraine-Simferopol", "c-Russia-Sevastopol": "c-Ukraine-Sevastopol",
-  "r-South-Korea-South-Jeolla": "r-South-Korea-Jeonnam-Gwangju", "r-South-Korea-Gwangju": "r-South-Korea-Jeonnam-Gwangju" // one special city since July 2026
+  "r-South-Korea-North-Jeolla": "r-South-Korea-Jeonbuk", "r-South-Korea-South-Jeolla": "r-South-Korea-Jeonnam-Gwangju", "r-South-Korea-Gwangju": "r-South-Korea-Jeonnam-Gwangju" // one special city since July 2026
 };
 // Cities and towns whose spelling was corrected, by country: "Old>New" as in their ids. The names are in tools/src/city_fixes.js.
 const RENAMED_CITIES = {
@@ -3634,7 +3634,7 @@ if (window.ResizeObserver) { const ro = new ResizeObserver(measure); ["bar", "ca
 document.addEventListener("touchstart", () => {}, { passive: true }); // without this iPhones never show a button as pressed
 const natP = fetch("data/nature.json?v=2").then(r => r.ok ? r.json() : null).catch(() => null); // the app works without it
 const placeP = fetch("data/places.json?v=6").then(r => r.ok ? r.json() : null).catch(() => null); // small towns and landmarks
-const dataP = fetch("data/geo.json?v=15").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+const dataP = fetch("data/geo.json?v=16").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
 Promise.all([dataP, mapReady, natP, placeP]).then(([D, , N, P]) => {
   if (P) D.cities.push(...P.towns);
   const { cityFeats } = buildData(D);

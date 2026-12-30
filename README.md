@@ -53,6 +53,20 @@ The mountain button (T) tilts the map and raises the terrain. It only exists whe
 ## Names in redrawn countries
 Esri's names layer is a picture that still has the old provinces and their borders in it. Where a country in `REDRAWN` (`app.js`) is in view at region zoom, `ownNames` hides that picture and names provinces and cities from our own data instead.
 
+## Backup and sync
+
+Playing needs no account. With one (email and password, in Settings), progress is backed up in Firebase and every device signed in to it ends up with the same progress. `sync.js` does this with plain requests, no library.
+
+- Each player has one record, `u/<player>`, that only they can read or write (`tools/firebase/database.rules.json`). A write must be exactly one revision after the last, so two devices can't overwrite each other: the slower one takes in the other's progress and tries again.
+- Combining is a three-way merge against what the device and the account last agreed on (`sy`, saved inside the progress itself). Answers on both devices add up, a place's review timing follows its latest answer, a Daily goes to the device that got further. A device that signs in for the first time adds its progress to the account.
+- Settings, the open mode and what to ask stay with each device.
+- A new field in `S` syncs by itself. Give entries a time `t` and the later one wins. Counters need a rule in `merge`.
+- Nothing is swapped in during a round or lesson; it waits until you are done. It syncs on opening and closing the app, 20 seconds after an answer, and once a minute while open.
+- Someone else signing in on a device starts from their own progress; the first player's is put away until they sign in again. Deleting an account removes it and its copy, and leaves progress on the devices.
+- The project settings (`CONFIG` in `sync.js`) are public by design. With them empty, all of this is hidden.
+
+`node tools/check_sync.js` plays hundreds of games on simulated devices with lost connections and checks that every answer counts exactly once. Run it after any change to `sync.js`.
+
 ## Controls
 Play: two rows say where and what; tap them to change it, or tap a country on the globe. Settings are the gear at the top.
 Where: nothing is ticked while the whole world or a whole continent is playing, so the first tap on a country picks just that one, more taps add to it, and Clear goes back. Kinds of places: tick any, or tap Only.

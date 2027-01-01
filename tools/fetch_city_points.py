@@ -30,7 +30,7 @@ CHOICE = {
         "China|Ya'an", "China|Yinchuan", "China|Yining", "China|Yuci", "China|Yueyang", "China|Zaozhuang", "China|Zhenjiang", "Colombia|Bogotá",
         "Costa Rica|Tamarindo", "Egypt|Hurghada", "India|Gwalior", "India|Kochi", "India|Sangli", "Indonesia|Balikpapan", "Indonesia|Batam",
         "Indonesia|Jambi", "Indonesia|Tarakan", "Iran|Abadan", "Iran|Bushehr", "Iran|Lar", "Iraq|Baghdad", "Italy|Monte Argentario",
-        "Japan|Kōriyama", "Japan|Maizuru", "Japan|Tsukuba", "Kenya|Voi", "Libya|Bani Walid", "Mozambique|Chimoio", "Nigeria|Gombe", "Russia|Pechora",
+        "Japan|Kōriyama", "Japan|Maizuru", "Japan|Nikko", "Russia|Zlatoust", "Japan|Tsukuba", "Kenya|Voi", "Libya|Bani Walid", "Mozambique|Chimoio", "Nigeria|Gombe", "Russia|Pechora",
         "Rwanda|Kigali", "Saudi Arabia|Al-Ula", "Saudi Arabia|Jeddah", "Sierra Leone|Freetown", "South Africa|Soweto", "South Korea|Cheonan",
         "South Korea|Gongju", "South Korea|Gwangju", "South Korea|Yangju", "Spain|Las Palmas", "Taiwan|Sanzhi", "Tanzania|Kasulu", "Thailand|Phayao",
         "Turkey|Midyat", "United States|Aurora", "United States|Barnstable", "United States|Corpus Christi", "United States|Mesa",
@@ -47,6 +47,8 @@ CHOICE = {
 # In New Zealand the points are the middle of each council area, often in the hills.
 GEONAMES_COUNTRIES = {"New Zealand"}
 SEEN = {
+    "Japan|Ishikari", "Japan|Kasama", "Japan|Asakura", "Japan|Shirakawa", "Japan|Saku", "Japan|Tome", "Japan|Shunan",
+    "Russia|Polevskoy", "Russia|Ust-Ilimsk", "Russia|Sarov", "Russia|Yurga", "Russia|Kirishi",
     "China|Tianmen", "China|Jiaojiang", "China|Mudanjiang",
     "Albania|Kopliku i Siperm", "Algeria|Algiers", "Angola|Cameia", "Argentina|Posadas", "Azerbaijan|Baku", "Belarus|Mazyr", "Benin|Dassa-Zoumè",
     "Bosnia and Herzegovina|Sarajevo", "Botswana|Mochudi", "Botswana|Tshabong", "Brazil|Brasília", "Brazil|Campo Grande", "Brazil|Jaboatão",

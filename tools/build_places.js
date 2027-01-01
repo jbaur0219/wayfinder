@@ -67,6 +67,23 @@ for (const [cc, list] of byCC) {
     towns.push([name, co.n, a1 ? a1.n : "", r3(c.latitude), r3(c.longitude), c.population, 5, 0]);
   }
 }
+// Japan and Russia are learned by cities (WF_CITY_FIRST in learn-data.js), so they get every city of 50,000 people that isn't a
+// suburb: MapTap ends on places like Tsuruoka. These GeoNames entries are boroughs, old names or a name on the wrong city.
+const MORE = { JP: "Japan", RU: "Russia" }, NOT_CITY = new Set(["Shinagawa", "Suginami", "Okinawa", "Donetsk", "Pushkin", "Berezovskiy", "Youkaichi", "Kokubu-matsuki", "Zelenograd", "Kolpino", "Novaya Balakhna", "Minamirinkan", "Furukawa", "Adler", "Krasnaya Glinka", "Kurortnyy"]);
+const METRO = [[139.2, 35.2, 140.35, 36.15], [135.1, 34.25, 135.85, 34.95], [36.8, 55.2, 38.5, 56.3]]; // Tokyo, Osaka, Moscow: suburb after suburb
+const USUAL = { Kanonjicho: "Kanonji", "Imaricho-ko": "Imari", "Vyshny Volochek": "Vyshny Volochyok", "Aizu-Wakamatsu": "Aizuwakamatsu" }, REGION_IS = { Nakatsu: "Ōita Prefecture" };
+for (const cc in MORE) {
+  const co = MORE[cc], regs = REGS.filter(o => o.co === co), near = towns.filter(t => t[1] === co).map(t => [t[4], t[3]]);
+  for (const c of G.filter(c => c.countrycode === cc && c.population >= 50000).sort((a, b) => b.population - a.population)) {
+    const ll = [c.longitude, c.latitude], gap = METRO.some(b => inBox([[b[0], b[1]], [b[2], b[3]]], ll)) ? 27 : 18;
+    if (NOT_CITY.has(c.name) || nearest(ll) < gap || near.some(o => km(o, ll) < gap)) continue;
+    let name = c.name.normalize("NFD").replace(/[\u0300-\u036f‘’ʻʼ`]/g, "").normalize("NFC").replace(/-shi$/, "").replace(/[yi]y\b/g, "y"); name = USUAL[name] || name;
+    const id = slug(co) + "|" + slug(name);
+    if (have.has(id)) continue;
+    const a1 = find(regs, ll, 25); have.add(id); near.push(ll);
+    towns.push([name, co, REGION_IS[name] || (a1 ? a1.n : ""), r3(c.latitude), r3(c.longitude), c.population, 5, 0]);
+  }
+}
 for (const co in TOWN_NAME) for (const n in TOWN_NAME[co]) {
   const t = towns.find(t => t[1] === co && t[0] === n), id = slug(co) + "|" + slug(TOWN_NAME[co][n]);
   if (!t) throw new Error("city_fixes.js: no such town: " + co + "|" + n);

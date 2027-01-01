@@ -529,3 +529,169 @@ window.WF_LEARN = {
   ]
 }
 };
+/* Courses that teach cities instead of states, because the states there aren't worth learning first: MapTap names only the
+   country for a Japanese city, and Russia has over 80 regions. isles (optional) are drawn from the prefectures on them.
+   guess = what to do with a city you have never heard of: [text, [[clue, where to tap, example], ...]].
+   Group = [name, how to remember it, [[city, memory hook], ...], the line to draw: a river in nature.json, or its stops in
+   order (cities, also ones from other groups, or [lon, lat])]. bonus: also offer the country's states, after everything else.
+   City names must match the data (tools/check_courses.js). */
+window.WF_CITY_FIRST = {
+"Japan": {
+  guess: ["Tap Nagoya. It sits in the middle of Japan's cities, so a blind tap there averages 91 points over the 150 or so smaller Japanese cities in Wayfinder. Any hint of the area does better: Tsuruoka is 90 points from Nagoya and 98 from Sendai. Most names say nothing about where they are, but these endings do:", [
+    ["Ends in -betsu", "Hokkaidō", "Noboribetsu, Mombetsu, Ebetsu"],
+    ["Ends in -nai", "Usually Hokkaidō", "Wakkanai, Iwanai"],
+    ["Ends in -nohe", "Top of Honshū", "Hachinohe, Ninohe"],
+    ["No clue at all", "Nagoya", "91 points on average"]]],
+  intro: "Skip the prefectures: MapTap only says \"Japan\", so the cities are what counts. Start with the islands, then one line of seven anchor cities from Sapporo down to Fukuoka. Every other city hangs on an anchor or sits on the opposite coast from one.",
+  isles: ["Islands", "Top to bottom: Hokkaidō, the long Honshū, little Shikoku tucked under its western end, Kyūshū, and Okinawa far to the south-west. The right part of the right island is already most of the points.", [
+    ["Hokkaidō", "The big diamond at the top. Sapporo is in its west.", ["Hokkaidō"]],
+    ["Honshū", "The long, bent main island. Tokyo, Nagoya, Ōsaka and Hiroshima are all on it.", ["Aomori", "Akita", "Iwate", "Yamagata", "Miyagi", "Fukushima", "Tokyo", "Kanagawa", "Saitama", "Chiba", "Ibaraki", "Tochigi", "Gunma", "Niigata", "Toyama", "Ishikawa", "Fukui", "Nagano", "Yamanashi", "Shizuoka", "Gifu", "Aichi", "Shiga", "Kyōto", "Ōsaka", "Hyōgo", "Nara", "Wakayama", "Mie", "Hiroshima", "Okayama", "Tottori", "Shimane", "Yamaguchi"]],
+    ["Shikoku", "The smallest of the four main islands, tucked under the western end of Honshū.", ["Kōchi", "Ehime", "Kagawa", "Tokushima"]],
+    ["Kyūshū", "The last big island, in the south-west, the closest one to Korea. Fukuoka is at its top.", ["Fukuoka", "Saga", "Nagasaki", "Ōita", "Kumamoto", "Miyazaki", "Kagoshima"]],
+    ["Okinawa", "The string of small islands far to the south-west, reaching almost to Taiwan.", ["Okinawa"]]]],
+  groups: [
+    ["Anchor cities", "One line from north to south: Sapporo, Sendai, Tokyo, Nagoya, Ōsaka, Hiroshima, Fukuoka. Say it a few times. Everything else hangs on these seven.", [
+      ["Sapporo", "Hokkaidō's big city, in the west of the island."],
+      ["Sendai", "On the Pacific side of northern Honshū, about halfway from Tokyo to the top of the island."],
+      ["Tokyo", "At the head of Tokyo Bay, where Honshū bends."],
+      ["Nagoya", "On the Pacific side at the head of Ise Bay, about two thirds of the way from Tokyo to Ōsaka."],
+      ["Ōsaka", "On Ōsaka Bay, at the east end of the Inland Sea."],
+      ["Hiroshima", "On the Inland Sea, in the middle of Honshū's western tail."],
+      ["Fukuoka", "At the top of Kyūshū, the anchor closest to Korea."]],
+      ["Sapporo", "Sendai", "Tokyo", "Nagoya", "Ōsaka", "Hiroshima", "Fukuoka"]],
+    ["Around Ōsaka", "Ōsaka is the middle. Kyoto is inland above it, Kōbe along the bay to the west, Wakayama down the coast. Tsu and Gifu lean toward Nagoya.", [
+      ["Kyoto", "Inland, north-east of Ōsaka, next to the south end of Lake Biwa."],
+      ["Kōbe", "West along Ōsaka Bay, squeezed between the mountains and the sea."],
+      ["Wakayama", "Down the coast from Ōsaka, where the bay opens."],
+      ["Tsu", "Across the peninsula from Ōsaka, on Ise Bay below Nagoya."],
+      ["Gifu", "Inland, just north of Nagoya."]]],
+    ["Kyūshū and Okinawa", "Go around Kyūshū like a clock: Kitakyūshū at 12, Ōita at 2, Miyazaki at 4, Kagoshima at 6, Kumamoto and Nagasaki on the left. Naha is off the clock, far away on Okinawa.", [
+      ["Kitakyūshū", "The northern tip of Kyūshū, a short bridge away from Honshū."],
+      ["Ōita", "The north-east coast of Kyūshū, facing Shikoku."],
+      ["Miyazaki", "The south-east coast of Kyūshū, on the open Pacific."],
+      ["Kagoshima", "The south end of Kyūshū, on a deep bay with a volcano in it."],
+      ["Kumamoto", "The middle of Kyūshū's west side."],
+      ["Nagasaki", "The ragged far west of Kyūshū."],
+      ["Naha", "On Okinawa, far to the south-west, closer to Taiwan than to Tokyo."]],
+      ["Kitakyūshū", "Ōita", "Miyazaki", "Kagoshima", "Kumamoto", "Nagasaki"]],
+    ["Sea of Japan coast", "The other coast, from Niigata down to Matsue. Pair each one with what is across Honshū: Niigata with Tokyo, Kanazawa with Nagoya, Tottori with Okayama, Matsue with Hiroshima.", [
+      ["Niigata", "On the opposite coast from Tokyo, almost straight north of it."],
+      ["Toyama", "On the bay just east of the Noto Peninsula, the hook in the coast."],
+      ["Kanazawa", "West of the Noto Peninsula's foot, on the opposite coast from Nagoya."],
+      ["Fukui", "Just down from Kanazawa, a little inland."],
+      ["Tottori", "On the opposite coast from Okayama, known for its sand dunes."],
+      ["Matsue", "On the opposite coast from Hiroshima, beside a lagoon."]],
+      ["Niigata", "Toyama", "Kanazawa", "Fukui", "Tottori", "Matsue"]],
+    ["Inland Sea and Shikoku", "Okayama is on the Honshū side, and Shikoku has one city on each side: Takamatsu north, Tokushima east, Kōchi south, Matsuyama west.", [
+      ["Okayama", "On the Honshū side of the Inland Sea, between Kōbe and Hiroshima."],
+      ["Takamatsu", "Shikoku's north coast, straight across the water from Okayama."],
+      ["Tokushima", "Shikoku's east coast, across the strait from Wakayama."],
+      ["Kōchi", "The middle of Shikoku's south coast, on its big curved bay."],
+      ["Matsuyama", "Shikoku's west side, across the water from Hiroshima."]]],
+    ["Around Tokyo", "Yokohama is on the bay. Then go around Tokyo inland: Mito north-east, Utsunomiya north, Maebashi north-west, Kōfu west. Nagano is deeper in the mountains, Shizuoka on the coast toward Nagoya.", [
+      ["Yokohama", "On Tokyo Bay, just south of Tokyo."],
+      ["Mito", "North-east of Tokyo, near the Pacific."],
+      ["Utsunomiya", "Inland, straight north of Tokyo."],
+      ["Maebashi", "North-west of Tokyo, where the plain meets the mountains."],
+      ["Nagano", "In the mountains in the middle of Honshū, on the way to the Sea of Japan."],
+      ["Kōfu", "In a mountain basin west of Tokyo, on the north side of Mount Fuji."],
+      ["Shizuoka", "On the Pacific coast south-west of Mount Fuji, on the way to Nagoya."]]],
+    ["Northern Honshū", "Sendai is the anchor. Aomori is the top. Akita and Morioka sit side by side, and so do Yamagata and Sendai. Fukushima and Iwaki are on the way back to Tokyo.", [
+      ["Aomori", "The top of Honshū, on a bay facing Hokkaidō."],
+      ["Akita", "On the Sea of Japan coast, straight across from Morioka."],
+      ["Morioka", "Inland on the Pacific side, about halfway from Sendai to Aomori."],
+      ["Yamagata", "Just over the mountains west of Sendai."],
+      ["Fukushima", "Inland, south-west of Sendai on the way to Tokyo."],
+      ["Iwaki", "On the Pacific, between Mito and Sendai."]]],
+    ["Hokkaidō", "Sapporo is the anchor. Hakodate is on the tail that points at Honshū, Tomakomai right below Sapporo, Asahikawa in the middle, Kushiro out east.", [
+      ["Hakodate", "On the south-western tail of the island, facing Honshū."],
+      ["Tomakomai", "On the south coast, just below Sapporo."],
+      ["Asahikawa", "Inland, in the middle of the island."],
+      ["Kushiro", "On the Pacific coast in the east."]]]
+  ]
+},
+"Russia": {
+  guess: ["Read the region under the name and tap its main city. That averages 95 points over the 200 or so smaller Russian cities in Wayfinder, against 79 for a blind tap on Moscow. Most regions carry their city's name (Samara Oblast, Perm Krai). These don't:", [
+    ["Sverdlovsk", "Yekaterinburg"], ["Tatarstan", "Kazan"], ["Bashkortostan", "Ufa"], ["Udmurt Republic", "Izhevsk"], ["Leningrad", "St. Petersburg"], ["Karelia", "Petrozavodsk"], ["Dagestan", "Makhachkala"], ["Chechen Republic", "Grozny"], ["North Ossetia", "Vladikavkaz"],
+    ["Khanty-Mansi", "Surgut"], ["Altai Krai", "Barnaul"], ["Buryatia", "Ulan-Ude"], ["Zabaykalsky Krai", "Chita"], ["Amur", "Blagoveshchensk"], ["Primorsky Krai", "Vladivostok"], ["Sakha", "Yakutsk"], ["Chukotka", "Anadyr"], ["No region you know", "Kazan", "80 points on average"]]],
+  bonus: "MapTap shows the region under a Russian city, but you never need it to place the city, and many are simply named after it (Samara is in Samara Oblast). Only if you feel like it.",
+  intro: "Forget the 80-plus regions and follow three lines: seven anchor cities from Kaliningrad to Vladivostok, the Volga from Tver down to the Caspian, and the Trans-Siberian Railway from Moscow to the Pacific. Most of Russia's big cities are on one of them.",
+  groups: [
+    ["Anchor cities", "One line from west to east: Kaliningrad, St. Petersburg, Moscow, Yekaterinburg, Novosibirsk, Irkutsk, Vladivostok. Two seas, the capital, the Urals, the middle, the lake, the Pacific.", [
+      ["Kaliningrad", "Cut off from the rest of Russia, on the Baltic between Poland and Lithuania."],
+      ["St. Petersburg", "At the end of the Gulf of Finland, next to Finland and Estonia."],
+      ["Moscow", "The middle of European Russia. Everything in the west is measured from here."],
+      ["Yekaterinburg", "Just past the Ural Mountains, where Asia begins."],
+      ["Novosibirsk", "On the Ob River, north of the eastern end of Kazakhstan."],
+      ["Irkutsk", "By the south end of Lake Baikal, above Mongolia."],
+      ["Vladivostok", "The far south-east corner, on the Sea of Japan beside China and North Korea."]],
+      ["Kaliningrad", "St. Petersburg", "Moscow", "Yekaterinburg", "Novosibirsk", "Irkutsk", [123.94, 53.98], [132.92, 48.79], "Vladivostok"]],
+    ["Upper Volga", "The river starts north-west of Moscow and runs east above it: Tver, Yaroslavl, Nizhny Novgorod, Kazan. At Kazan it turns south.", [
+      ["Tver", "The first big city on the Volga, between Moscow and St. Petersburg."],
+      ["Yaroslavl", "On the river's northern bend, north-east of Moscow."],
+      ["Nizhny Novgorod", "Straight east of Moscow, where the Oka joins the Volga."],
+      ["Kazan", "Where the Volga stops running east and turns south."]], "Volga"],
+    ["Lower Volga", "From Kazan the river runs south to the Caspian: Ulyanovsk, Samara, Saratov, Volgograd, Astrakhan.", [
+      ["Ulyanovsk", "The first big city downriver from Kazan."],
+      ["Samara", "On the tip of a sharp loop, the river's easternmost big city."],
+      ["Saratov", "About halfway from Samara to Volgograd."],
+      ["Volgograd", "Where the Volga comes close to the Don and turns south-east."],
+      ["Astrakhan", "In the delta, just before the Caspian Sea."]], "Volga"],
+    ["Trans-Siberian: to Krasnoyarsk", "All aboard in Moscow. Kirov and Perm come before the Urals, Yekaterinburg after them, then Tyumen, Omsk, Novosibirsk and Krasnoyarsk.", [
+      ["Kirov", "Between the Volga and the Urals, north of Kazan."],
+      ["Perm", "On the Kama River, the last big city before the Urals."],
+      ["Tyumen", "The first big stop in Siberia, just east of Yekaterinburg."],
+      ["Omsk", "On the Irtysh River right above Kazakhstan, between Tyumen and Novosibirsk."],
+      ["Krasnoyarsk", "On the Yenisei River, the next big stop after Novosibirsk."]],
+      ["Moscow", [40.4, 56.13], [44.0, 56.3], "Kirov", "Perm", "Yekaterinburg", "Tyumen", "Omsk", "Novosibirsk", "Krasnoyarsk"]],
+    ["Trans-Siberian: to the Pacific", "From Irkutsk the train goes around Lake Baikal to Ulan-Ude, on to Chita, over the top of China to Khabarovsk, and down to Vladivostok. Blagoveshchensk is a short branch off the line, on the Amur.", [
+      ["Ulan-Ude", "Just across Lake Baikal from Irkutsk."],
+      ["Chita", "The next big stop after Ulan-Ude, near where Mongolia meets China."],
+      ["Blagoveshchensk", "On the Amur River, looking across at China."],
+      ["Khabarovsk", "On the Amur, where the railway turns south to Vladivostok."]],
+      ["Krasnoyarsk", "Irkutsk", [103.72, 51.65], [105.12, 51.55], "Ulan-Ude", "Chita", [123.94, 53.98], [127.68, 52.0], [128.47, 50.92], [132.92, 48.79], "Khabarovsk", [133.4, 45.47], "Vladivostok"]],
+    ["South and Caucasus", "From Moscow straight down: Voronezh, then Rostov-on-Don. Krasnodar and Sochi are by the Black Sea. Along the mountains toward the Caspian: Vladikavkaz, Grozny, Makhachkala.", [
+      ["Voronezh", "About halfway from Moscow to Rostov-on-Don."],
+      ["Rostov-on-Don", "Where the Don reaches the Sea of Azov, next to Ukraine."],
+      ["Krasnodar", "South of Rostov, a little inland from the Black Sea."],
+      ["Sochi", "On the Black Sea beach, just before Georgia."],
+      ["Vladikavkaz", "At the foot of the Caucasus, right above Georgia."],
+      ["Grozny", "Between Vladikavkaz and the Caspian."],
+      ["Makhachkala", "On the Caspian coast."]],
+      ["Moscow", "Voronezh", "Rostov-on-Don", "Krasnodar", "Sochi"]],
+    ["The north", "St. Petersburg is the anchor. Pskov and Veliky Novgorod are below it. Petrozavodsk and then Murmansk are above it. Vologda and Arkhangelsk are due north from Moscow, and Vorkuta is far out by the Urals.", [
+      ["Pskov", "By the Estonian border, south-west of St. Petersburg."],
+      ["Veliky Novgorod", "Just south of St. Petersburg, on the way to Moscow."],
+      ["Petrozavodsk", "On Lake Onega, north-east of St. Petersburg."],
+      ["Murmansk", "The top of the map, by Norway and Finland."],
+      ["Arkhangelsk", "By the White Sea, almost straight north of Moscow."],
+      ["Vologda", "North of Moscow, on the way to Arkhangelsk."],
+      ["Vorkuta", "Above the Arctic Circle, at the north end of the Urals."]]],
+    ["The Urals", "Yekaterinburg and Perm are the anchors. Chelyabinsk is below Yekaterinburg. Izhevsk and Ufa are on the European side, Magnitogorsk in the southern hills, Orenburg at the bottom by Kazakhstan.", [
+      ["Izhevsk", "Between Kazan and Perm."],
+      ["Ufa", "West of the southern Urals, between Samara and Chelyabinsk."],
+      ["Chelyabinsk", "On the Asian side, straight south of Yekaterinburg."],
+      ["Magnitogorsk", "In the southern Urals, south-west of Chelyabinsk."],
+      ["Orenburg", "On the Ural River, right above Kazakhstan."]]],
+    ["Around Moscow", "Go around Moscow like a clock: Vladimir at 3, Ryazan at 4, Tula at 6, Smolensk at 9. Bryansk, Kursk and Belgorod are further out, toward Ukraine.", [
+      ["Vladimir", "East of Moscow, on the way to Nizhny Novgorod."],
+      ["Ryazan", "South-east of Moscow."],
+      ["Tula", "Straight south of Moscow."],
+      ["Smolensk", "West of Moscow, almost in Belarus."],
+      ["Bryansk", "South-west of Moscow, by the corner of Belarus and Ukraine."],
+      ["Kursk", "South of Moscow past Tula, near Ukraine."],
+      ["Belgorod", "Below Kursk, right at the Ukrainian border."]]],
+    ["Siberia off the railway", "Tomsk and Barnaul are next to Novosibirsk, one above and one below. Surgut is the oil city straight north of Omsk. Norilsk is up in the Arctic.", [
+      ["Tomsk", "Just north-east of Novosibirsk."],
+      ["Barnaul", "Up the Ob, just south of Novosibirsk."],
+      ["Surgut", "On the Ob, in the oil country straight north of Omsk."],
+      ["Norilsk", "Far above the Arctic Circle, near the lower Yenisei."]]],
+    ["The Far East", "Yakutsk is alone in the middle. The others are on the sea: Yuzhno-Sakhalinsk above Japan, Magadan at the top of the Sea of Okhotsk, Petropavlovsk on Kamchatka, Anadyr facing Alaska.", [
+      ["Yakutsk", "Alone in the middle of the Far East, on the Lena River."],
+      ["Yuzhno Sakhalinsk", "The south end of Sakhalin, the long island above Japan."],
+      ["Magadan", "On the north coast of the Sea of Okhotsk."],
+      ["Petropavlovsk-Kamchatsky", "On the Pacific side of the Kamchatka peninsula."],
+      ["Anadyr", "The last corner of Russia, facing Alaska."]]]
+  ]
+}
+};

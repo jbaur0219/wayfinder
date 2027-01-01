@@ -70,7 +70,7 @@ const LS = "wayfinder_sat_v1";
 const slug = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const DEF = () => ({
   v: 6, q: 0, items: {}, days: {}, daily: {}, match: { cur: null, hist: [] }, best: 0, intro: false, mode: "endless",
-  set: { kinds: ["city", "region"], countries: [], depth: "all", nat: [] },
+  set: { kinds: ["city"], countries: [], depth: "all", nat: [], c1: 1 },
   opt: { base: "sat", borders: "quiz", states: "quiz", labels: "auto", line: true, auto: false, colorStudy: true, dots: true, motion: true },
   learn: { les: {}, test: {}, conf: {}, cur: null }, train: {}
 });
@@ -219,8 +219,10 @@ function loadState(raw) {
   if (raw.mode) s.mode = raw.mode;
   if (raw.set) {
     if (Array.isArray(raw.set.kinds)) s.set.kinds = raw.set.kinds.filter(k => ["city", "region", "country", "site", "nature"].includes(k));
-    else if (raw.set.kind) s.set.kinds = raw.set.kind === "both" ? ["city", "region"] : [raw.set.kind];
-    if (!s.set.kinds.length) s.set.kinds = ["city", "region"];
+    else if (raw.set.kind) s.set.kinds = raw.set.kind === "both" ? ["city"] : [raw.set.kind];
+    // Endless asks only cities unless you tick more (2027). Saves from before, where states were on by default, drop them once.
+    if (!raw.set.c1) s.set.kinds = s.set.kinds.filter(k => k !== "region");
+    if (!s.set.kinds.length) s.set.kinds = ["city"];
     if (Array.isArray(raw.set.countries)) s.set.countries = [...new Set(raw.set.countries.map(newCo))];
     if (raw.set.v) s.set.v = raw.set.v;
     if (raw.set.depth) s.set.depth = raw.set.depth;
@@ -1342,7 +1344,9 @@ function pickEndless() {
   return rnd(fresh.length ? fresh : pool);
 }
 // Whatever a match or the Daily asked comes back in Review too, even when that kind of place isn't picked in the menu.
-const inReview = it => inScope(it) || !!(rec(it.id) || {}).mt;
+// States come from lessons now that Endless leaves them out, so the ones you learned stay in Review, except where they aren't worth knowing (Japan).
+const learnedState = it => it.kind === "region" && !!rec(it.id) && !(cityFirst(it.co) && !CITY_FIRST[it.co].bonus);
+const inReview = it => inScope(it) || !!(rec(it.id) || {}).mt || learnedState(it) && (!S.set.countries.length || S.set.countries.includes(it.co));
 const dueList = now => ITEMS.filter(it => inReview(it) && isDue(rec(it.id), now));
 // Review: fresh misses first, then whatever you are closest to forgetting, then weak spots.
 function pickReview() {
@@ -1726,7 +1730,7 @@ function reveal(it, g, res, again) { // again: the same answer put back on scree
     if (g) G.line(g, at, holo.H);
     G.mark(at, it.n, "holo");
     title = res.dist == null ? "Here it is" : res.dist < 15 ? "Right on it" : fmtKm(res.dist) + " away";
-    if (it.a1 && it.a1 !== it.n && bareName(it) === it.n && (!stateLabel(it) || it.co === "United Kingdom")) line = "In " + esc(it.a1) + ".";
+    if (it.a1 && it.a1 !== it.n && bareName(it) === it.n && (!stateLabel(it) || it.co === "United Kingdom") && !(cityFirst(it.co) && !CITY_FIRST[it.co].bonus)) line = "In " + esc(it.a1) + ".";
   } else if (it.kind === "nature") {
     const tapped = g && !res.inside ? natAt(g, ITEMS.filter(x => x.kind === "nature" && x.g === it.g && x !== it)) : null;
     G.shapes(tapped ? [[tapped.f, "#ff6b57"], [it.f, "#43d39a"]] : [[it.f, "#43d39a"]]);
@@ -1861,7 +1865,7 @@ $("search").addEventListener("keydown", e => {
   else if (e.key === "Escape") { $("search").value = ""; $("sres").innerHTML = ""; $("search").blur(); }
 });
 $("sres").addEventListener("click", e => { const b = e.target.closest("button"); if (b) pickSearch(b.dataset.id); });
-function practiceCountry(co) { S.set.countries = [co]; if (!S.set.kinds.some(k => k === "city" || k === "region")) S.set.kinds = ["city", "region"]; save(); setMode("endless"); toast("Playing " + co); }
+function practiceCountry(co) { S.set.countries = [co]; if (!S.set.kinds.some(k => k === "city" || k === "region")) S.set.kinds = ["city"]; save(); setMode("endless"); toast("Playing " + co); }
 
 function practiceNature(g) { S.set.kinds = ["nature"]; S.set.nat = g ? [g] : []; save(); setMode("endless"); toast("Playing " + (g ? NAT_GROUPS.find(x => x[0] === g)[1].toLowerCase() : "nature")); }
 
@@ -2029,7 +2033,7 @@ function homeTap(ll) {
   if (!co || contOf(co) === "Antarctica") { if (cos.length && !learn) homeWorld(); return; }
   if (cos.includes(co) && !(learn && learnCo !== co)) return peek(p, true);
   if (learn) { if (!lessonsIn(co)) return toast("No lessons for " + co + " yet"); learnCo = co; learnPage = null; renderPage("push"); return; }
-  if (natOnly()) S.set.kinds = ["city", "region"];
+  if (natOnly()) S.set.kinds = ["city"];
   S.set.countries = [co]; save(); peek(null); renderHome(); homeView(1300);
 }
 function homeWorld() { S.set.countries = []; save(); renderHome(); homeView(1300); }
@@ -2257,7 +2261,7 @@ function scopeChanged() { save(); dirtyScope = true; const P = $("pane-play"), y
 
 function renderProgress() {
   const cnt = { mastered: 0, learning: 0, struggling: 0, new: 0 };
-  const pool = ITEMS.filter(it => S.set.kinds.includes(it.kind));
+  const pool = ITEMS.filter(it => S.set.kinds.includes(it.kind) || learnedState(it));
   pool.forEach(it => cnt[status(rec(it.id))]++);
   const td = S.days[today()] || { n: 0, sum: 0 };
   const total = Object.values(S.days).reduce((a, d) => a + d.n, 0);
@@ -2660,7 +2664,7 @@ const cityByName = (co, n) => BYID.get("c-" + slug(co) + "-" + slug(n));
 function cityCourse(C, D) {
   const { co } = C, at = s => Array.isArray(s) ? s : (c => c && [c.lon, c.lat])(cityByName(co, s));
   const line = l => { const nat = typeof l === "string" && ITEMS.find(i => i.kind === "nature" && i.line && i.n === l), p = Array.isArray(l) ? l.map(at).filter(Boolean) : []; return nat ? nat.f.geometry : p.length > 1 ? { type: "LineString", coordinates: p } : null; };
-  C.cf = true; C.intro = D.intro; C.bonus = D.bonus || ""; C.cityHooks = new Map();
+  C.cf = true; C.intro = D.intro; C.bonus = D.bonus || ""; C.guess = D.guess; C.cityHooks = new Map();
   const gs = D.groups.map(([name, tip, cs, l]) => ({ name, tip, kind: "c", items: [], line: line(l), stops: Array.isArray(l) ? l.filter(x => !Array.isArray(x)).map(n => cityByName(co, n)).filter(Boolean) : [],
     cities: cs.map(([n, h]) => { const c = cityByName(co, n); if (c) C.cityHooks.set(c.id, h); return c; }).filter(Boolean) }));
   const isles = ISLES.get(co);
@@ -2683,6 +2687,7 @@ function buildIsles(T) {
     if (list.length) ISLES.set(co, list);
   }
 }
+const isleAt = it => { const p = [it.lon, it.lat], l = ISLES.get(it.co); return l.find(i => d3.geoContains(i.f, p)) || l.map(i => [distToShape(i.f, p), i]).sort((a, b) => a[0] - b[0])[0][1]; };
 function course(co) {
   if (COURSES.has(co)) return COURSES.get(co);
   const H = LEARN[co], regs = regionsOf(co), tw = typeWord(co);
@@ -2738,11 +2743,11 @@ function regionInfo(it) {
   return { hook: hook || (rel ? rel + ". " + pos + "." : pos + "."), rel: hook && rel ? rel + "." : "", facts };
 }
 function cityInfo(it) {
+  const C = cityFirst(it.co) && course(it.co), own = C && C.cityHooks.get(it.id);
   const st = it.a1 && regionByName(it.co, it.a1), c = COUNTRY.get(it.co);
   const taught = new Set(regionsOf(it.co).length ? citiesOf(it.co) : []), known = taught.size ? x => taught.has(x) : () => true; // measure from a city the lessons teach
-  const bigger = ITEMS.filter(x => x.kind === "city" && x.co === it.co && known(x) && x.pop > it.pop && x !== it && (x.tier <= 2 || x.cap)).sort((a, b) => gdist([a.lon, a.lat], [it.lon, it.lat]) - gdist([b.lon, b.lat], [it.lon, it.lat]))[0];
-  const C = cityFirst(it.co) && course(it.co), own = C && C.cityHooks.get(it.id);
-  const hook = own ? own.replace(/\.$/, "") : st ? cap1(where([it.lon, it.lat], st.box, st.n)) : cap1(where([it.lon, it.lat], c ? c.main : [it.lon - 1, it.lat - 1, it.lon + 1, it.lat + 1], it.co));
+  const bigger = ITEMS.filter(x => x.kind === "city" && x.co === it.co && known(x) && x !== it && (C && !own || x.pop > it.pop && (x.tier <= 2 || x.cap))).sort((a, b) => gdist([a.lon, a.lat], [it.lon, it.lat]) - gdist([b.lon, b.lat], [it.lon, it.lat]))[0];
+  const hook = own ? own.replace(/\.$/, "") : C && ISLES.get(it.co) ? (i => cap1(where([it.lon, it.lat], i.box, i.n)))(isleAt(it)) : st ? cap1(where([it.lon, it.lat], st.box, st.n)) : cap1(where([it.lon, it.lat], c ? c.main : [it.lon - 1, it.lat - 1, it.lon + 1, it.lat + 1], it.co));
   const rel = bigger ? Math.round(gdist([bigger.lon, bigger.lat], [it.lon, it.lat]) / 10) * 10 + " km " + dir8([bigger.lon, bigger.lat], [it.lon, it.lat]) + " of " + bigger.n.replace(/\s+/g, " ") : "The biggest city in " + it.co;
   const facts = [it.cap === 1 ? "Capital of " + it.co : it.cap === 2 && it.a1 && !(C && !C.bonus) ? cap1(seatWord(it.co)) + " of " + it.a1 : "", it.pop ? fmtPop(it.pop) + " people" : ""].filter(Boolean);
   return { hook: hook + ".", rel: rel + ".", facts };
@@ -2962,6 +2967,7 @@ function renderCourse(P, co) {
     P.innerHTML = "<h1>" + (flag(co) ? flag(co) + " " : "") + esc(co) + "</h1><p class='intro'>" + esc(C.intro) + "</p>" +
       (nx ? "<button class='go big' id='lNext' style='margin-bottom:14px'>" + (nx.kind === "ctest" ? "Take the city test" : "Start " + esc(lessonLabel(nx))) + "</button>" : "") +
       bar("Cities", cl, "c", cs, ct) + "<h4>Lessons</h4><div class='group'>" + list(false) + "</div>" +
+      "<h4>Never heard of it?</h4><p class='muted' style='margin-top:0'>" + esc(C.guess[0]) + "</p><div class='group' style='margin-top:12px'>" + C.guess[1].map(([a, b, d]) => "<div class='crow'><span class='nm'>" + esc(a) + (d ? "<small>" + esc(d) + "</small>" : "") + "</span><em>" + esc(b) + "</em></div>").join("") + "</div>" +
       "<h4>Check yourself</h4><p class='muted' style='margin-top:0'>The city test asks for all " + cs.length + " cities in random order and fills the map in as you go. Aim for 90% on the first try.</p>" +
       "<div class='btnrow'><button class='ghost' id='lCTest'>City test</button><button class='ghost' id='lPractice'>Play Endless here</button></div>" +
       (C.bonus ? "<h4>Bonus: the " + esc(pl(C.tw)) + "</h4><p class='muted' style='margin-top:0'>" + esc(C.bonus) + "</p><div class='group'>" + list(true) + "</div>" +
@@ -2994,7 +3000,7 @@ $("pane-learn").addEventListener("click", e => {
   const l = t.closest("[data-les]"); if (l) { startLesson({ co: learnCo, gi: +l.dataset.les, kind: l.dataset.k }); return; }
   if (t.closest("#lTest")) { startLesson({ co: learnCo, kind: "test" }); return; }
   if (t.closest("#lCTest")) { startLesson({ co: learnCo, kind: "ctest" }); return; }
-  if (t.closest("#lPractice")) { const co = learnCo; S.set.countries = [co]; const k = cityFirst(co) ? "city" : "region"; if (!S.set.kinds.includes(k)) S.set.kinds.push(k); save(); setMode("endless"); toast("Playing " + co); }
+  if (t.closest("#lPractice")) { const co = learnCo; S.set.countries = [co]; if (!S.set.kinds.includes("city")) S.set.kinds.push("city"); save(); setMode("endless"); toast("Playing " + co); }
 });
 
 /* ================= learn: running a lesson ================= */
@@ -3956,7 +3962,7 @@ document.addEventListener("visibilitychange", () => {
 const busy = () => !!(L || lDone || mode === "study" || Q && (Q.guess || Q.hint || Q.done) || mode === "match" && S.match.cur?.sc.length || mode === "daily" || !$("modal").hidden || $("sheet").classList.contains("open"));
 
 /* ================= boot ================= */
-if (/[?&]debug\b/.test(location.search)) window.__wf = { trainLevel, trainRun, levels, estimate, pickRegion, newPlaces, anchorText, regOf, clearsLevel, newRun, renderHome, isPt, stateLabel, placeOf, goHome, openTab, homeTap, lResults, flag, lAnswer, lGo, showSummary, map, BYID, labelPt, startLesson, openSheet, setMode, newMatch, matchScore, dailyItems, placePin, guess, onGo, ITEMS, pickEndless, pickReview, citiesOf, COUNTRY, REGIONS_BY_CO, studySelect, neutralView, course, lAsk, nextQuestion, get Q() { return Q; }, set Q(v) { Q = v; }, get L() { return L; }, get S() { return S; } };
+if (/[?&]debug\b/.test(location.search)) window.__wf = { infoOf, groupOf, quizTip, trainLevel, trainRun, levels, estimate, pickRegion, newPlaces, anchorText, regOf, clearsLevel, newRun, renderHome, isPt, stateLabel, placeOf, goHome, openTab, homeTap, lResults, flag, lAnswer, lGo, showSummary, map, BYID, labelPt, startLesson, openSheet, setMode, newMatch, matchScore, dailyItems, placePin, guess, onGo, ITEMS, pickEndless, pickReview, citiesOf, COUNTRY, REGIONS_BY_CO, studySelect, neutralView, course, lAsk, nextQuestion, get Q() { return Q; }, set Q(v) { Q = v; }, get L() { return L; }, get S() { return S; } };
 if ("serviceWorker" in navigator && location.protocol === "https:") addEventListener("load", () => navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {}));
 /* Live updates: GitHub Pages lets browsers (and the iPhone app's web view) cache files for 10 minutes, so ask
    the server directly whether index.html or app.js changed. Opening the app on a stale copy reloads at once,
@@ -4001,14 +4007,14 @@ setTimeout(bootDone, 12000);
 if (window.ResizeObserver) { const ro = new ResizeObserver(measure); ["bar", "card", "home"].forEach(id => ro.observe($(id))); }
 document.addEventListener("touchstart", () => {}, { passive: true }); // without this iPhones never show a button as pressed
 const natP = fetch("data/nature.json?v=2").then(r => r.ok ? r.json() : null).catch(() => null); // the app works without it
-const placeP = fetch("data/places.json?v=6").then(r => r.ok ? r.json() : null).catch(() => null); // small towns and landmarks
+const placeP = fetch("data/places.json?v=7").then(r => r.ok ? r.json() : null).catch(() => null); // small towns and landmarks
 const dataP = fetch("data/geo.json?v=16").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
 Promise.all([dataP, mapReady, natP, placeP]).then(([D, , N, P]) => {
   if (P) D.cities.push(...P.towns);
   const { cityFeats } = buildData(D);
   if (P) buildSites(P.sites);
   if (N) buildNature(N);
-  else { S.set.kinds = S.set.kinds.filter(k => k !== "nature"); if (!S.set.kinds.length) S.set.kinds = ["city", "region"]; }
+  else { S.set.kinds = S.set.kinds.filter(k => k !== "nature"); if (!S.set.kinds.length) S.set.kinds = ["city"]; }
   G.src("countries", { type: "FeatureCollection", features: countryFeatures.map(f => ({ type: "Feature", geometry: f.geometry, properties: { id: f.properties.id } })) });
   G.src("regions", { type: "FeatureCollection", features: regionFeatures.map(f => ({ type: "Feature", geometry: f.geometry, properties: { id: f.properties.id, co: f.properties.co } })) });
   G.src("cities", { type: "FeatureCollection", features: cityFeats });

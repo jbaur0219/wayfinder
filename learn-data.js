@@ -531,11 +531,17 @@ window.WF_LEARN = {
 };
 /* Courses that teach cities instead of states, because the states there aren't worth learning first: MapTap names only the
    country for a Japanese city, and Russia has over 80 regions. isles (optional) are drawn from the prefectures on them.
+   guess = what to do with a city you have never heard of: [text, [[clue, where to tap, example], ...]].
    Group = [name, how to remember it, [[city, memory hook], ...], the line to draw: a river in nature.json, or its stops in
    order (cities, also ones from other groups, or [lon, lat])]. bonus: also offer the country's states, after everything else.
    City names must match the data (tools/check_courses.js). */
 window.WF_CITY_FIRST = {
 "Japan": {
+  guess: ["Tap Nagoya. It sits in the middle of Japan's cities, so a blind tap there averages 91 points over the 150 or so smaller Japanese cities in Wayfinder. Any hint of the area does better: Tsuruoka is 90 points from Nagoya and 98 from Sendai. Most names say nothing about where they are, but these endings do:", [
+    ["Ends in -betsu", "Hokkaidō", "Noboribetsu, Mombetsu, Ebetsu"],
+    ["Ends in -nai", "Usually Hokkaidō", "Wakkanai, Iwanai"],
+    ["Ends in -nohe", "Top of Honshū", "Hachinohe, Ninohe"],
+    ["No clue at all", "Nagoya", "91 points on average"]]],
   intro: "Skip the prefectures: MapTap only says \"Japan\", so the cities are what counts. Start with the islands, then one line of seven anchor cities from Sapporo down to Fukuoka. Every other city hangs on an anchor or sits on the opposite coast from one.",
   isles: ["Islands", "Top to bottom: Hokkaidō, the long Honshū, little Shikoku tucked under its western end, Kyūshū, and Okinawa far to the south-west. The right part of the right island is already most of the points.", [
     ["Hokkaidō", "The big diamond at the top. Sapporo is in its west.", ["Hokkaidō"]],
@@ -605,6 +611,9 @@ window.WF_CITY_FIRST = {
   ]
 },
 "Russia": {
+  guess: ["Read the region under the name and tap its main city. That averages 95 points over the 200 or so smaller Russian cities in Wayfinder, against 79 for a blind tap on Moscow. Most regions carry their city's name (Samara Oblast, Perm Krai). These don't:", [
+    ["Sverdlovsk", "Yekaterinburg"], ["Tatarstan", "Kazan"], ["Bashkortostan", "Ufa"], ["Udmurt Republic", "Izhevsk"], ["Leningrad", "St. Petersburg"], ["Karelia", "Petrozavodsk"], ["Dagestan", "Makhachkala"], ["Chechen Republic", "Grozny"], ["North Ossetia", "Vladikavkaz"],
+    ["Khanty-Mansi", "Surgut"], ["Altai Krai", "Barnaul"], ["Buryatia", "Ulan-Ude"], ["Zabaykalsky Krai", "Chita"], ["Amur", "Blagoveshchensk"], ["Primorsky Krai", "Vladivostok"], ["Sakha", "Yakutsk"], ["Chukotka", "Anadyr"], ["No region you know", "Kazan", "80 points on average"]]],
   bonus: "MapTap shows the region under a Russian city, but you never need it to place the city, and many are simply named after it (Samara is in Samara Oblast). Only if you feel like it.",
   intro: "Forget the 80-plus regions and follow three lines: seven anchor cities from Kaliningrad to Vladivostok, the Volga from Tver down to the Caspian, and the Trans-Siberian Railway from Moscow to the Pacific. Most of Russia's big cities are on one of them.",
   groups: [
